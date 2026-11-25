@@ -9,7 +9,7 @@ same bytes on every machine.
 Measured on the 20,324 embedded proteins (step 2D report): of each protein's ten
 nearest neighbours by cosine similarity on the original 1,024 values, 92.6% are
 still among its ten nearest after projection and 92.3% after rounding to bytes.
-Centring the vectors first, as ordinary PCA does, kept only 83.8%: cosine
+Centring the vectors first, as ordinary PCA does, kept only 84.6%: cosine
 similarity is measured from the origin, and centring moves it.
 """
 

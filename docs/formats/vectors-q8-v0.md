@@ -55,7 +55,7 @@ neighbours by exact cosine similarity on the original 1,024 values:
 | **256 projected values, one byte each (this format)** | **0.9233** |
 | 192 values, one byte each | 0.8974 |
 | 384 values, one byte each | 0.9519 |
-| 256 values from ordinary (centred) PCA | 0.8385 |
+| 256 values from ordinary (centred) PCA | 0.8459 |
 | all 1,024 values, one byte each | 0.9951 |
 
 The release manifest carries these numbers and the projection's provenance. 256
