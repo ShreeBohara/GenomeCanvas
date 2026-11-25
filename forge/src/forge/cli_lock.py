@@ -51,6 +51,8 @@ HGNC_LISTING_URL: Final = (
 )
 HGNC_FILE_URL: Final = "https://storage.googleapis.com/public-download-files/"
 REFRESHERS: Final = ("uniprot", "hgnc")
+# Other UniProt files pinned from current_release URLs, refreshed with the XML.
+UNIPROT_FILES: Final = ("uniprot_human_embeddings", "uniprot_human_proteome", "uniprot_keywords")
 
 _RELEASE: Final = re.compile(r"UniProtKB/Swiss-Prot Release (\d{4}_\d{2}) of")
 _HGNC_NAME: Final = re.compile(
@@ -151,6 +153,16 @@ def refresh(source: str, cache: Path) -> int:
         changed[xml.id] = _pin(xml, UNIPROT_XML_URL, cache, release, count, reported_by)
         scores = lock.artifact("uniprot_human_annotation_scores")
         changed[scores.id] = _pin(scores, UNIPROT_SCORES_URL, cache, release, count, reported_by)
+        for artifact_id in UNIPROT_FILES:
+            other = lock.artifact(artifact_id)
+            url = other.variant("full").url
+            if url is None:
+                raise LockError(f"{artifact_id} has no URL to refresh from")
+            changed[artifact_id] = _pin(other, url, cache, release, None, None)
+        print(
+            "the derived artifacts now name the old downloads and a full build will refuse "
+            "them: run python -m forge derive projection and derive map (decision record 12)"
+        )
     else:
         with fetch._open(HGNC_LISTING_URL) as response:
             day, name, size = latest_hgnc(json.loads(response.read()))
