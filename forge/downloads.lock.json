@@ -34,6 +34,36 @@
       },
       "source": "uniprot"
     },
+    "uniprot_human_embeddings": {
+      "description": "UniProt's per-protein ProtT5 embeddings for the human reference proteome (UP000005640): one 1,024-value half-precision vector per protein of its one-protein-per-gene set, in HDF5, keyed by accession.",
+      "full": {
+        "bytes": 49688080,
+        "sha256": "4fc902667bad24c7451026941e7c5e498551d4f4be828ccc98fddd62d3e37b25",
+        "url": "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/embeddings/UP000005640_9606/per-protein.h5"
+      },
+      "release": "2026_04",
+      "sample": {
+        "bytes": 477952,
+        "path": "snapshots/uniprot_embeddings.sample.h5",
+        "sha256": "208513adfc83e82713c115cef606c7676235d94867d5d9baaa6e6a1f6a4d195a"
+      },
+      "source": "uniprot"
+    },
+    "uniprot_human_proteome": {
+      "description": "The human reference proteome's one-protein-per-gene sequences (UP000005640_9606.fasta.gz), the set UniProt computed the embeddings for. Read for its accessions only, to say why a reviewed protein has no embedding.",
+      "full": {
+        "bytes": 7740211,
+        "sha256": "9ff6719ed2f8cd86614277fec86e729d26c3cd1f8edd95e8f8d44b219f9bee01",
+        "url": "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/reference_proteomes/Eukaryota/UP000005640/UP000005640_9606.fasta.gz"
+      },
+      "release": "2026_04",
+      "sample": {
+        "bytes": 130993,
+        "path": "snapshots/uniprot_proteome_UP000005640.sample.fasta.gz",
+        "sha256": "a63b774edb2c47933bfa371e4557d0cb5e23458e7f5d4309545d73dcf0f78891"
+      },
+      "source": "uniprot"
+    },
     "uniprot_human_xml": {
       "description": "Every reviewed human UniProtKB/Swiss-Prot entry in UniProt's XML format (the human taxonomic division file).",
       "full": {
@@ -50,6 +80,21 @@
         "reported_by": "the sample accession list, snapshots/sample-accessions.tsv",
         "reported_records": 200,
         "sha256": "f9442fc721d268fd8c7cf63af94b3d58c81fa13fca03e7301dd1942c05927748"
+      },
+      "source": "uniprot"
+    },
+    "uniprot_keywords": {
+      "description": "UniProt's controlled vocabulary of keywords (keywlist.txt): each keyword's category and hierarchy.",
+      "full": {
+        "bytes": 654974,
+        "sha256": "f8632e2f0674f6c183063af9c60c197c46f466e87c0e18801e519a88ee5dc0d2",
+        "url": "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/docs/keywlist.txt"
+      },
+      "release": "2026_04",
+      "sample": {
+        "bytes": 172095,
+        "path": "snapshots/uniprot_keywlist.sample.txt.gz",
+        "sha256": "e3d573a35bf0637dc1bacd2537371eaea6f6b7a6eec0b798f3821d4fb482a122"
       },
       "source": "uniprot"
     }

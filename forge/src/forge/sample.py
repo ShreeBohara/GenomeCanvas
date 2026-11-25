@@ -233,6 +233,18 @@ def cut_hgnc(text: str, accessions: set[str], hgnc_ids: set[str]) -> str:
     return "".join(kept)
 
 
+def cut_fasta(text: str, accessions: set[str]) -> str:
+    """The FASTA records whose UniProt header (`>sp|P04637|...`) names a chosen accession."""
+    kept: list[str] = []
+    keep = False
+    for line in text.splitlines(keepends=True):
+        if line.startswith(">"):
+            keep = line.split("|", 2)[1] in accessions
+        if keep:
+            kept.append(line)
+    return "".join(kept)
+
+
 def read_lines(path: Path) -> Iterable[bytes]:
     with gzip.open(path, "rb") as handle:
         yield from handle

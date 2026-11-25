@@ -10,6 +10,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
+import h5py
+import numpy as np
+
+from forge.atlas.embeddings import EMBEDDINGS_ARTIFACT, PROTEOME_ARTIFACT, read_embeddings
+from forge.atlas.keyword_list import ARTIFACT as KEYWORD_ARTIFACT
+from forge.derive import cut_sample_map
 from forge.pipeline.arrow import decode_parquet
 from forge.pipeline.lock import (
     DEFAULT_LOCK,
@@ -21,6 +27,7 @@ from forge.pipeline.lock import (
     sha256_file,
 )
 from forge.sample import (
+    cut_fasta,
     cut_hgnc,
     cut_tsv,
     cut_uniprot_xml,
@@ -40,7 +47,26 @@ SNAPSHOT_FILES: Final = {
     "uniprot_human_xml": "snapshots/uniprot_sprot_human.sample.xml.gz",
     "uniprot_human_annotation_scores": "snapshots/uniprot_annotation_scores.sample.tsv.gz",
     "hgnc_complete_set": "snapshots/hgnc_complete_set.sample.tsv.gz",
+    EMBEDDINGS_ARTIFACT: "snapshots/uniprot_embeddings.sample.h5",
+    PROTEOME_ARTIFACT: "snapshots/uniprot_proteome_UP000005640.sample.fasta.gz",
+    KEYWORD_ARTIFACT: "snapshots/uniprot_keywlist.sample.txt.gz",
 }
+# Snapshots whose record count is the sample list's. The others are cut by other rules.
+_COUNTED: Final = ("uniprot_human_xml", "uniprot_human_annotation_scores")
+
+
+def _embeddings_snapshot(full: Path, accessions: list[str], out: Path) -> int:
+    """Write the chosen vectors unchanged, one dataset per accession, as UniProt does."""
+    vectors = read_embeddings(full, accessions)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with h5py.File(out, "w", track_order=False) as handle:
+        for accession in sorted(vectors):
+            handle.create_dataset(
+                accession, data=np.frombuffer(vectors[accession], dtype="<f2"), track_times=False
+            )
+    return len(vectors)
+
+
 _HGNC_REF: Final = re.compile(rb'<dbReference type="HGNC" id="(HGNC:[0-9]+)"')
 _NEEDED: Final = ("proteins", "sequences", "isoforms", "features", "cross_references", "crosswalk")
 
@@ -90,17 +116,25 @@ def cut(cache: Path) -> int:
     )
     hgnc_ids = {m.decode("ascii") for m in _HGNC_REF.findall(xml)}
     hgnc = cut_hgnc(full_path("hgnc_complete_set").read_text(encoding="utf-8"), wanted, hgnc_ids)
+    proteome = gzip.decompress(full_path(PROTEOME_ARTIFACT).read_bytes()).decode("utf-8")
     contents = {
+        PROTEOME_ARTIFACT: gzip_bytes(cut_fasta(proteome, wanted).encode("utf-8")),
+        KEYWORD_ARTIFACT: gzip_bytes(full_path(KEYWORD_ARTIFACT).read_bytes()),
         "uniprot_human_xml": gzip_bytes(xml),
         "uniprot_human_annotation_scores": gzip_bytes(cut_tsv(scores, wanted).encode("utf-8")),
         "hgnc_complete_set": gzip_bytes(hgnc.encode("utf-8")),
     }
     artifacts = dict(lock.artifacts)
-    for artifact_id, data in contents.items():
+    embedded = _embeddings_snapshot(
+        full_path(EMBEDDINGS_ARTIFACT), accessions, FORGE_ROOT / SNAPSHOT_FILES[EMBEDDINGS_ARTIFACT]
+    )
+    print(f"{embedded} of {len(accessions)} sampled proteins have an embedding")
+    for artifact_id in [*contents, EMBEDDINGS_ARTIFACT]:
         relative = SNAPSHOT_FILES[artifact_id]
-        write_if_changed(FORGE_ROOT / relative, data)
+        if artifact_id in contents:
+            write_if_changed(FORGE_ROOT / relative, contents[artifact_id])
         size, digest = sha256_file(FORGE_ROOT / relative)
-        counted = artifact_id != "hgnc_complete_set"
+        counted = artifact_id in _COUNTED
         sample = Variant(
             bytes=size,
             sha256=digest,
@@ -117,4 +151,5 @@ def cut(cache: Path) -> int:
         print(f"{relative}: {size} bytes, SHA-256 {digest}")
     DEFAULT_LOCK.write_text(format_lock(Lock(artifacts)), encoding="utf-8")
     print(f"wrote {DEFAULT_LOCK.name}")
+    cut_sample_map(wanted)
     return 0
