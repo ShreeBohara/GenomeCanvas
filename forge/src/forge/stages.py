@@ -8,8 +8,15 @@ from __future__ import annotations
 
 from typing import Final
 
+from forge.atlas.stage import ATLAS_STAGES
 from forge.identity.stage import CROSSWALK_STAGE, HGNC_STAGE
 from forge.pipeline.stage import Stage
 from forge.uniprot.stage import EVIDENCE_STAGE, UNIPROT_STAGE
 
-STAGES: Final[tuple[Stage, ...]] = (UNIPROT_STAGE, EVIDENCE_STAGE, HGNC_STAGE, CROSSWALK_STAGE)
+STAGES: Final[tuple[Stage, ...]] = (
+    UNIPROT_STAGE,
+    EVIDENCE_STAGE,
+    HGNC_STAGE,
+    CROSSWALK_STAGE,
+    *ATLAS_STAGES,
+)
