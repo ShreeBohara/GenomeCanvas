@@ -1,6 +1,7 @@
 # The Forge's full profile: every reviewed human protein from the pinned
-# downloads in forge/downloads.lock.json. Nothing is published; the tables,
-# the check report and the manifest are kept as an artifact.
+# downloads in forge/downloads.lock.json and the pinned derived artifacts in
+# forge/derived.lock.json. Nothing is published; the table release (tables,
+# check report, manifest) and the atlas release are kept as artifacts.
 #
 # Run by hand, and whenever a push to v2 changes the pinned downloads or this
 # workflow. GitHub dispatches a workflow by hand only once it exists on the
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
   push:
     branches: [v2]
-    paths: [forge/downloads.lock.json, .github/workflows/forge-full.yml]
+    paths: [forge/downloads.lock.json, forge/derived.lock.json, .github/workflows/forge-full.yml]
 
 permissions:
   contents: read
@@ -43,7 +44,7 @@ jobs:
         run: |
           started=$(date +%s)
           set +e
-          /usr/bin/time -v -o ../build-time.txt uv run --frozen python -m forge build --profile full --out ../build/tables/full
+          /usr/bin/time -v -o ../build-time.txt uv run --frozen python -m forge build --profile full --out ../build/tables/full --atlas-out ../build/release/atlas-full
           status=$?
           set -e
           grep -E "Maximum resident set size|Elapsed \(wall clock\)" ../build-time.txt
@@ -59,6 +60,7 @@ jobs:
             echo
             echo '```'
             ls -l ../build/tables/full || true
+            ls -l ../build/release/atlas-full || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the tables and the check report
@@ -67,5 +69,13 @@ jobs:
         with:
           name: forge-tables-full
           path: build/tables/full
+          retention-days: 14
+          if-no-files-found: error
+      - name: Keep the atlas release
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forge-atlas-full
+          path: build/release/atlas-full
           retention-days: 14
           if-no-files-found: error

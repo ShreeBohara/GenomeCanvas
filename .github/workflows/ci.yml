@@ -121,9 +121,10 @@ jobs:
       - name: Data dictionary is current
         run: uv run --frozen python -m forge dictionary --check
       - name: Sample build, offline
-        # The sample profile reads only committed snapshots and refuses any
-        # network connection; its 43 data checks must all pass.
-        run: uv run --frozen python -m forge build --profile sample --out ../build/tables/sample
+        # The sample profile reads only committed snapshots and pinned derived
+        # artifacts and refuses any network connection; every data check must
+        # pass. It writes tables-sample and atlas-sample.
+        run: uv run --frozen python -m forge build --profile sample --out ../build/tables/sample --atlas-out ../build/release/atlas-sample
 
   opentofu:
     name: OpenTofu (format and validate)
