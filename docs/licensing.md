@@ -55,6 +55,7 @@ its `manifest.json`.
 | Source | Since | Licence | What is taken |
 |---|---|---|---|
 | UniProtKB/Swiss-Prot, release 2026_04 | Step 2A | CC BY 4.0 ([read 2026-11-25](https://www.uniprot.org/help/license)) | Every reviewed human entry: names, sequences, features, GO terms, comments, keywords, cross-references; annotation scores |
+| UniProt ProtT5 embeddings, human reference proteome, and its one-protein-per-gene list; the keyword vocabulary (2026_04) | Step 2D | CC BY 4.0, the same UniProt licence; the embeddings README states it again | The per-protein embeddings for the similarity map and compact vectors; the proteome list, to explain which proteins have none; keyword categories, for colour classes and group labels |
 | HGNC complete set, 2026-10-06 | Step 2A | CC0 ([read 2026-11-25](https://www.genenames.org/about/license/)) | Approved symbols and their Ensembl genes, for the identity crosswalk |
 
 Both are compatible with releasing the dataset under CC BY 4.0; UniProt's

@@ -28,7 +28,12 @@
     copyrightable parts of the databases. Its disclaimer: no warranty of
     correctness; some data may be covered by patents or other rights; medical
     and genetic information is for research, education and information only and
-    is not medical advice. Used from step 2A for the reviewed human set.
+    is not medical advice. Used from step 2A for the reviewed human set. From
+    step 2D also the per-protein ProtT5 embeddings of the human reference
+    proteome (embeddings/UP000005640_9606/per-protein.h5; its README restates
+    CC BY 4.0 and says sequences over 12,000 residues are excluded), that
+    proteome's one-protein-per-gene FASTA (reference_proteomes/.../
+    UP000005640_9606.fasta.gz) and the keyword vocabulary (keywlist.txt).
 
 - id: hgnc
   name: HGNC, HUGO Gene Nomenclature Committee (complete set of approved human gene symbols)
