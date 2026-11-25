@@ -1,11 +1,12 @@
 """The Forge's command line.
 
-    python -m forge build --profile sample|full --out <folder>
+    python -m forge build --profile sample|full --out <folder> [--atlas-out <folder>]
     python -m forge lock verify
     python -m forge lock refresh uniprot|hgnc
     python -m forge sample select
     python -m forge sample cut
     python -m forge dictionary [--check]
+    python -m forge derive projection|map --tables <full table release>
 
 `build` is the pipeline. The sample profile reads only files committed to the
 repository and cannot open a network connection. The full profile downloads
@@ -38,6 +39,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     build.add_argument("--out", type=Path, required=True, help="folder to write the release into")
     build.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="download and stage cache")
     build.add_argument(
+        "--atlas-out", type=Path, default=None, help="also write the atlas release into this folder"
+    )
+    build.add_argument(
         "--today", type=date.fromisoformat, default=None, help="date for the ledger check"
     )
 
@@ -59,6 +63,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     cut = sample_commands.add_parser("cut", help="cut the snapshots from the cached full downloads")
     cut.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
 
+    derive = commands.add_parser(
+        "derive", help="compute and pin a derived artifact (needs: uv sync --group analysis)"
+    )
+    derive.add_argument("what", choices=("projection", "map"))
+    derive.add_argument("--tables", type=Path, required=True, help="a full table release folder")
+    derive.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
+
     docs = commands.add_parser("dictionary", help="write the data dictionary from the schemas")
     docs.add_argument(
         "--check", action="store_true", help="fail if the committed dictionary is stale"
@@ -68,7 +79,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     started = time.monotonic()
     if args.command == "build":
         today: date = args.today if args.today is not None else date.today()
-        code = cli_build.build(args.profile, args.out, args.cache, today)
+        code = cli_build.build(args.profile, args.out, args.cache, today, args.atlas_out)
         print(f"wall time {time.monotonic() - started:.1f} s")
         return code
     if args.command == "lock":
@@ -79,6 +90,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.sample_command == "select":
             return cli_sample.select(args.release)
         return cli_sample.cut(args.cache)
+    if args.command == "derive":
+        from forge import derive as derive_module
+
+        if args.what == "projection":
+            return derive_module.projection(args.tables, args.cache)
+        return derive_module.similarity_map(args.tables, args.cache)
     return dictionary.main(check=args.check)
 
 
