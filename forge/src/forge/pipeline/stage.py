@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from forge.pipeline.arrow import Table
+from forge.pipeline.derived import DerivedArtifact
 from forge.pipeline.lock import Profile, Variant
 from forge.pipeline.schema import TableSchema
 
@@ -31,9 +32,15 @@ class StageInputs:
     variants: Mapping[str, Variant]
     tables: Mapping[str, Table]
     params: Mapping[str, str | int]
+    # Pinned derived artifacts (decision record 12): verified paths, and their records.
+    derived_paths: Mapping[str, Path] = field(default_factory=dict)
+    derived: Mapping[str, DerivedArtifact] = field(default_factory=dict)
 
     def artifact(self, artifact_id: str) -> Path:
         return self.artifacts[artifact_id]
+
+    def derived_path(self, artifact_id: str) -> Path:
+        return self.derived_paths[artifact_id]
 
     def table(self, name: str) -> Table:
         return self.tables[name]
@@ -60,6 +67,8 @@ class CheckContext:
 
     tables: Mapping[str, Table]
     variants: Mapping[str, Variant]
+    profile: Profile = "sample"
+    derived: Mapping[str, DerivedArtifact] = field(default_factory=dict)
 
     def table(self, name: str) -> Table:
         return self.tables[name]
@@ -85,6 +94,8 @@ class Stage:
     run: Callable[[StageInputs], StageOutput]
     checks: tuple[Check, ...] = ()
     params: Mapping[str, str | int] = field(default_factory=dict)
+    # Ids in forge/derived.lock.json that the stage reads.
+    derived: tuple[str, ...] = ()
 
     @property
     def output_names(self) -> tuple[str, ...]:

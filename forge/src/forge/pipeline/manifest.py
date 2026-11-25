@@ -64,6 +64,46 @@ def check_report(result: BuildResult) -> dict[str, object]:
     }
 
 
+def sources_section(result: BuildResult) -> dict[str, object]:
+    """Each source the build read: licence, attribution and the pinned inputs taken from it."""
+    sources: dict[str, object] = {}
+    for source_id, source in sorted(result.sources.items()):
+        inputs: dict[str, object] = {}
+        for artifact_id, (artifact, variant) in sorted(result.artifacts.items()):
+            if artifact.source != source_id:
+                continue
+            inputs[artifact_id] = {
+                "bytes": variant.bytes,
+                "release": artifact.release,
+                "sha256": variant.sha256,
+                **({"url": variant.url} if variant.url else {"path": variant.path}),
+            }
+        sources[source_id] = {
+            "attribution": source.attribution,
+            "checked": source.checked.isoformat() if source.checked else None,
+            "inputs": inputs,
+            "licence": source.licence,
+            "licence_url": source.licence_url,
+            "name": source.name,
+            "version": source.version,
+        }
+    return sources
+
+
+def derived_section(result: BuildResult) -> dict[str, object]:
+    """Each pinned derived artifact the build read, with its provenance."""
+    return {
+        artifact_id: {
+            "description": artifact.description,
+            "inputs": dict(sorted(artifact.inputs.items())),
+            "path": artifact.variant(result.profile).path,
+            "provenance": artifact.provenance,
+            "sha256": artifact.variant(result.profile).sha256,
+        }
+        for artifact_id, artifact in sorted(result.derived.items())
+    }
+
+
 def build_release_files(result: BuildResult) -> dict[str, bytes]:
     """Every file of the release by name, `manifest.json` included."""
     files: dict[str, bytes] = {}
@@ -86,27 +126,7 @@ def build_release_files(result: BuildResult) -> dict[str, bytes]:
     report_path = _named("checks", report, "json")
     files[report_path] = report
 
-    sources: dict[str, object] = {}
-    for source_id, source in sorted(result.sources.items()):
-        inputs: dict[str, object] = {}
-        for artifact_id, (artifact, variant) in sorted(result.artifacts.items()):
-            if artifact.source != source_id:
-                continue
-            inputs[artifact_id] = {
-                "bytes": variant.bytes,
-                "release": artifact.release,
-                "sha256": variant.sha256,
-                **({"url": variant.url} if variant.url else {"path": variant.path}),
-            }
-        sources[source_id] = {
-            "attribution": source.attribution,
-            "checked": source.checked.isoformat() if source.checked else None,
-            "inputs": inputs,
-            "licence": source.licence,
-            "licence_url": source.licence_url,
-            "name": source.name,
-            "version": source.version,
-        }
+    sources = sources_section(result)
     manifest = {
         "checks": {
             "failed": sum(not c.passed for c in result.checks),
@@ -115,6 +135,7 @@ def build_release_files(result: BuildResult) -> dict[str, bytes]:
             "results": {c.name: c.status for c in result.checks},
         },
         "code_fingerprint": result.code_fingerprint,
+        "derived": derived_section(result),
         "format": MANIFEST_FORMAT,
         "profile": result.profile,
         "release": release_name(result.profile),

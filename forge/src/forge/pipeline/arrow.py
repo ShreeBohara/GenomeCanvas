@@ -30,7 +30,10 @@ _TYPES: Final[Mapping[ColumnType, object]] = {
     "int8": pa.int8(),
     "int32": pa.int32(),
     "int64": pa.int64(),
+    "float32": pa.float32(),
+    "float64": pa.float64(),
     "bool": pa.bool_(),
+    "binary": pa.binary(),
     # Parquet's standard list layout names the item "element"; declaring it so
     # makes a table read back from Parquet equal to the one written.
     "list<string>": pa.list_(pa.field("element", pa.string())),

@@ -21,6 +21,13 @@ from typing import Final
 
 from forge.ledger import Source, check_ledger
 from forge.pipeline.arrow import Table, decode_parquet, encode_parquet
+from forge.pipeline.derived import (
+    DerivedArtifact,
+    DerivedLock,
+    read_derived,
+    resolve_derived,
+    stale_inputs,
+)
 from forge.pipeline.lock import FORGE_ROOT, Artifact, Lock, LockError, Profile, Variant, verify_file
 from forge.pipeline.schema import TableSchema, validate_schema
 from forge.pipeline.stage import Check, CheckContext, CheckOutcome, Severity, Stage, StageInputs
@@ -70,6 +77,7 @@ class BuildResult:
     checks: list[CheckResult] = field(default_factory=list)
     sources: dict[str, Source] = field(default_factory=dict)
     artifacts: dict[str, tuple[Artifact, Variant]] = field(default_factory=dict)
+    derived: dict[str, DerivedArtifact] = field(default_factory=dict)
     code_fingerprint: str = ""
 
     @property
@@ -90,9 +98,19 @@ def code_fingerprint(root: Path = CODE_ROOT) -> str:
     return digest.hexdigest()
 
 
-def plan(stages: Sequence[Stage], lock: Lock) -> list[Stage]:
+def plan(stages: Sequence[Stage], lock: Lock, derived: DerivedLock | None = None) -> list[Stage]:
     """The stages in an order where each comes after the stages it reads from."""
     problems: list[str] = []
+    known_derived = derived.artifacts if derived is not None else {}
+    for stage in stages:
+        for derived_id in stage.derived:
+            if derived_id not in known_derived:
+                problems.append(
+                    f"stage {stage.name} reads derived artifact {derived_id}, which "
+                    "derived.lock.json does not name"
+                )
+            else:
+                problems.extend(stale_inputs(known_derived[derived_id], lock))
     names = [s.name for s in stages]
     if len(set(names)) != len(names):
         problems.append("two stages share a name")
@@ -227,11 +245,16 @@ def resolve_artifacts(
 
 
 def _key(
-    stage: Stage, artifact_hashes: Mapping[str, str], table_hashes: Mapping[str, str], code: str
+    stage: Stage,
+    artifact_hashes: Mapping[str, str],
+    table_hashes: Mapping[str, str],
+    code: str,
+    derived_hashes: Mapping[str, str] | None = None,
 ) -> str:
     document = {
         "artifacts": dict(sorted(artifact_hashes.items())),
         "code": code,
+        "derived": dict(sorted((derived_hashes or {}).items())),
         "inputs": dict(sorted(table_hashes.items())),
         "outputs": {s.name: s.fingerprint() for s in stage.outputs},
         "params": dict(sorted(stage.params.items())),
@@ -322,9 +345,13 @@ def run_build(
     fetch: Callable[[Variant, Path, str], Path] | None,
     forge_root: Path = FORGE_ROOT,
     log: Callable[[str], None] = lambda _: None,
+    derived: DerivedLock | None = None,
 ) -> BuildResult:
     """Run every stage and check. Stops at the first stage whose error checks fail."""
-    ordered = plan(stages, lock)
+    derived_lock = (
+        derived if derived is not None else read_derived(forge_root / "derived.lock.json")
+    )
+    ordered = plan(stages, lock, derived_lock)
     result = BuildResult(profile=profile)
     result.sources = gate_sources(ordered, ledger, lock, today)
     if profile == "sample" and fetch is not None:
@@ -332,6 +359,11 @@ def run_build(
     paths = resolve_artifacts(ordered, lock, profile, cache_root / "downloads", fetch, forge_root)
     variants = {a: lock.artifact(a).variant(profile) for a in paths}
     result.artifacts = {a: (lock.artifact(a), variants[a]) for a in paths}
+    derived_ids = sorted({d for s in ordered for d in s.derived})
+    derived_paths = {
+        d: resolve_derived(derived_lock.artifact(d), profile, forge_root) for d in derived_ids
+    }
+    result.derived = {d: derived_lock.artifact(d) for d in derived_ids}
     code = code_fingerprint()
     result.code_fingerprint = code
     table_hashes: dict[str, str] = {}
@@ -343,6 +375,7 @@ def run_build(
             {a: variants[a].sha256 for a in stage.artifacts},
             {t: table_hashes[t] for t in stage.inputs},
             code,
+            {d: derived_lock.artifact(d).variant(profile).sha256 for d in stage.derived},
         )
         directory = cache_root / "stages" / f"{stage.name}-{key[:16]}"
         cached = _load_cached(directory, stage)
@@ -358,6 +391,8 @@ def run_build(
                     variants={a: variants[a] for a in stage.artifacts},
                     tables={t: result.tables[t] for t in stage.inputs},
                     params=stage.params,
+                    derived_paths={d: derived_paths[d] for d in stage.derived},
+                    derived={d: result.derived[d] for d in stage.derived},
                 )
             )
             _check_outputs(stage, output.tables)
@@ -369,7 +404,9 @@ def run_build(
         result.tables.update(tables)
         table_hashes.update(hashes)
 
-        context = CheckContext(tables=dict(result.tables), variants=variants)
+        context = CheckContext(
+            tables=dict(result.tables), variants=variants, profile=profile, derived=result.derived
+        )
         stage_checks = [_run_check(c, stage, context) for c in stage.checks]
         result.checks.extend(stage_checks)
         result.stages.append(
