@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from typing import Final
 
+from forge.atlas import classes
 from forge.pipeline.lock import FORGE_ROOT
 from forge.stages import STAGES
 from forge.uniprot.evidence import EVIDENCE_CODES, REVIEW_STATUS
@@ -95,6 +96,21 @@ def render() -> str:
             f"| {code.code} | {code.go_code or ''} | {code.assertion} | **{code.kind}** | "
             f"{_cell(code.label)} | {_cell(code.rationale)} |"
         )
+    lines += [
+        "",
+        "## Colour classes and the rule that assigns them",
+        "",
+        f"**Status: {classes.REVIEW_STATUS}.** Released in the table `colour_classes` and in",
+        "every atlas manifest. A protein takes the first class below, in this order, one of whose",
+        "UniProt keywords it carries. Otherwise it is *other* if it has any keyword in UniProt's",
+        "Molecular function or Biological process categories, and *not classified* if it has none.",
+        "",
+        "| Order | Class | Keywords |",
+        "|---|---|---|",
+    ]
+    for order, colour in enumerate(classes.CLASSES, start=1):
+        keywords = ", ".join(f"{name} ({kid})" for kid, name in colour.keywords.items())
+        lines.append(f"| {order} | {colour.label} | {_cell(keywords)} |")
     return "\n".join(lines) + "\n"
 
 

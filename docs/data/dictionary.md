@@ -26,6 +26,13 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`evidence_codes`](#evidence_codes) | evidence_codes | none (the Forge's own) | code | The proposed mapping from UniProt's evidence codes to the four kinds of value. Needs review by a biologist; not settled. |
 | [`hgnc_genes`](#hgnc_genes) | hgnc | hgnc | hgnc_id | Approved human genes from HGNC, with their Ensembl gene and UniProt accessions. |
 | [`crosswalk`](#crosswalk) | crosswalk | uniprot, hgnc | accession | For each protein: its Ensembl gene, HGNC gene and approved symbol, each marked unique, ambiguous or missing, with the reason. |
+| [`embedding_coverage`](#embedding_coverage) | embeddings | uniprot | accession | One row per reviewed human protein: whether UniProt's ProtT5 embeddings file holds a vector for it, and if not, why not. |
+| [`compact_vectors`](#compact_vectors) | embeddings | uniprot | accession | Each embedded protein's vector, projected to 256 values and rounded to one signed byte each, for nearest-neighbour search in the browser. |
+| [`keyword_list`](#keyword_list) | keyword_list | uniprot | keyword_id | Every keyword in UniProt's controlled vocabulary, with its category and its place in UniProt's keyword hierarchy. |
+| [`colour_classes`](#colour_classes) | classes | uniprot | accession | The colour class of each protein on the map, by GenomeCanvas's proposed rule over UniProt's curated keywords. A proposal that needs review by a biologist. |
+| [`map_positions`](#map_positions) | map | uniprot | accession | Each protein's position on the similarity map, read from the pinned layout. A protein without an embedding has no position. |
+| [`groups`](#groups) | groups | uniprot | group | The groups of the map, with their labels. A group is labelled only by an annotation significantly over-represented in it; otherwise it has no label. |
+| [`group_terms`](#group_terms) | groups | uniprot | group, source, term_id | Every over-representation test behind the group labels: one row per group and annotation carried by at least one member. |
 
 ## proteins
 
@@ -289,6 +296,111 @@ Sources: uniprot, hgnc. Key, and sort order: `accession`. Schema fingerprint: `0
 | `ensembl_candidates` | list<string> | no | identifier | Every Ensembl gene considered, sorted. More than one when ambiguous. |
 | `symbol_agrees` | bool | yes | pipeline | Whether UniProt's symbol equals HGNC's approved symbol. Null when either is missing. |
 
+## embedding_coverage
+
+One row per reviewed human protein: whether UniProt's ProtT5 embeddings file holds a vector for it, and if not, why not.
+
+Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `d19d5fa9995c1187`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession, for example P38398. |
+| `embedded` | bool | no | pipeline | True when the embeddings file holds a vector for this protein. |
+| `vector_sha256` | string | yes | pipeline | SHA-256 of the vector's 2,048 bytes as UniProt stores them (1,024 little-endian half-precision values). Null when there is no vector. |
+| `reason_code` | string | yes | pipeline | Why there is no vector: longer_than_12000, not_in_gene_set or unexplained. Null when there is one. |
+| `reason` | string | yes | pipeline | The same reason in plain words, as a reader sees it. Null when there is a vector. |
+| `same_gene_embedded` | list<string> | no | pipeline | For a protein without a vector: proteins with the same gene symbol that have one, and so are on the map. Empty otherwise. |
+
+## compact_vectors
+
+Each embedded protein's vector, projected to 256 values and rounded to one signed byte each, for nearest-neighbour search in the browser.
+
+Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `ff4edcf8c8a33146`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession, for example P38398. |
+| `vector` | binary | no | predicted | 256 signed bytes: the ProtT5 vector times the pinned projection, scaled so the largest magnitude is 127. Compare two with cosine similarity. |
+
+## keyword_list
+
+Every keyword in UniProt's controlled vocabulary, with its category and its place in UniProt's keyword hierarchy.
+
+Sources: uniprot. Key, and sort order: `keyword_id`. Schema fingerprint: `d17c1347887d7d8f`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `keyword_id` | string | no | identifier | UniProt keyword identifier, for example KW-0418. |
+| `keyword` | string | no | curated | The keyword, for example Kinase. |
+| `category` | string | no | curated | Which of UniProt's ten keyword categories it belongs to, for example Molecular function. |
+| `hierarchy` | list<string> | no | curated | Each path from a category down to this keyword, as UniProt writes it, for example 'Molecular function: Transferase; Kinase.'. Empty for a keyword at the top. |
+
+## colour_classes
+
+The colour class of each protein on the map, by GenomeCanvas's proposed rule over UniProt's curated keywords. A proposal that needs review by a biologist.
+
+Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `e54c863208dac7a4`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession, for example P38398. |
+| `class_id` | string | no | pipeline | One of eight roles, or other, or not_classified (see the rule in the release manifest and in forge/src/forge/atlas/classes.py). |
+| `class_label` | string | no | pipeline | The class in a reader's words. |
+| `deciding_keyword_id` | string | yes | curated | The UniProt keyword that placed the protein in its class. Null for other and not classified. |
+
+## map_positions
+
+Each protein's position on the similarity map, read from the pinned layout. A protein without an embedding has no position.
+
+Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `0fa6177ad9236fa9`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession, for example P38398. |
+| `placed` | bool | no | pipeline | True when the protein has a position. |
+| `x` | float32 | yes | predicted | Horizontal position in map units. Only nearness to close neighbours means anything; distances between far-apart groups do not. Null when not placed. |
+| `y` | float32 | yes | predicted | Vertical position in map units, read like x. Null when not placed. |
+| `group` | int32 | yes | predicted | The protein's group on the map: a Louvain community of the embeddings' nearest-neighbour graph, numbered from 0 by size, largest first. Null when not placed. |
+| `pinned_vector_sha256` | string | yes | pipeline | The SHA-256 of the vector the pinned layout was computed from, as the layout records it. A check refuses the layout unless it equals embedding_coverage.vector_sha256. Null when not placed. |
+
+## groups
+
+The groups of the map, with their labels. A group is labelled only by an annotation significantly over-represented in it; otherwise it has no label.
+
+Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `abdcd00040f961d5`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `group` | int32 | no | predicted | The protein's group on the map: a Louvain community of the embeddings' nearest-neighbour graph, numbered from 0 by size, largest first. |
+| `size` | int32 | no | pipeline | How many proteins in this release are in the group. |
+| `centre_x` | float32 | no | predicted | Mean x of the group's members. |
+| `centre_y` | float32 | no | predicted | Mean y of the group's members. |
+| `label` | string | yes | pipeline | The most significant over-represented annotation, in UniProt's words. Null when nothing passes the test. |
+| `label_term_id` | string | yes | identifier | Identifier of the label's term: a keyword id, a GO id, or family: and the family name. Null with the label. |
+| `label_source` | string | yes | pipeline | Where the label's term comes from: family, keyword or go. Null with the label. |
+
+## group_terms
+
+Every over-representation test behind the group labels: one row per group and annotation carried by at least one member.
+
+Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fingerprint: `2a4d89c940b27fe5`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `group` | int32 | no | predicted | The protein's group on the map: a Louvain community of the embeddings' nearest-neighbour graph, numbered from 0 by size, largest first. |
+| `source` | string | no | pipeline | family, keyword or go. |
+| `term_id` | string | no | identifier | The term's identifier. |
+| `term` | string | no | curated | The term in UniProt's words. |
+| `count` | int32 | no | pipeline | Members of the group that carry the term. |
+| `group_size` | int32 | no | pipeline | Members of the group. |
+| `background_count` | int32 | no | pipeline | Placed proteins that carry the term. |
+| `background_size` | int32 | no | pipeline | Placed proteins. |
+| `fold` | float64 | no | pipeline | How many times more common the term is in the group than on the whole map. |
+| `p_value` | float64 | no | pipeline | One-sided hypergeometric p-value of at least this many carriers. |
+| `q_value` | float64 | no | pipeline | Benjamini-Hochberg q-value over every test in the release. |
+| `significant` | bool | no | pipeline | True when q is at most 0.01, fold at least 2 and count at least 3. |
+| `rank` | int32 | yes | pipeline | Rank among the group's significant terms, from 1, the label being 1. Null when not significant. |
+
 ## Gaps recorded in `proteins.gaps`
 
 A protein that lacks something a reader might expect is kept, and the gap is named:
@@ -337,3 +449,21 @@ an evidence code with no proposed kind fails the build.
 | ECO:0000255 | ISM | manual | **predicted** | Match to sequence model evidence used in manual assertion | A sequence model (for example a PROSITE or HMM profile) computed it and a curator accepted it. Could be argued curated. |
 | ECO:0000256 |  | automatic | **predicted** | Match to sequence model evidence used in automatic assertion | A sequence model computed it and no person checked it. |
 | ECO:0000501 | IEA | automatic | **predicted** | Evidence used in automatic assertion | Assigned by a program without review (GO's IEA). |
+
+## Colour classes and the rule that assigns them
+
+**Status: GenomeCanvas's proposal over UniProt's curated keywords; needs review by a biologist.** Released in the table `colour_classes` and in
+every atlas manifest. A protein takes the first class below, in this order, one of whose
+UniProt keywords it carries. Otherwise it is *other* if it has any keyword in UniProt's
+Molecular function or Biological process categories, and *not classified* if it has none.
+
+| Order | Class | Keywords |
+|---|---|---|
+| 1 | Signalling molecule | Cytokine (KW-0202), Growth factor (KW-0339), Hormone (KW-0372), Neuropeptide (KW-0527), Morphogen (KW-0504), Mitogen (KW-0497) |
+| 2 | Channel or transporter | Ion channel (KW-0407), Ligand-gated ion channel (KW-1071), Voltage-gated channel (KW-0851), Porin (KW-0626), Transport (KW-0813), Ion transport (KW-0406) |
+| 3 | Receptor | Receptor (KW-0675), G protein-coupled receptor (KW-0297), Transducer (KW-0807), Integrin (KW-0401) |
+| 4 | Immune system | Immunity (KW-0391), Adaptive immunity (KW-1064), Innate immunity (KW-0399), Immunoglobulin (KW-1280) |
+| 5 | Gene regulation and DNA binding | DNA-binding (KW-0238), Transcription regulation (KW-0805), Chromatin regulator (KW-0156), Activator (KW-0010), Repressor (KW-0678) |
+| 6 | Enzyme | Hydrolase (KW-0378), Transferase (KW-0808), Oxidoreductase (KW-0560), Lyase (KW-0456), Isomerase (KW-0413), Ligase (KW-0436), Translocase (KW-1278), Kinase (KW-0418), Protease (KW-0645) |
+| 7 | RNA processing and translation | RNA-binding (KW-0694), Ribonucleoprotein (KW-0687), Ribosomal protein (KW-0689), mRNA processing (KW-0507), mRNA splicing (KW-0508), Protein biosynthesis (KW-0648), Initiation factor (KW-0396), Elongation factor (KW-0251) |
+| 8 | Structure and movement | Cytoskeleton (KW-0206), Motor protein (KW-0505), Actin-binding (KW-0009), Muscle protein (KW-0514), Collagen (KW-0176), Keratin (KW-0416), Extracellular matrix (KW-0272) |
