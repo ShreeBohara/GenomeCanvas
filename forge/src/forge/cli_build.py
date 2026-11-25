@@ -7,6 +7,12 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from forge.atlas.release import (
+    FIRST_PAINT_TARGET_BYTES,
+    build_atlas_files,
+    write_atlas,
+)
+from forge.atlas.release import release_name as atlas_release_name
 from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
 from forge.pipeline.fetch import fetch_pinned
 from forge.pipeline.lock import LockError, Profile, read_lock
@@ -27,7 +33,9 @@ def _peak_memory_mb() -> float:
     return peak / (1 << 20) if sys.platform == "darwin" else peak / 1024
 
 
-def build(profile: Profile, out: Path, cache: Path, today: date) -> int:
+def build(
+    profile: Profile, out: Path, cache: Path, today: date, atlas_out: Path | None = None
+) -> int:
     if profile == "sample":
         forbid_network()
     try:
@@ -69,5 +77,16 @@ def build(profile: Profile, out: Path, cache: Path, today: date) -> int:
         print(f"  table {name}: {table.num_rows} rows")
     for name, data in sorted(files.items()):
         print(f"  {len(data):>10} bytes  {name}")
+    if atlas_out is not None:
+        atlas = build_atlas_files(result)
+        write_atlas(atlas, atlas_out)
+        print(f"release {atlas_release_name(profile)} written to {atlas_out}")
+        for name, data in sorted(atlas.items()):
+            print(f"  {len(data):>10} bytes  {name}")
+        points = next(len(d) for n, d in atlas.items() if n.startswith("points."))
+        print(
+            f"first paint: points file {points} bytes, target {FIRST_PAINT_TARGET_BYTES} "
+            f"({points / FIRST_PAINT_TARGET_BYTES:.0%})"
+        )
     print(f"peak memory {_peak_memory_mb():.0f} MB")
     return 0

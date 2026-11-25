@@ -39,3 +39,23 @@ def test_refuses_values_that_are_not_finite_float32(bad: float) -> None:
 def test_refuses_categories_that_do_not_fit_in_a_byte(bad: int) -> None:
     with pytest.raises(PointsEncodingError, match="category"):
         encode_points([Point(0.0, 0.0, bad)])
+
+
+# --- version 1 ---------------------------------------------------------------
+
+POINTS_V1_EXAMPLE = "474350540100100002000000000000000000c03f0000c07f000000c00000c07f0003"
+
+
+def test_version_1_worked_example_in_the_specification() -> None:
+    from forge.points import MapPoint, encode_points_v1
+
+    assert encode_points_v1([MapPoint(1.5, -2.0, 0), MapPoint(None, None, 3)]).hex() == (
+        POINTS_V1_EXAMPLE
+    )
+
+
+def test_version_1_refuses_half_a_position() -> None:
+    from forge.points import MapPoint, PointsEncodingError, encode_points_v1
+
+    with pytest.raises(PointsEncodingError):
+        encode_points_v1([MapPoint(1.0, None, 0)])
