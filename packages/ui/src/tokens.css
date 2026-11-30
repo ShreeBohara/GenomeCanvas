@@ -45,15 +45,24 @@
   --gc-point-highlight: #15181d;
 
   /*
-   * Categories: the Okabe–Ito palette, which stays distinguishable with the
-   * common colour-vision deficiencies. Light swaps sky blue for blue and yellow
-   * for vermillion, which have too little contrast on white to read as marks.
+   * Colour classes, one token per class id in a release's `categories`. Eight
+   * hues for the classes that name a kind of protein, and two greys for
+   * "Other" and "Not classified", so neither reads as a kind of protein.
+   * Chosen by a computed search, starting from Paul Tol's muted scheme, for the
+   * largest CIEDE2000 distance between the closest two classes under normal
+   * vision and simulated protanopia, deuteranopia and tritanopia (Machado et
+   * al. 2009); colour-vision.test.ts holds the palette to it. Phase 4 refines it.
    */
-  --gc-category-1: #e69f00; /* orange */
-  --gc-category-2: #0072b2; /* blue */
-  --gc-category-3: #009e73; /* bluish green */
-  --gc-category-4: #d55e00; /* vermillion */
-  --gc-category-5: #cc79a7; /* reddish purple */
+  --gc-class-signalling_molecule: #968d0a; /* olive */
+  --gc-class-channel_transporter: #067017; /* green */
+  --gc-class-receptor: #d7b92f; /* gold */
+  --gc-class-immune: #ba6b68; /* rose */
+  --gc-class-gene_regulation: #b22263; /* crimson */
+  --gc-class-enzyme: #3192d0; /* blue */
+  --gc-class-rna_translation: #14d495; /* mint */
+  --gc-class-structural: #5852bd; /* indigo */
+  --gc-class-other: #7e8085; /* grey */
+  --gc-class-not_classified: #bfc1c5; /* pale grey: recedes into the page */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,11 +77,17 @@
     --gc-point-outline: #0f1115;
     --gc-point-highlight: #ffffff;
 
-    --gc-category-1: #e69f00; /* orange */
-    --gc-category-2: #56b4e9; /* sky blue */
-    --gc-category-3: #009e73; /* bluish green */
-    --gc-category-4: #f0e442; /* yellow */
-    --gc-category-5: #cc79a7; /* reddish purple */
+    /* The same hue family per class as the light theme, lighter for a dark page. */
+    --gc-class-signalling_molecule: #acae22; /* olive */
+    --gc-class-channel_transporter: #459e5d; /* green */
+    --gc-class-receptor: #edd867; /* gold */
+    --gc-class-immune: #f9a294; /* rose */
+    --gc-class-gene_regulation: #f2508f; /* crimson */
+    --gc-class-enzyme: #7eb9f5; /* blue */
+    --gc-class-rna_translation: #27f0c6; /* mint */
+    --gc-class-structural: #9f76e1; /* indigo */
+    --gc-class-other: #a8aaae; /* grey */
+    --gc-class-not_classified: #64666b; /* dark grey: recedes into the page */
   }
 }
 

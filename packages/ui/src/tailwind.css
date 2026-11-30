@@ -21,11 +21,6 @@
   --color-line: var(--gc-border);
   --color-accent: var(--gc-accent);
   --color-focus: var(--gc-focus);
-  --color-category-1: var(--gc-category-1);
-  --color-category-2: var(--gc-category-2);
-  --color-category-3: var(--gc-category-3);
-  --color-category-4: var(--gc-category-4);
-  --color-category-5: var(--gc-category-5);
 
   --duration-fast: var(--gc-duration-fast);
   --duration-base: var(--gc-duration-base);
