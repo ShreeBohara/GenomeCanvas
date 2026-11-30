@@ -1,6 +1,6 @@
 // The focus command: one path for a search result, a click, a key and a link.
 import { expect, test } from "@playwright/test";
-import { cameraOf, openAtlas } from "./helpers.js";
+import { cameraOf, openAtlas, recordedCameras, startRecordingCameras } from "./helpers.js";
 import { isPlacedRow, loneliestRow, readBuiltRelease, rowOf } from "./release.js";
 
 const release = readBuiltRelease();
@@ -97,6 +97,8 @@ test("Enter on the map focuses the protein nearest the centre", async ({ page })
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
   await page.getByRole("application").focus();
   await page.keyboard.press("ArrowLeft");
+  // Wait, as a screen reader user would, until the protein at the centre is read out.
+  await expect(page.getByTestId("centre-announcement")).not.toBeEmpty();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/focus=[A-Z0-9]+/);
   const accession = new URL(page.url()).searchParams.get("focus") ?? "";
@@ -108,14 +110,28 @@ test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("the camera jumps to a focused protein instead of moving", async ({ page }) => {
-    const canvas = await openAtlas(page);
+    await openAtlas(page);
     await expect(page.getByLabel("Find a protein")).toBeEnabled();
     await page.getByLabel("Find a protein").fill("TP53");
+    await startRecordingCameras(page);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/focus=P04637/);
-    // One frame after the command the camera is where it ends; it does not move again.
-    const first = await canvas.getAttribute("data-camera");
-    await page.waitForTimeout(450);
-    expect(await canvas.getAttribute("data-camera")).toBe(first);
+    // Where it was and where it ends, and nothing in between.
+    expect(await recordedCameras(page)).toHaveLength(2);
+  });
+});
+
+test.describe("without reduced motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the camera moves to a focused protein through the frames in between", async ({ page }) => {
+    await openAtlas(page);
+    await expect(page.getByLabel("Find a protein")).toBeEnabled();
+    await page.getByLabel("Find a protein").fill("TP53");
+    await startRecordingCameras(page);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/focus=P04637/);
+    // Where it was, at least one position on the way, and where it ends.
+    expect((await recordedCameras(page)).length).toBeGreaterThanOrEqual(3);
   });
 });

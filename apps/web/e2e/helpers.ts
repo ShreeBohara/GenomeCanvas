@@ -39,3 +39,49 @@ export async function axeViolations(page: Page) {
     return result.violations.map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.length }));
   });
 }
+
+/**
+ * Every distinct camera the canvas reports from now until it has been still for
+ * `stillMs` (or `maxMs` has passed). Started before a command, it shows whether
+ * the camera moved through the frames in between or jumped.
+ */
+export async function startRecordingCameras(
+  page: Page,
+  stillMs = 600,
+  maxMs = 8_000,
+): Promise<void> {
+  await page.evaluate(
+    ([still, max]) => {
+      const seen: string[] = [];
+      const record = window as unknown as { cameras: string[]; camerasDone: boolean };
+      record.cameras = seen;
+      record.camerasDone = false;
+      const begun = performance.now();
+      let changed = begun;
+      const sample = () => {
+        const camera = document.querySelector("canvas")?.dataset.camera ?? "";
+        const now = performance.now();
+        if (seen.at(-1) !== camera) {
+          seen.push(camera);
+          changed = now;
+        }
+        const settled = seen.length > 1 && now - changed > (still as number);
+        if (settled || now - begun > (max as number)) record.camerasDone = true;
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    },
+    [stillMs, maxMs],
+  );
+}
+
+export async function recordedCameras(page: Page): Promise<string[]> {
+  await page.waitForFunction(
+    () => (window as unknown as { camerasDone: boolean }).camerasDone,
+    null,
+    {
+      timeout: 15_000,
+    },
+  );
+  return page.evaluate(() => (window as unknown as { cameras: string[] }).cameras);
+}

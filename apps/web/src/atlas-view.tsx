@@ -334,7 +334,7 @@ export function AtlasView({
         Arrow keys move the map, plus and minus zoom, and zero shows every protein. The protein
         nearest the centre is read out; Enter focuses it.
       </p>
-      <p aria-live="polite" className="sr-only">
+      <p aria-live="polite" className="sr-only" data-testid="centre-announcement">
         {centredProtein
           ? `${shortName(centredProtein)}, ${centredProtein.name ?? ""}, ${categories[centredProtein.category]?.label ?? ""}`
           : ""}

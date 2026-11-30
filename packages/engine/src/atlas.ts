@@ -399,8 +399,11 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         place(to);
         return true;
       }
-      const started = performance.now();
+      // The clock starts at the first frame, not at the call: a page busy
+      // re-rendering, or a tab in the background, must not use up the motion.
+      let started = Number.NaN;
       const step = (now: number) => {
+        if (Number.isNaN(started)) started = now;
         const t = Math.min(1, (now - started) / FOCUS_MS);
         place(interpolateCamera(from, to, easeInOut(t)));
         flight = t < 1 && !disposed ? requestAnimationFrame(step) : 0;
