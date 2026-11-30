@@ -1,15 +1,16 @@
 import {
   BufferAttribute,
-  Camera as ThreeCamera,
   GLSL3,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
   RawShaderMaterial,
   Scene,
+  Camera as ThreeCamera,
   WebGLRenderer,
 } from "three";
 import {
+  type Bounds,
   boundsOf,
   type Camera,
   cameraOnPoint,
@@ -27,6 +28,7 @@ import {
 } from "./camera.js";
 import { parseHexColour } from "./colour.js";
 import { type GlCounter, instrumentDrawCalls } from "./gl-counter.js";
+import { pointRadius } from "./mark-size.js";
 import { nearestPointOnScreen } from "./picking.js";
 import { compactPlaced, type PlacedInstances } from "./placed.js";
 
@@ -46,7 +48,7 @@ export interface FocusOptions {
 export interface AtlasStyle {
   /** One "#rrggbb" per category. */
   readonly palette: readonly string[];
-  /** Drawn around every point, so points stay distinct from the surface and each other. */
+  /** Drawn around larger points to help separate them from one another. */
   readonly outline: string;
   /** The ring around the highlighted point. */
   readonly highlight: string;
@@ -121,7 +123,7 @@ export class AtlasUnavailableError extends Error {
 }
 
 const MAX_PALETTE = 16;
-const POINT_RADIUS = 5;
+const PICK_RADIUS = 15;
 const FIT_PADDING = 48;
 // Motion explains and stays under 400 ms (plan section 3.6, rule 6).
 const FOCUS_MS = 360;
@@ -145,30 +147,31 @@ uniform int uHighlight;
 uniform vec3 uPalette[${MAX_PALETTE}];
 
 out vec2 vCorner;
-out vec3 vColour;
-out float vHighlight;
-out float vRadius;
+flat out vec3 vColour;
+flat out int vHighlight;
+flat out float vRadius;
 
 void main() {
   bool highlighted = gl_InstanceID == uHighlight;
-  float radius = highlighted ? uRadius * 1.8 : uRadius;
+  float radius = highlighted ? 9.0 : uRadius;
   vec2 fromCentre = (vec2(aX, aY) - uCenter) * uZoom + position.xy * radius;
   // The highlighted point sits nearer the viewer, so it is drawn over its neighbours.
   gl_Position = vec4(fromCentre / (uViewport * 0.5), highlighted ? -0.5 : 0.0, 1.0);
   vCorner = position.xy;
   vColour = uPalette[int(aCategory)];
-  vHighlight = highlighted ? 1.0 : 0.0;
+  vHighlight = highlighted ? 1 : 0;
   vRadius = radius;
 }
 `;
 
 const FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
+precision highp int;
 
 in vec2 vCorner;
-in vec3 vColour;
-in float vHighlight;
-in float vRadius;
+flat in vec3 vColour;
+flat in int vHighlight;
+flat in float vRadius;
 
 uniform vec3 uOutline;
 uniform vec3 uRing;
@@ -177,12 +180,16 @@ out vec4 outColour;
 
 void main() {
   float d = length(vCorner) * vRadius;
-  if (d > vRadius) discard;
-  float edge = vHighlight > 0.5 ? 3.0 : 1.25;
-  vec3 rim = vHighlight > 0.5 ? uRing : uOutline;
-  vec3 colour = mix(vColour, rim, smoothstep(vRadius - edge - 0.75, vRadius - edge, d));
-  float alpha = 1.0 - smoothstep(vRadius - 1.0, vRadius, d);
-  outColour = vec4(colour, alpha);
+  float feather = clamp(fwidth(d), 0.001, vRadius * 0.5);
+  if (d >= vRadius) discard;
+  float alpha = 1.0 - smoothstep(vRadius - feather, vRadius, d);
+  bool highlighted = vHighlight == 1;
+  // Reserve the smallest silhouettes for the category colour and retain a high-contrast focus ring.
+  float rimStrength = highlighted ? 1.0 : smoothstep(2.0, 4.0, vRadius);
+  float rimStart = vRadius - (highlighted ? 2.5 : 1.0);
+  float rimMix = rimStrength * smoothstep(rimStart - feather * 0.5, rimStart + feather * 0.5, d);
+  vec3 rim = highlighted ? uRing : uOutline;
+  outColour = vec4(mix(vColour, rim, rimMix), alpha);
 }
 `;
 
@@ -226,7 +233,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     uCenter: { value: [0, 0] },
     uZoom: { value: 1 },
     uViewport: { value: [1, 1] },
-    uRadius: { value: POINT_RADIUS },
+    uRadius: { value: 0 },
     uHighlight: { value: -1 },
     uPalette: { value: palette },
     uOutline: { value: [0, 0, 0] },
@@ -250,6 +257,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     new Float32Array(),
     new Uint8Array(),
   );
+  let bounds: Bounds | null = null;
   let fitted: Camera = { cx: 0, cy: 0, zoom: 1 };
   let insets: Insets = NO_INSETS;
   let flight = 0;
@@ -268,6 +276,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     uniforms.uCenter.value = [camera.cx, camera.cy];
     uniforms.uZoom.value = camera.zoom;
     uniforms.uViewport.value = [viewport.width, viewport.height];
+    uniforms.uRadius.value = pointRadius(bounds, placed.x.length, camera.zoom);
     glCounter.reset();
     renderer.render(scene, threeCamera);
     frames += 1;
@@ -300,12 +309,11 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
 
   // Only placed rows are in `placed`, so a row without a position cannot move the fit.
   function fitAll(): void {
-    const bounds = boundsOf(placed.x, placed.y);
-    if (bounds) place(fitBoundsInside(bounds, viewport, FIT_PADDING, insets));
+    if (bounds) place(fitted);
+    else requestRender();
   }
 
   function updateLimits(): void {
-    const bounds = boundsOf(placed.x, placed.y);
     fitted = bounds ? fitBoundsInside(bounds, viewport, FIT_PADDING, insets) : camera;
     limits = { min: fitted.zoom / 8, max: fitted.zoom * 64 };
   }
@@ -314,6 +322,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     setPoints(next) {
       stopFlight();
       placed = compactPlaced(next.x, next.y, next.category);
+      bounds = boundsOf(placed.x, placed.y);
       geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x, 1));
       geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y, 1));
       geometry.setAttribute("aCategory", new InstancedBufferAttribute(placed.category, 1));
@@ -358,7 +367,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       else fitAll();
     },
     insets: () => insets,
-    pick(sx, sy, maxPixels = POINT_RADIUS * 3) {
+    pick(sx, sy, maxPixels = PICK_RADIUS) {
       const instance = nearestPointOnScreen(
         camera,
         viewport,
