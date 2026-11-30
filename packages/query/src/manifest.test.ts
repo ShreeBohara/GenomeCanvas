@@ -27,19 +27,43 @@ function detailOf(value: unknown): string {
 }
 
 describe("parseManifest", () => {
-  it("returns a typed manifest", () => {
+  it("returns a typed manifest with what the page shows", () => {
     const manifest = parseManifest(fakeRelease().manifest);
-    expect(manifest.rowCount).toBe(2);
+    expect(manifest.rowCount).toBe(3);
+    expect(manifest.placedCount).toBe(2);
     expect(manifest.sample).toBe(true);
     expect(manifest.sampleNotice).toBe("Sample data.");
-    expect(manifest.categories.map((c) => c.label)).toEqual(["DNA repair", "Signalling"]);
-    expect(manifest.files.points.format).toBe("points/0");
+    expect(manifest.categories.map((c) => c.label)).toEqual([
+      "Enzyme",
+      "Gene regulation and DNA binding",
+      "Structure and movement",
+    ]);
+    expect(manifest.limits).toEqual(["Distances between far-apart groups are not meaningful."]);
+    expect(manifest.map).toEqual({
+      kind: "predicted",
+      method: "t-SNE, cosine, perplexity 50, PCA initialisation",
+      neighboursKeptAt10: 0.532,
+    });
+    expect(manifest.sources).toEqual([
+      {
+        id: "uniprot",
+        name: "UniProt Knowledgebase",
+        version: "2026_04",
+        licence: "CC-BY-4.0",
+        licenceUrl: "https://www.uniprot.org/help/license",
+        attribution: "UniProtKB/Swiss-Prot release 2026_04, CC BY 4.0.",
+      },
+    ]);
+    expect(manifest.files.points.format).toBe("points/1");
+    expect(manifest.files.unplaced.format).toBe("unplaced/0");
   });
 
   it.each<[string, readonly string[], unknown, string]>([
-    ["a wrong format", ["format"], "release/1", "format"],
+    ["the retired format", ["format"], "release/0", "format"],
     ["a negative row count", ["row_count"], -1, "row_count"],
     ["a fractional row count", ["row_count"], 1.5, "row_count"],
+    ["more placed than rows", ["placed_count"], 4, "placed_count"],
+    ["no placed count", ["placed_count"], REMOVE, "placed_count"],
     ["a sample with no notice", ["sample_notice"], REMOVE, "sample_notice"],
     ["a missing sample flag", ["sample"], REMOVE, "sample"],
     ["no categories", ["categories"], [], "categories"],
@@ -47,16 +71,40 @@ describe("parseManifest", () => {
       "a repeated category",
       ["categories"],
       [
-        { id: "dna_repair", label: "DNA repair" },
-        { id: "dna_repair", label: "Again" },
+        { id: "enzyme", label: "Enzyme" },
+        { id: "enzyme", label: "Again" },
       ],
       "repeats",
+    ],
+    ["no limits", ["limits"], [], "limits"],
+    ["a blank limit", ["limits"], ["  "], "limits[0]"],
+    ["a map that is not predicted", ["map", "kind"], "measured", "map.kind"],
+    [
+      "a share above one",
+      ["map", "layout", "compared", "tsne_50", "neighbours_kept_at_10"],
+      53.2,
+      "from 0 to 1",
+    ],
+    ["a chosen layout that was not measured", ["map", "layout", "chosen"], "umap", "compared.umap"],
+    ["a source with no licence", ["sources", "uniprot", "licence"], REMOVE, "licence"],
+    [
+      "a licence address that is not https",
+      ["sources", "uniprot", "licence_url"],
+      "javascript:alert(1)",
+      "https",
     ],
     ["a path with a folder", ["files", "points", "path"], "../points.bin", "file name"],
     ["an absolute address", ["files", "points", "path"], "https://example.org/p.bin", "file name"],
     ["a short hash", ["files", "points", "sha256"], "abc", "SHA-256"],
-    ["the wrong format for points", ["files", "points", "format"], "points/1", "points/0"],
-    ["a missing proteins file", ["files", "proteins"], REMOVE, "files.proteins"],
+    ["the retired points format", ["files", "points", "format"], "points/0", "points/1"],
+    [
+      "the retired index format",
+      ["files", "proteins", "format"],
+      "protein-index/0",
+      "protein-index/1",
+    ],
+    ["a missing groups file", ["files", "groups"], REMOVE, "files.groups"],
+    ["a missing unplaced list", ["files", "unplaced"], REMOVE, "files.unplaced"],
   ])("rejects %s", (_, path, value, expected) => {
     expect(detailOf(withChange(path, value))).toContain(expected);
   });

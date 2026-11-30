@@ -1,12 +1,30 @@
-import { ReleaseError } from "./errors.js";
+import type { UniProtAccession } from "@genomecanvas/protocol";
+import { ReleaseError, type ReleaseErrorCode } from "./errors.js";
+import { type Group, parseGroups } from "./groups.js";
 import { type Manifest, parseManifest, type ReleaseFile } from "./manifest.js";
-import { decodePoints, type Points } from "./points.js";
+import { decodePoints, isPlaced, type Points } from "./points.js";
 import { type ProteinRecord, parseProteinIndex } from "./proteins.js";
+import { parseUnplaced, type UnplacedProtein } from "./unplaced.js";
 
-export interface Release {
+/** The first stage: all a first paint of the map needs. No names. */
+export interface AtlasMap {
+  readonly folder: URL;
   readonly manifest: Manifest;
   readonly points: Points;
+}
+
+/** The second stage: names, groups and the unplaced list, checked against the map. */
+export interface ReleaseDetails {
   readonly proteins: readonly ProteinRecord[];
+  readonly groups: readonly Group[];
+  readonly groupByNumber: ReadonlyMap<number, Group>;
+  readonly unplaced: readonly UnplacedProtein[];
+  readonly unplacedByRow: ReadonlyMap<number, UnplacedProtein>;
+  readonly rowOf: ReadonlyMap<UniProtAccession, number>;
+}
+
+export interface Release extends AtlasMap {
+  readonly details: ReleaseDetails;
 }
 
 export interface LoadOptions {
@@ -50,7 +68,13 @@ export async function fetchReleaseFile(
   options: LoadOptions = {},
 ): Promise<ArrayBuffer> {
   const response = await get(new URL(file.path, folder), options, "file_unreachable");
-  const data = await response.arrayBuffer();
+  let data: ArrayBuffer;
+  try {
+    data = await response.arrayBuffer();
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new ReleaseError("file_unreachable", `${file.path}: ${String(error)}`);
+  }
   if (data.byteLength !== file.bytes) {
     throw new ReleaseError(
       "length_mismatch",
@@ -77,37 +101,130 @@ export async function fetchManifest(folder: URL, options: LoadOptions = {}): Pro
   return parseManifest(json);
 }
 
-/** Load a whole release from its folder's address: the manifest, then every file it names. */
+function decodeJson(data: ArrayBuffer, file: ReleaseFile, code: ReleaseErrorCode): unknown {
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+  } catch {
+    throw new ReleaseError(code, `${file.path} is not UTF-8 JSON`);
+  }
+}
+
+/** Stage one: the manifest and the points. */
+export async function loadMap(baseUrl: string | URL, options: LoadOptions = {}): Promise<AtlasMap> {
+  const folder = releaseFolder(baseUrl);
+  const manifest = await fetchManifest(folder, options);
+  const data = await fetchReleaseFile(folder, manifest.files.points, options);
+  const points = decodePoints(data, {
+    rowCount: manifest.rowCount,
+    placedCount: manifest.placedCount,
+    categoryCount: manifest.categories.length,
+  });
+  return { folder, manifest, points };
+}
+
+function inconsistent(detail: string): never {
+  throw new ReleaseError("inconsistent", detail);
+}
+
+/**
+ * Check the second stage's files against the map and each other, and refuse the
+ * release if they disagree. Pure, so every rule is tested without a network.
+ */
+export function checkDetails(
+  map: Pick<AtlasMap, "manifest" | "points">,
+  proteins: readonly ProteinRecord[],
+  groups: readonly Group[],
+  unplaced: readonly UnplacedProtein[],
+): ReleaseDetails {
+  const { manifest, points } = map;
+  if (proteins.length !== points.count) {
+    inconsistent(`the index has ${proteins.length} rows and the points ${points.count}`);
+  }
+  const unplacedCount = manifest.rowCount - manifest.placedCount;
+  if (unplaced.length !== unplacedCount) {
+    inconsistent(
+      `${unplaced.length} proteins are listed as not placed; ${unplacedCount} have no position`,
+    );
+  }
+
+  const rowOf = new Map<UniProtAccession, number>();
+  proteins.forEach((p, i) => {
+    rowOf.set(p.accession, i);
+  });
+
+  const unplacedByRow = new Map<number, UnplacedProtein>();
+  for (const entry of unplaced) {
+    if (entry.row >= points.count)
+      inconsistent(`the unplaced list names row ${entry.row}, past the end`);
+    if (isPlaced(points, entry.row)) {
+      inconsistent(`the unplaced list names row ${entry.row}, which has a position`);
+    }
+    if (proteins[entry.row]?.accession !== entry.accession) {
+      inconsistent(
+        `the unplaced list says row ${entry.row} is ${entry.accession}; the index disagrees`,
+      );
+    }
+    for (const other of entry.sameGenePlaced) {
+      const row = rowOf.get(other);
+      if (row === undefined || !isPlaced(points, row)) {
+        inconsistent(`${entry.accession}'s same-gene protein ${other} is not a placed protein`);
+      }
+    }
+    unplacedByRow.set(entry.row, entry);
+  }
+
+  const groupByNumber = new Map(groups.map((g) => [g.group, g]));
+  const members = new Map<number, number>();
+  proteins.forEach((p, i) => {
+    const placed = isPlaced(points, i);
+    if ((p.group === null) === placed) {
+      inconsistent(
+        placed ? `row ${i} has a position and no group` : `row ${i} has a group and no position`,
+      );
+    }
+    if (p.category !== points.category[i]) {
+      inconsistent(`row ${i}: the index and the points disagree on its colour class`);
+    }
+    if (p.group !== null) {
+      if (!groupByNumber.has(p.group))
+        inconsistent(`row ${i} is in group ${p.group}, which is not listed`);
+      members.set(p.group, (members.get(p.group) ?? 0) + 1);
+    }
+  });
+  for (const g of groups) {
+    const counted = members.get(g.group) ?? 0;
+    if (counted !== g.size) {
+      inconsistent(
+        `group ${g.group} says it has ${g.size} members; the index puts ${counted} in it`,
+      );
+    }
+  }
+  return { proteins, groups, groupByNumber, unplaced, unplacedByRow, rowOf };
+}
+
+/** Stage two: the index of names, the groups and the unplaced list, checked against the map. */
+export async function loadDetails(
+  map: AtlasMap,
+  options: LoadOptions = {},
+): Promise<ReleaseDetails> {
+  const { folder, manifest } = map;
+  const { proteins: indexFile, groups: groupsFile, unplaced: unplacedFile } = manifest.files;
+  const [indexData, groupsData, unplacedData] = await Promise.all([
+    fetchReleaseFile(folder, indexFile, options),
+    fetchReleaseFile(folder, groupsFile, options),
+    fetchReleaseFile(folder, unplacedFile, options),
+  ]);
+  const proteins = parseProteinIndex(decodeJson(indexData, indexFile, "index_invalid"), manifest);
+  const groups = parseGroups(decodeJson(groupsData, groupsFile, "groups_invalid"));
+  const unplaced = parseUnplaced(decodeJson(unplacedData, unplacedFile, "unplaced_invalid"));
+  return checkDetails(map, proteins, groups, unplaced);
+}
+
+/** Both stages, for tools and tests. The app loads them one after the other. */
 export async function loadRelease(
   baseUrl: string | URL,
   options: LoadOptions = {},
 ): Promise<Release> {
-  const folder = releaseFolder(baseUrl);
-  const manifest = await fetchManifest(folder, options);
-  const [pointsData, indexData] = await Promise.all([
-    fetchReleaseFile(folder, manifest.files.points, options),
-    fetchReleaseFile(folder, manifest.files.proteins, options),
-  ]);
-
-  const points = decodePoints(pointsData, {
-    rowCount: manifest.rowCount,
-    categoryCount: manifest.categories.length,
-  });
-
-  let index: unknown;
-  try {
-    index = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(indexData));
-  } catch {
-    throw new ReleaseError("index_invalid", `${manifest.files.proteins.path} is not UTF-8 JSON`);
-  }
-  const proteins = parseProteinIndex(index, manifest);
-  for (let i = 0; i < proteins.length; i++) {
-    if (proteins[i]?.category !== points.category[i]) {
-      throw new ReleaseError(
-        "index_invalid",
-        `row ${i}: the index and the points disagree on its category`,
-      );
-    }
-  }
-  return { manifest, points, proteins };
+  const map = await loadMap(baseUrl, options);
+  return { ...map, details: await loadDetails(map, options) };
 }

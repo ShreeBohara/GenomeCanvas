@@ -1,20 +1,25 @@
 import { ReleaseError } from "./errors.js";
 
-// The layout is specified in docs/formats/points-v0.md.
+// The layout is specified in docs/formats/points-v1.md. Version 0 is retired:
+// nothing was ever published in it, and the app reads one format only.
 export const POINTS_MAGIC = "GCPT";
-export const POINTS_VERSION = 0;
+export const POINTS_VERSION = 1;
 export const POINTS_HEADER_LENGTH = 16;
 
 export interface Points {
+  /** Every row of the release, placed or not. */
   readonly count: number;
+  /** Rows with a position. The others have NaN in both x and y. */
+  readonly placedCount: number;
   readonly x: Float32Array;
   readonly y: Float32Array;
-  /** An index into the manifest's categories, per row. */
+  /** An index into the manifest's categories, per row, placed or not. */
   readonly category: Uint8Array;
 }
 
 export interface PointsExpectation {
   readonly rowCount?: number;
+  readonly placedCount?: number;
   readonly categoryCount?: number;
 }
 
@@ -22,6 +27,11 @@ const LITTLE_ENDIAN_PLATFORM = new Uint8Array(new Uint16Array([1]).buffer)[0] ==
 
 export function pointsByteLength(rowCount: number): number {
   return POINTS_HEADER_LENGTH + 9 * rowCount;
+}
+
+/** Whether row `i` has a position. Both coordinates are NaN or neither is, once decoded. */
+export function isPlaced(points: Pick<Points, "x">, row: number): boolean {
+  return !Number.isNaN(points.x[row]);
 }
 
 function readFloats(view: DataView, offset: number, n: number): Float32Array {
@@ -34,8 +44,9 @@ function readFloats(view: DataView, offset: number, n: number): Float32Array {
 }
 
 /**
- * Decode a points version 0 file. Every rule in the specification is checked,
- * and each failure throws a `ReleaseError` with its own code.
+ * Decode a points version 1 file. Every rule in the specification is checked,
+ * and each failure throws a `ReleaseError` with its own code. A row whose x and
+ * y are both NaN has no position; one NaN alone, or infinity, is damage.
  */
 export function decodePoints(buffer: ArrayBuffer, expect: PointsExpectation = {}): Points {
   if (buffer.byteLength < POINTS_HEADER_LENGTH) {
@@ -82,15 +93,32 @@ export function decodePoints(buffer: ArrayBuffer, expect: PointsExpectation = {}
   const y = readFloats(view, POINTS_HEADER_LENGTH + 4 * n, n);
   const category = new Uint8Array(buffer, POINTS_HEADER_LENGTH + 8 * n, n);
 
+  let placedCount = 0;
   for (let i = 0; i < n; i++) {
-    if (!Number.isFinite(x[i]) || !Number.isFinite(y[i])) {
-      throw new ReleaseError("non_finite", `row ${i} has a position that is not a finite number`);
+    // i < n, the arrays' length, so the elements exist.
+    const px = x[i] as number;
+    const py = y[i] as number;
+    const noX = Number.isNaN(px);
+    const noY = Number.isNaN(py);
+    if (noX !== noY) {
+      throw new ReleaseError("half_placed", `row ${i} has one coordinate and not the other`);
     }
-    // i < n, the array's length, so the element exists.
+    if (!noX) {
+      if (!Number.isFinite(px) || !Number.isFinite(py)) {
+        throw new ReleaseError("non_finite", `row ${i} has a position that is not a finite number`);
+      }
+      placedCount++;
+    }
     const c = category[i] as number;
     if (expect.categoryCount !== undefined && c >= expect.categoryCount) {
       throw new ReleaseError("bad_category", `row ${i} has category ${c}`);
     }
   }
-  return { count: n, x, y, category };
+  if (expect.placedCount !== undefined && placedCount !== expect.placedCount) {
+    throw new ReleaseError(
+      "inconsistent",
+      `${placedCount} rows have a position; the manifest says ${expect.placedCount}`,
+    );
+  }
+  return { count: n, placedCount, x, y, category };
 }

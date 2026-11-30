@@ -15,8 +15,12 @@ export type ReleaseErrorCode =
   | "malformed_header"
   | "row_count_mismatch"
   | "non_finite"
+  | "half_placed"
   | "bad_category"
-  | "index_invalid";
+  | "index_invalid"
+  | "groups_invalid"
+  | "unplaced_invalid"
+  | "inconsistent";
 
 /** The codes that mean the data never arrived, as opposed to arriving wrong. */
 export const UNREACHABLE_CODES: ReadonlySet<ReleaseErrorCode> = new Set([

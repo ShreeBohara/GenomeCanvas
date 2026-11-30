@@ -1,0 +1,63 @@
+import type { ProteinRecord } from "./proteins.js";
+
+/**
+ * Find proteins by gene symbol, accession or recommended name. Deliberately
+ * simple: full search over synonyms, functions and diseases is Phase 4's.
+ *
+ * Ranking, best first: the accession or gene symbol exactly; a gene symbol that
+ * starts with the query; a word of the name that starts with it; the name
+ * containing it anywhere. Ties keep the release's row order, so results are
+ * the same on every run.
+ */
+export interface ProteinSearch {
+  find(query: string, limit?: number): SearchResult;
+}
+
+export interface SearchResult {
+  /** Rows of the release, best first, at most `limit`. */
+  readonly rows: readonly number[];
+  /** Every protein that matched, before the limit. */
+  readonly total: number;
+}
+
+const EXACT = 0;
+const SYMBOL_PREFIX = 1;
+const WORD_PREFIX = 2;
+const CONTAINS = 3;
+const NO_MATCH = 4;
+const MAX_QUERY = 128;
+
+/** Lower case with accents removed, so "Rhodopsin" and "rhodopsin" meet. */
+export function normalise(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
+export function createProteinSearch(proteins: readonly ProteinRecord[]): ProteinSearch {
+  const accessions = proteins.map((p) => p.accession.toLowerCase());
+  const symbols = proteins.map((p) => (p.geneSymbol === null ? "" : normalise(p.geneSymbol)));
+  // A leading space lets " word" find the start of any word, the first included.
+  const names = proteins.map((p) =>
+    p.name === null ? "" : ` ${normalise(p.name).replace(/[^a-z0-9]+/g, " ")}`,
+  );
+  const rawNames = proteins.map((p) => (p.name === null ? "" : normalise(p.name)));
+
+  return {
+    find(query, limit = 10) {
+      const q = normalise(query).slice(0, MAX_QUERY);
+      if (q === "") return { rows: [], total: 0 };
+      const word = ` ${q.replace(/[^a-z0-9]+/g, " ").trim()}`;
+      const buckets: number[][] = [[], [], [], []];
+      for (let i = 0; i < proteins.length; i++) {
+        const symbol = symbols[i] as string;
+        let rank = NO_MATCH;
+        if (accessions[i] === q || symbol === q) rank = EXACT;
+        else if (symbol !== "" && symbol.startsWith(q)) rank = SYMBOL_PREFIX;
+        else if (word.length > 1 && (names[i] as string).includes(word)) rank = WORD_PREFIX;
+        else if ((rawNames[i] as string).includes(q)) rank = CONTAINS;
+        if (rank !== NO_MATCH) (buckets[rank] as number[]).push(i);
+      }
+      const all = buckets.flat();
+      return { rows: all.slice(0, Math.max(0, limit)), total: all.length };
+    },
+  };
+}
