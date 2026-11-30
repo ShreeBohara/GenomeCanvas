@@ -6,6 +6,8 @@ another assistant.** It will cover all 20,429 reviewed human proteins, each draw
 as its real backbone, with every value labelled as measured, curated, predicted or
 generated, and every source and licence recorded.
 
+**Working on this repository, as a person or as an agent? Start with [`PROJECT.md`](PROJECT.md):** where the project stands, what comes next and how the work is run. The rules and commands are in [`AGENTS.md`](AGENTS.md).
+
 ## Status
 
 GenomeCanvas 2.0 is being rebuilt from scratch on this branch, `v2`. The app
@@ -104,7 +106,7 @@ tests need Chromium once: `corepack pnpm e2e:install`.
 
 - The plan: [`Documents/genomecanvas-2.0-plan.md`](Documents/genomecanvas-2.0-plan.md)
 - Decisions: [`docs/adr/`](docs/adr/README.md)
-- Where the build stands: [`docs/build/STATUS.md`](docs/build/STATUS.md)
+- Where the project stands and what comes next: [`PROJECT.md`](PROJECT.md); how each step was verified: [`docs/build/STATUS.md`](docs/build/STATUS.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Licensing](docs/licensing.md)
 
 ## Licence

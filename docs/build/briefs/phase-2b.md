@@ -1,5 +1,7 @@
 # Work order 2B: structures
 
+> **Paused on 2026-11-29, during design.** Before starting, read [`../reports/phase-2b-paused.md`](../reports/phase-2b-paused.md): the facts established and the design decisions taken so far. The unfinished modules are saved as [`../wip/phase-2b-structures.patch`](../wip/phase-2b-structures.patch). `PROJECT.md` section 11 says where the archive is and what is known of it. The working agreement this order calls `CLAUDE.md` is now `AGENTS.md`, and the state it calls `docs/build/STATUS.md` is now `PROJECT.md`.
+
 **Phase 2, step B.** The Forge knows every reviewed human protein (step 2A) and where it sits on the similarity map (step 2D), and the app shows that map (step 2E). It knows nothing yet about any protein's shape. This step reads the AlphaFold DB predictions for the human proteome and turns them into checked tables and compact backbone files. Phase 3's engine will draw those backbones; nothing in the app changes here. Steps 2C (the knowledge graph) and 2F (assembling and publishing the release) follow.
 
 ## Goal
