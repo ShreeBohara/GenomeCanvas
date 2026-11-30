@@ -14,9 +14,9 @@ Maintained by the orchestrating session. Build sessions read this and do not edi
 | — | **First deployment** | [`runbooks/first-deploy.md`](../runbooks/first-deploy.md) | **Waiting on the owner** | — |
 | 2A | The Forge: pipeline frame, data model, identity, UniProt | [`briefs/phase-2a.md`](briefs/phase-2a.md) | **Done** ([report](reports/phase-2a.md)) | Yes, 2026-11-25 |
 | 2D | Embeddings, the similarity map and how far to trust it, atlas files | [`briefs/phase-2d.md`](briefs/phase-2d.md) | **Done** ([report](reports/phase-2d.md)) | Yes, 2026-11-29 |
-| 2E | The atlas on real data: the app reads the atlas release | [`briefs/phase-2e.md`](briefs/phase-2e.md) | In progress since 2026-11-29 | — |
+| 2E | The atlas on real data: the app reads the atlas release | [`briefs/phase-2e.md`](briefs/phase-2e.md) | **Done** ([report](reports/phase-2e.md)) | Yes, 2026-11-29 |
 | — | **Publish the full atlas** to the bucket and point deployments at it | not written yet | Waiting on the first deployment: it cannot be tested without the owner's account. Until then a deployed site shows the 200-protein sample and says so | — |
-| 2B | Structures: AlphaFold DB, backbone packs | not written yet | Waiting on 2E; the archive download is running (see the log) | — |
+| 2B | Structures: AlphaFold DB models checked against their proteins, backbone files at three levels of detail | [`briefs/phase-2b.md`](briefs/phase-2b.md) | Next: starts when the archive download finishes | — |
 | 2C | Knowledge graph: Open Targets, STRING, Reactome; genome layout | not written yet | Cleared to download; waiting | — |
 | 2F | Release assembly and publishing | not written yet | Waiting | — |
 | 3 | The Atlas engine | — | Not started | — |
@@ -31,6 +31,33 @@ Maintained by the orchestrating session. Build sessions read this and do not edi
 **Phase 1 is built and verified, and is not closed.** Its exit criterion is a live address, and that needs the owner's Cloudflare account. Until the two secrets exist, the deploy and preview jobs skip.
 
 ## Verification record
+
+### 2E, verified 2026-11-29
+
+Run by the orchestrator in a fresh clone of `v2`, first at `3c9f8d1` and again at `98ca675` after the fixes below, separately from the build session's own runs.
+
+| Check | Result |
+|---|---|
+| Install, then `corepack pnpm check:all` | Exit 0 at `98ca675`. 344 TypeScript tests, 220 Python tests, 45 browser tests; 57 of 57 data checks; first-load JavaScript 107.9 KB |
+| The hand-placed sample is gone | No reader or writer of `release/0`, `points/0` or `protein-index/0` remains; the app refuses those formats |
+| The data files | My own full build's five data files are byte-identical to step 2D's. Only the manifest differs, by the code fingerprint, because Forge files were removed |
+| Browser tests on the whole proteome (`e2e:full`, local only) | 8 passed, twice. 20,324 points in 1 draw call. Map painted 94 ms after navigation and names ready at 124 ms on the second run; my first run was several times slower because another program was using the processor |
+| Frame time on the real GPU, 20,324 points, 1440 by 900 at 2x | Median frame 16.7 ms, which is the display's refresh; 5.3 ms of it drawing and waiting for the GPU. The build session measured 6.8 ms |
+| **Is each protein where the data says, under its own name?** Forty proteins (the first row, the last row, TP53 and 37 at random) focused by address in a browser | All forty land at the same offset from the centre of the canvas, to a hundredth of a pixel, under the gene symbol the index gives that row; hovering that spot names the same protein, forty of forty |
+| **Does the page say only what the release says?** Every list open, the text compared with the release files by my own script | The legend's ten counts equal my own count from the points file and sum to 20,324; all 105 unplaced proteins are listed, each with its reason sentence; 135 groups, 8 of them shown as having no name; all four limit sentences; 53% from the manifest's 0.532; no class, reason or term identifier anywhere on screen |
+| Fourteen addresses | TP53 is focused. Titin is "not on the map", with the release's reason, and the camera stays. A gene's second protein (ARF, from CDKN2A) offers its placed partner. Lower case, a trailing space, a gene symbol, a GO identifier, an empty value and markup are each refused in plain words; the markup is shown as text and runs nothing |
+| What I saw | The whole map at 1440 by 900 in both themes and at 375 by 812: recognisable families under their names (olfactory receptors, keratins, zinc fingers, T cell receptors), the trust panel, the legend. The light theme is heavy at the whole-map zoom and a phone shows a dense blob, as the report says; both belong to Phases 3 and 4 |
+| **Twelve faults of my own**, none of them among the build session's ten | Ten caught at the first attempt: all five in the cross-checks between files, each by its own test, and five of seven in the page and the engine (a legend that counts unplaced proteins, names that never arrive leaving no message, the sources left off, the sample notice hidden, a protein without a position sending the camera to the origin). The two that passed are the first finding below |
+| CI on GitHub | 17 checks passing, none failing, 3 skipped as designed, for `98ca675` |
+
+**What verification found, all fixed by the build session in `a433fc4..f3b87ca` and checked again by me:**
+
+1. Two numbers could be typed into the page without any test noticing: the share of neighbours kept, because the sample and the full release carry the same figure, and the opening counts, because the browser tests run on the sample whose counts I had typed. The session added tests that show the page a release unlike any real one. I replayed both faults and a third; all three now fail.
+2. The find box did not put a protein first when its whole name was the query: "insulin" listed INS fifth. It now lists INS, HTT (huntingtin), LEP (leptin) and RHO (rhodopsin) first.
+3. In a tab that was in the background when it opened, names never loaded until the tab was shown, so a shared link was not ready when its reader arrived. A hidden page now loads them at once.
+4. Three type casts that stepped around the accession type are gone, and two wordings were corrected. One was instructive: the test for "not in this release" used P99999, which is human cytochrome c and is in the full release.
+
+Not verified by me: the search timing (2.4 ms at the 95th percentile, the build session's figure) and the colour-vision numbers behind the palette, which I read but did not recompute.
 
 ### 2D, verified 2026-11-29
 
@@ -99,11 +126,13 @@ Fresh clone at `9b234d1`: install and both check suites exit 0; `actionlint` cle
 
 | What | Value | Where |
 |---|---|---|
-| First-load JavaScript for the shell | 99.6 KB gzip, against a 150 KB budget | 1B report |
-| Engine chunk (three.js and the atlas) | 132.3 KB gzip | 1B report |
+| First-load JavaScript for the shell | 107.9 KB gzip, against a 150 KB budget (99.6 KB before the atlas panel) | 2E report and my own run |
+| Engine chunk (three.js and the atlas) | 133.2 KB gzip | 2E report |
 | Worker bundle | 20.05 KiB gzip | 1C report |
-| 20,429 points | 1 draw call; frame time capped at the display's 16.7 ms; 4.6 to 6.3 ms draw plus GPU wait | 1B report. Points, not ribbons |
-| Lighthouse on the skeleton, in CI under software rendering | Performance 74 to 79; accessibility 100; best practices 100; SEO 91 | 1C report. Performance is 85 to 87 on a real GPU |
+| The real map, 20,324 points | 1 draw call; frame time capped at the display's 16.7 ms; 5.3 to 6.8 ms draw plus GPU wait | 2E report and my own run. Points, not ribbons |
+| First paint of the whole proteome, served locally | Map painted in about 0.1 s and names ready 30 ms later. On a simulated slow 4G line 6.0 s and 23 s, uncompressed; the first paint downloads 411 KB when compressed | 2E report; local figures repeated by me. The deployed figures will differ |
+| The page with the whole proteome loaded | 233 DOM nodes; 1,684 with the groups table and the unplaced list open | 2E report and my own count |
+| Lighthouse in CI, under software rendering | Performance 72 to 75; accessibility 100; best practices 100; SEO 91 | 2E report. It was 74 to 79 for the skeleton; 85 to 87 on a real GPU then |
 
 | Full build of the UniProt tables | 20,429 proteins, 14 tables, 54.6 MB; 54.5 s and 1.56 GB peak on this machine; 87 to 95 s on a free GitHub runner, downloads included | 2A report and my own run |
 | Full build with the map | 21 tables, 62.3 MB, 57 data checks; 60.7 s and 2.04 GB peak on this machine | 2D report and my own run |
@@ -138,7 +167,12 @@ Small, none blocking. Each belongs to the step named.
 | 152 proteins have no AlphaFold DB link in UniProt, titin among them. Step 2B must not assume one model per protein. | 2B |
 | Join Open Targets on the crosswalk's Ensembl gene, never on UniProt's raw cross-references, which include alternative-haplotype genes. | 2C |
 | The build never reads back the atlas files it writes; three writer faults were caught only by tests on the sample. Decode the written release and compare it with the tables as a build check. | 2F |
-| 24 label p-values are smaller than a double can hold and are stored as 0. Anything that shows one must say "below 1e-300", never "0". | 2E |
+| The release has no field saying which kind each index value is (curated, predicted), no plain sentence for the layout method, and no short name per source, so the app types those words itself. Put them in the release. | 2F |
+| Locally nothing is compressed: the index of names is 3.2 MB as served and 519 KB gzipped. Check `Content-Encoding` on the deployed `/release/` route, and store or serve compressed if it is not. | The publishing step below |
+| The sample has no protein whose gene has a second, placed protein, and no label q-value stored as 0, so CI never shows either in a browser. Add both to the sample's selection rule. | 2F, when the sample is next selected |
+| Points do not shrink at the whole-map zoom: heavy in the light theme, a dense blob on a phone. The panel cannot be collapsed on a phone. | Phase 3 |
+| Find ranks only exact matches well: "p53" lists TP53 second, "actin" and "keratin" list by accession. Three groups are named "Signal". The four evidence kinds are words only. | Phase 4 |
+| There is no command to drop a focus (Back does it), and no skip link to the map. | Phase 5 |
 | The 105 unplaced proteins could be embedded from UniProt's Swiss-Prot embeddings file (1.3 GB), or by running the model. Until then they stay unplaced and say why. | Phase 8, or earlier if the download fits the owner's allowance |
 | The function-transfer score does not propagate annotations up the GO hierarchy, so it is not comparable with CAFA. Pin the ontology and report it the standard way. | Phase 8 |
 | Two slips in reports, neither affecting data: 2D's family table gives the zinc-finger group's purity as 94% where it is 93%, and 2A counts 15 tables where the release had 14 (21 now). | When a report is next touched |
@@ -183,3 +217,4 @@ For information: the 1C build session started Docker Desktop on this machine to 
 - **2026-11-25.** The owner cleared the large downloads; the AlphaFold DB archive download was started in the background. Later the same day the owner paused all work. Step 2D was stopped about three quarters through and wrote a handoff note; the download was stopped at 7%; the working tree was saved to a local backup ref. Nothing was pushed after `a76d563`.
 - **2026-11-29.** The owner said to continue. Nothing had changed during the pause: `v2` still 17 commits ahead of `origin`, the seven in-progress files and the partial download intact, no Cloudflare secrets set. Step 2D resumed from its handoff note and the archive download restarted.
 - **2026-11-29.** Step 2D reported done (22 commits) and was verified: the full atlas is byte-identical on two operating systems, the headline numbers were recomputed independently, and five further faults were all caught. Step 2E started. The AlphaFold DB archive is still downloading in the background, about a fifth done; its server is slow, and it is not needed until step 2B.
+- **2026-11-29.** Step 2E reported done (12 commits). Verification passed on the substance and found five small things, which the build session fixed in four more commits; verified again and closed. The app now draws the real proteome: 20,324 of 20,429 proteins, the other 105 listed with their reasons. Work order 2B written.
