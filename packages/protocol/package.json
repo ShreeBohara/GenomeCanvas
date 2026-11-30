@@ -1,7 +1,7 @@
 {
   "name": "@genomecanvas/protocol",
   "version": "0.0.0",
-  "description": "Typed identifiers shared by every part of GenomeCanvas.",
+  "description": "Typed identifiers and the command vocabulary shared by every part of GenomeCanvas.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

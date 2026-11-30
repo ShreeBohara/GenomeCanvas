@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Catalogue,
+  dispatch,
+  INITIAL_VIEW,
+  proteinCatalogue,
+  reduce,
+  validateCommand,
+} from "./commands.js";
+import type { EntityId } from "./ids.js";
+
+const RELEASE: Catalogue = proteinCatalogue(new Set(["P04637", "Q8WZ42"]));
+const TP53 = "P04637" as EntityId;
+
+describe("validateCommand", () => {
+  it("accepts a focus on a protein the release holds", () => {
+    expect(validateCommand({ type: "focus", entity: "P04637" }, RELEASE)).toEqual({
+      ok: true,
+      command: { type: "focus", entity: TP53 },
+    });
+  });
+
+  it("rejects a well-formed accession the release does not hold", () => {
+    expect(validateCommand({ type: "focus", entity: "P38398" }, RELEASE)).toEqual({
+      ok: false,
+      rejection: { code: "not_in_release", entity: "P38398" },
+    });
+  });
+
+  it("rejects an identifier of another kind, which this release cannot hold yet", () => {
+    expect(validateCommand({ type: "focus", entity: "go:0006281" }, RELEASE)).toMatchObject({
+      ok: false,
+      rejection: { code: "not_in_release" },
+    });
+  });
+
+  it.each([
+    ["lower case", "p04637", "malformed"],
+    ["a trailing space", "P04637 ", "whitespace"],
+    ["nothing", "", "empty"],
+    ["a script", "<script>", "malformed"],
+  ])("rejects an identifier that is not one: %s", (_, entity, reason) => {
+    expect(validateCommand({ type: "focus", entity }, RELEASE)).toMatchObject({
+      ok: false,
+      rejection: { code: "malformed_identifier", reason },
+    });
+  });
+
+  it.each([
+    ["null", null],
+    ["a string", "focus P04637"],
+    ["an object without a type", { entity: "P04637" }],
+  ])("rejects something that is not a command: %s", (_, input) => {
+    expect(validateCommand(input, RELEASE)).toEqual({
+      ok: false,
+      rejection: { code: "not_a_command" },
+    });
+  });
+
+  it("rejects a command type the vocabulary does not have", () => {
+    expect(validateCommand({ type: "camera", x: 1 }, RELEASE)).toEqual({
+      ok: false,
+      rejection: { code: "unknown_type", type: "camera" },
+    });
+  });
+});
+
+describe("reduce and dispatch", () => {
+  it("focuses the entity, and returns the same state when nothing changes", () => {
+    const focused = reduce(INITIAL_VIEW, { type: "focus", entity: TP53 });
+    expect(focused).toEqual({ focus: "P04637" });
+    expect(reduce(focused, { type: "focus", entity: TP53 })).toBe(focused);
+    expect(INITIAL_VIEW).toEqual({ focus: null });
+  });
+
+  it("applies nothing when a command is rejected, and returns the rejection", () => {
+    const focused = reduce(INITIAL_VIEW, { type: "focus", entity: TP53 });
+    const result = dispatch(focused, { type: "focus", entity: "P99999" }, RELEASE);
+    expect(result.state).toBe(focused);
+    expect(result.validation).toEqual({
+      ok: false,
+      rejection: { code: "not_in_release", entity: "P99999" },
+    });
+  });
+
+  it("applies a valid command, a protein without a position included", () => {
+    const result = dispatch(INITIAL_VIEW, { type: "focus", entity: "Q8WZ42" }, RELEASE);
+    expect(result.validation.ok).toBe(true);
+    expect(result.state).toEqual({ focus: "Q8WZ42" });
+  });
+});

@@ -1,4 +1,19 @@
 export type {
+  Catalogue,
+  Command,
+  FocusCommand,
+  Rejection,
+  Validation,
+  ViewState,
+} from "./commands.js";
+export {
+  dispatch,
+  INITIAL_VIEW,
+  proteinCatalogue,
+  reduce,
+  validateCommand,
+} from "./commands.js";
+export type {
   EntityId,
   EntityIdError,
   EntityKind,
