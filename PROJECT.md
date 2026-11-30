@@ -25,14 +25,12 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-The incoming lead verified the handoff at `9dfcaa9` on 2026-11-30. The local full check passed with 344 TypeScript, 220 Python and 45 browser tests. The full map rendered 20,324 proteins in one draw call in all four phone/desktop and light/dark views. A separate read of the release matched every missing row and its reason, all five file hashes, 135 groups and 127 labels. Searching for TP53, reloading its link and using Back worked. The interface milestone below is in progress.
+**Milestone 1 is built on `v2`.** The atlas now opens with a searchable map and a short explanation of what its distances mean. Selecting a protein opens its evidence and marks its position when one is available. On a phone, you can fold the details away and keep exploring. Compare the same full release [on desktop](docs/build/visuals/atlas-reading/desktop.webp) and [on a phone](docs/build/visuals/atlas-reading/phone.webp), before and after in both themes.
 
-Work is on `v2`. The project has a working local app and a draft pull request into `main` (number 5). The first public deployment needs the owner’s approval and Cloudflare setup.
-
-- **The app** (`apps/web`, `packages/*`) draws the real proteome: 20,324 of the 20,429 proteins on a similarity map, in one draw call, with group names from the data. A reader can find a protein by gene, name or accession and focus it; a focus is in the address, so a link restores the selected protein. A panel says what the map is, how far to trust it, and why 105 proteins are not on it. React 19, Vite, TanStack Router, Tailwind 4, three.js on WebGL 2, one Cloudflare Worker (Hono) serving the app and the data route.
-- **The pipeline** (`forge/`, Python) builds 21 checked tables for every reviewed human protein from UniProt and HGNC, and the atlas release the app reads: positions, colour classes, 135 groups (127 named by a statistical test), search vectors, and the unplaced list with reasons. A full build takes about a minute and is byte-identical on macOS and on GitHub's Linux runner. 57 data checks run in every build.
-- **Delivery.** CI on every push (lint, types, tests, browser tests, Lighthouse, a dry-run deploy); deploy and preview workflows that wait only for two repository secrets; cloud resources described in OpenTofu.
-- **Performance at the 2E handoff** (timings from the previous lead on local hardware): 344 TypeScript tests, 220 Python tests, 45 browser tests; first-load JavaScript 107.9 KB gzipped against a 150 KB budget; the whole map painted about 0.1 s after navigation when served locally; 5 to 7 ms to draw a frame of 20,324 points on an Apple M3 Pro.
+- **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The pipeline rebuilt its 21 tables and all six atlas files byte-for-byte from the existing inputs. The lead checked the map coordinates, the missing rows, the 135 groups and the five file hashes independently.
+- **Checks.** The integrated app passed 349 TypeScript tests, 220 Python tests, 47 browser tests on the sample, eight more on the full release, and all 57 data checks. See the [lead’s verification](docs/build/STATUS.md#atlas-reading-milestone-2026-11-30).
+- **Speed.** First-load JavaScript is 108.1 KB gzipped against a 150 KB budget. The full map painted in 96 ms locally. On simulated slow 4G with the uncompressed local Worker response it took 6.0 seconds, and names were ready after 23.3 seconds. Cold loading over a network is still a limitation.
+- **Delivery.** Local and GitHub checks exercise the app. The draft pull request into `main` is number 5. Hosting still awaits the owner’s decision. Try the sample with `corepack pnpm dev` or the full release with `corepack pnpm dev:full`.
 
 | Step | What | State |
 |---|---|---|
@@ -44,13 +42,13 @@ Work is on `v2`. The project has a working local app and a draft pull request in
 | 2C | Knowledge graph: Open Targets, STRING, Reactome | Not started |
 | 2F | Assemble one release; publish the dataset | Not started |
 | — | First deployment; then publish the full atlas to it | Waits on the owner's Cloudflare account |
-| Phases 3 to 10 | See section 5 | Not started |
+| Atlas reading layout | Responsive map, search and evidence inspector (first slice of Phase 4) | Built and verified, 2026-11-30 |
 
 Each step's work order is in `docs/build/briefs/`, its report in `docs/build/reports/`, and the lead's own verification of it in `docs/build/STATUS.md`.
 
 ## 4. What comes next
 
-1. **Make the atlas readable.** Deliver a responsive search, map and protein inspector with clear evidence and less crowding at whole-map zoom. Gate it on the full local suite, release-based assertions, a fresh checkout, and four rendered views of the real atlas. The reading layout and the map renderer have separate work orders.
+1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
 2. **Build one sourced walkthrough locally.** Use the existing focus command and real fields from a pinned release. Start with “Why is p53 on this map while titin is missing?” Both records and titin’s explanation are in the shipped sample. Include the source for each claim, Previous and Next, a text reading path and a link that restores the step. Open it in a second browser context and reject a missing or mismatched release. Give the owner a working example before adding an editor or a model.
 3. **Try it with people.** The owner arranges the conversations in section 9. Observe whether a reader can follow the example, find the evidence and explain the result. Record where they get stuck and whether anyone wants to reuse it. Use the original plan’s demand test and stop rule before a broad launch. Decide on a first public address with the owner when the example is worth sharing.
 4. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
@@ -66,7 +64,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 | 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built; not live until the owner's account exists |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Half done: proteins, map and the app's release exist; structures, graph and publishing remain |
 | 3 | The Atlas engine | 20,429 real backbones at 60 frames a second | Not started; today the map draws points |
-| 4 | Product and design | The interface people actually use | Atlas reading layout in progress (section 6) |
+| 4 | Product and design | The interface people actually use | Atlas reading layout complete. A standalone protein page and structure view remain. |
 | 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | A first local walkthrough is next after the atlas reading layout; `focus` exists |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
 | 7 | Lenses | Variant effect, model features, structure comparison | Not started |
@@ -80,13 +78,13 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 - 105 proteins have no embedding and are not placed. The plan expected three.
 - There is no pipeline orchestrator, only plain typed stages with a content-addressed cache (decision record 8).
 - A result that differs in its last bits between machines is computed once and pinned with its provenance (decision record 12).
-- Phase 2 was split into steps and reordered so that real data reached the screen early: 2A, 2D, 2E, then 2B, 2C, 2F.
+- Phase 2 began with 2A, 2D and 2E so real data reached the screen early. Section 4 now puts a local walkthrough before the remaining data steps.
 - A deployment would show a 200-protein sample, and say so, until the full atlas is published separately. A deploy must never wait on the full data build, because UniProt replaces the pinned files every eight weeks.
 - AlphaFold DB's human archive is 5.18 GB of gzipped mmCIF and PDB text, not BinaryCIF.
 
 ## 6. The interface
 
-**Where it is today: honest and working, not yet designed.** One panel of text sections beside the map, native controls, group names on the map. There is no command bar, no page for a protein and no structure view. Known weak spots: points do not shrink as the view zooms out, which makes the light theme heavy and a phone screen a blob; the panel cannot be collapsed on a phone; the four kinds of evidence are told apart in words only.
+The map has a persistent search field and a protein inspector. At whole-map zoom, point sizes and label spacing reveal the neighbourhoods. On a phone, the map notes start closed and the chosen protein’s record opens on selection. A direct focus link restores the record, including the reason for an unplaced protein. The app distinguishes predicted positions from curated records, with links to UniProt. The full list of groups and the methods remain accessible by keyboard. A general command bar, a standalone protein page and a structure view are future work.
 
 **The bar the owner set: clean, fast, modern.** What that means here:
 
@@ -103,8 +101,8 @@ The plan is a proposal by the previous lead, not a contract. The fixed points ar
 
 Before starting a phase, spend a bounded effort, an hour and not a day, on what has changed: tools, libraries, models, and projects like this one. The broad survey is in `reports/`, dated 2026-11-25. Decision 14 revisits the interface and delivery order. Reopen the other choices when their work starts:
 
-- **The order of work.** Interface before more data, as section 4 suggests? Or finish the data first?
-- **The component layer.** Everything in the interface is hand-rolled on Tailwind tokens. Would accessible primitives and a small motion library be better, and what do they cost in bytes?
+- **The order of work.** Section 4 sets the next test. Revisit the data order when readers identify a question the current release cannot answer.
+- **The component layer.** The reading layout uses the existing search, browser controls and CSS. Reconsider a library if an interaction needs behaviour these cannot deliver reliably.
 - **The renderer.** three.js on WebGL 2 is comfortable at 20,000 points. Drawing 20,000 backbones is the real test; decide WebGPU at the Phase 3 spike with a measurement, not before.
 - **The map.** It keeps about half of each protein's ten nearest neighbours. A newer layout method or a newer protein model might do better, and could place the 105; the comparison code exists in `forge/`.
 - **Querying in the browser.** The plan assumes DuckDB compiled to WebAssembly for the tables. Is that still the best trade against its size?

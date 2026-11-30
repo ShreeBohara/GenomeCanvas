@@ -4,13 +4,26 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### Atlas reading milestone, 2026-11-30
+
+The lead verified the combined app and renderer on `v2` at `3d6a58a`. The individual [shell](reports/atlas-shell.md), [renderer](reports/atlas-marks.md) and [palette](reports/atlas-contrast.md) reports describe the workers’ isolated checks. These are the lead’s integration results.
+
+| Check | Observed result |
+|---|---|
+| Complete suite | `corepack pnpm check:all` in a separate v2 clone with a frozen pnpm install and frozen uv environment. 349 TypeScript, 220 Python and 47 sample browser tests passed. The sample passed 57 data checks. First-load JavaScript was 108.1 KB gzip. |
+| Full release | `corepack pnpm e2e:full` passed all eight tests. The unthrottled map painted in 96 ms and names were ready in 126 ms. With the suite’s slow-4G settings and the local Worker serving uncompressed bytes, the figures were 6,043 ms and 23,298 ms. Actual hosted transfer and timing still need a deployment. |
+| Rendering | 20,324 instances in one draw call on a local M3 Pro GPU, 1440 × 900 CSS pixels at 2×. Over 120 frames the median render time was 3.5 ms and the median interval was 16.7 ms. |
+| Visual review | Compared [desktop](visuals/atlas-reading/desktop.webp) and [phone](visuals/atlas-reading/phone.webp) before and after at fit in both themes. Visible names went from 61 to 13 on desktop and 14 to six on phone. The group table still includes all 135. The TP53 pin and inspector identified the same protein. |
+| Interaction | In a separate browser script, used the search shortcut and arrows through the last visible result, tapped titin, checked its missing-position reason, folded and reopened the details, reloaded TP53 and used Back. Checked 360, 375, 600, 768, 1440 and 2560 pixel layouts. No horizontal page overflow or browser errors in the tested views. |
+| Accessibility | WCAG A/AA automated checks returned zero violations in the tested full-release states, including mobile titin in both themes and a direct protein link without WebGL. The old light palette depended on an outline that disappears at small radii. The first test failed on a 1.78:1 receptor colour. After adjustment, all ten opaque swatches clear 3:1 on each theme’s map and legend surfaces. The colour-vision distance checks also passed. Screen-reader sessions with people remain open. |
+| Failure handling | Changed one byte of the full groups response without changing its length. The app refused the damaged release. Returned a temporary failure for the name index while opening a TP53 link. The map stayed up with 20,324 points, and Retry fetched the index and restored TP53. |
+
 ### Lead takeover, 2026-11-30
 
 - Verified local and remote `v2` at `9dfcaa9`. Repeated `corepack pnpm check:all`. All 344 TypeScript, 220 Python and 45 browser tests passed. The offline sample passed 57 data checks. First-load JS was 107.9 KB gzip.
 - Rebuilt the full release from the locked downloads with an empty stage cache. The build printed 57 checks passed and 0 failed in 59.8 seconds. Recursive byte comparisons matched both the earlier table output and all six atlas files. An independent binary decode and JSON join confirmed 20,429 rows, 20,324 placed, exactly 105 missing rows with the right accession and a reason, 135 groups, 127 named. All five data-file hashes and sizes matched the manifest.
 - Ran the full app through the local Worker. At 1440 × 900 and 375 × 812, in light and dark, the canvas drew 20,324 instances in one call. The phone started with 14 simultaneous group names and a panel covering nearly half the height. Desktop started with 61 group labels. TP53 search, focus, reload and Back worked on both sizes. These are local observations.
 - Work orders under `docs/build/briefs/` cover the map marks (GPT-6.2 Sol, medium), the reading layout (GPT-6.2 Astra, high), and an independent direction review (GPT-6.2 Sol, medium). Each worker used a separate v2 clone. Decision 14 moves a local sourced walkthrough ahead of broader data and renderer work.
-
 
 ### 2E, verified 2026-11-29
 
@@ -141,7 +154,7 @@ Small, none blocking. Each belongs to the step named.
 | The upload command reads a whole object to learn whether it exists. Move to R2's S3 `HEAD` before uploading gigabytes. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
 | Preview releases under `pr-<number>/` are never cleaned up. Add a lifecycle rule. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
 | Cache hashed release files with the Workers Cache API. | Phase 10 |
-| The light theme's orange and vermillion categories are the closest pair; check with a colour-vision simulator. | Phase 4 |
+| Recheck the colours with readers who have colour-vision differences. The updated palette passed the simulated checks in the atlas reading milestone. | Phase 4 reader sessions |
 | The proposed mapping from UniProt's 23 evidence codes to measured, curated and predicted needs a biologist's review (`docs/data/dictionary.md`, last section). | Before launch |
 | When UniProt publishes its next release, the full build stops until the lock is refreshed. That is by design; the sample build and CI are unaffected. | When it happens |
 | 152 proteins have no AlphaFold DB link in UniProt, titin among them. Step 2B must not assume one model per protein. | 2B |
@@ -150,8 +163,7 @@ Small, none blocking. Each belongs to the step named.
 | The release has no field saying which kind each index value is (curated, predicted), no plain sentence for the layout method, and no short name per source, so the app types those words itself. Put them in the release. | 2F |
 | Locally nothing is compressed: the index of names is 3.2 MB as served and 519 KB gzipped. Check `Content-Encoding` on the deployed `/release/` route, and store or serve compressed if it is not. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
 | The sample has no protein whose gene has a second, placed protein, and no label q-value stored as 0, so CI never shows either in a browser. Add both to the sample's selection rule. | 2F, when the sample is next selected |
-| Points do not shrink at the whole-map zoom: heavy in the light theme, a dense blob on a phone. The panel cannot be collapsed on a phone. | Phase 3 |
-| Find ranks only exact matches well: "p53" lists TP53 second, "actin" and "keratin" list by accession. Three groups are named "Signal". The four evidence kinds are words only. | Phase 4 |
+| Find ranks only exact matches well: "p53" lists TP53 second, "actin" and "keratin" list by accession. Three groups are named "Signal". Extend evidence styling to future release fields as they become available. | Phase 4 |
 | There is no command to drop a focus (Back does it), and no skip link to the map. | Phase 5 |
 | The 105 unplaced proteins could be embedded from UniProt's Swiss-Prot embeddings file (1.3 GB), or by running the model. Until then they stay unplaced and say why. | Phase 8, or earlier if the download fits the owner's allowance |
 | The function-transfer score does not propagate annotations up the GO hierarchy, so it is not comparable with CAFA. Pin the ontology and report it the standard way. | Phase 8 |
@@ -170,3 +182,4 @@ Small, none blocking. Each belongs to the step named.
 - **2026-11-29.** Step 2E reported done (12 commits). Verification passed on the substance and found five small things, which the build session fixed in four more commits; verified again and closed. The app now draws the real proteome: 20,324 of 20,429 proteins, the other 105 listed with their reasons. Work order 2B written.
 - **2026-11-29.** The owner paused all work to hand the project to another agent, and asked for one source of truth that any agent can start from. Step 2B was stopped about fifteen minutes in, during design; its worker wrote `reports/phase-2b-paused.md`, and its three unfinished, untested modules were saved as `wip/phase-2b-structures.patch` and taken out of the tree, because they do not pass lint or the type check as left. The local development server was stopped. No scheduled job existed. The AlphaFold DB archive finished downloading at the pause: 5,177,506,304 bytes, SHA-256 `1de6f3d7df0373be7d49e61cb4a9eb501b0a2216aeec262471812fac9faeeaa6`, 47,172 members listing cleanly to the end. By file name, 20,288 of the 20,429 reviewed proteins have a model in it, 141 do not, and 215 come as fragments (titin as 166); 262 of the archive's proteins are not reviewed entries. Step 2A had expected 152 without a model, from UniProt's cross-references. Nothing in the archive has been opened or compared with a sequence. `PROJECT.md` and `AGENTS.md` were added as the agent-neutral entry points, with starting prompts in `prompts/` and a work-order template in `briefs/`; the current state, the owner's permissions and what waits on the owner moved from this file to `PROJECT.md`. The owner also asked that the interface be given more weight: clean, fast, modern.
 - **2026-11-29.** At the owner's request the outgoing lead opened the project in the owner's Codex app and started a new lead there on GPT-6.2 Astra, with the prompt in `prompts/lead.md`. From this entry on, the ledger is the new lead's to keep, or to replace with a better way of recording its checks.
+- **2026-11-30.** New lead verified the handoff, rebuilt the full release, integrated and checked the first atlas reading milestone. Decision 14 brings one locally replayable, sourced walkthrough forward. Section 4 of `PROJECT.md` carries the plan.
