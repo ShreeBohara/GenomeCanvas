@@ -16,3 +16,5 @@ A decision changes by adding a new record that supersedes the old one.
 | [9](0009-opentofu-and-github-actions.md) | OpenTofu and GitHub Actions | Accepted |
 | [10](0010-licensing.md) | Apache-2.0 for code, CC BY 4.0 for data | Accepted, pending owner |
 | [11](0011-tooling.md) | pnpm, Biome, Vitest, Playwright, uv, ruff, mypy, pytest | Accepted |
+| [12](0012-pinned-derived-artifacts.md) | Derived results that cannot be reproduced bit for bit are pinned | Accepted |
+| [13](0013-the-first-command.md) | The first command: `focus`, validated against the release, carried in the address | Accepted |

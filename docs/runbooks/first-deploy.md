@@ -160,13 +160,14 @@ The deploy run's summary links the address. By hand:
 
 ```bash
 curl -s https://genomecanvas-staging.<subdomain>.workers.dev/api/health
-curl -sI https://genomecanvas-staging.<subdomain>.workers.dev/release/sample/manifest.json
-curl -s -o /dev/null -w '%{http_code} %{size_download}\n' -H 'Range: bytes=0-15' https://genomecanvas-staging.<subdomain>.workers.dev/release/sample/manifest.json
+curl -sI https://genomecanvas-staging.<subdomain>.workers.dev/release/atlas-sample/manifest.json
+curl -s -o /dev/null -w '%{http_code} %{size_download}\n' -H 'Range: bytes=0-15' https://genomecanvas-staging.<subdomain>.workers.dev/release/atlas-sample/manifest.json
 ```
 
 Expect `{"status":"ok"}`; then `200` with `cache-control: no-cache`; then
 `206 16`, a byte range of exactly 16 bytes. Open the address in a
-browser: 54 coloured points and the sample-data notice.
+browser: the 200-protein sample of the atlas (195 points; five are listed as not
+on the map, with their reasons) and the sample-data notice.
 
 Open a pull request against `v2` to see a preview: a comment titled
 **Preview** appears with its address and is updated on every push.
@@ -192,8 +193,8 @@ Worker version still finds every file it knew. The one file that is replaced is
 it and upload that release again:
 
 ```bash
-corepack pnpm run release:sample
-corepack pnpm --filter @genomecanvas/web run release:upload ../../build/release/sample --release sample --env staging
+corepack pnpm run forge:sample
+corepack pnpm --filter @genomecanvas/web run release:upload ../../build/release/atlas-sample --release atlas-sample --env staging
 ```
 
 That prints the plan. Add `--apply`, with `CLOUDFLARE_API_TOKEN` and
