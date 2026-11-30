@@ -127,6 +127,9 @@ for (const [name, conditions] of [
       };
     });
     console.log(`atlas-full, ${name}: ${JSON.stringify(measured)}`);
-    expect(measured.beforePaint.files.some((f) => f?.startsWith("proteins."))).toBe(false);
+    // The second stage waits for the paint, so the first paint downloads none of it.
+    for (const stem of ["proteins.", "groups.", "unplaced."]) {
+      expect(measured.beforePaint.files.some((f) => f?.startsWith(stem))).toBe(false);
+    }
   });
 }

@@ -76,3 +76,19 @@ test("says so in plain words when the points file arrives truncated", async ({ p
   await expect(alert).toContainText("incomplete or damaged");
   await expect(page.locator("canvas")).toHaveCount(0);
 });
+
+test("asks for the names, the groups and the unplaced list only after the map has painted", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  const timing = await page.evaluate(() => {
+    const painted = performance.getEntriesByName("gc:map-painted")[0]?.startTime ?? Number.NaN;
+    const starts = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter((r) => /\/(proteins|groups|unplaced)\.[0-9a-f]{16}\.json$/.test(r.name))
+      .map((r) => r.startTime);
+    return { painted, starts };
+  });
+  expect(timing.starts).toHaveLength(3);
+  for (const start of timing.starts) expect(start).toBeGreaterThanOrEqual(timing.painted);
+});
