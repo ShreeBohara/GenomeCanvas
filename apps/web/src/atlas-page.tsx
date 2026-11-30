@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "@tanstack/react-router";
 import { classesWithoutColour } from "@genomecanvas/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Legend, Sources, Trust, WhatThisIs } from "./about.js";
@@ -7,6 +8,8 @@ import { Focused, Refused } from "./focused.js";
 import { shortName } from "./format.js";
 import { GroupsTable } from "./groups-table.js";
 import { DETAILS_UNAVAILABLE, type Problem, problemText } from "./messages.js";
+import { TrailReader } from "./trail-reader.js";
+import { reviewedRelease, trailSearch } from "./trail.js";
 import { UnplacedList } from "./unplaced-list.js";
 import { useRelease } from "./use-release.js";
 import { useView } from "./use-view.js";
@@ -20,7 +23,23 @@ export function AtlasPage() {
   const notesBody = useRef<HTMLDivElement>(null);
   const details =
     state.status === "ready" && state.details.status === "ready" ? state.details.details : null;
-  const view = useView(details);
+  const map = state.status === "ready" ? state.map : null;
+  const view = useView(map, details);
+  const navigate = useNavigate({ from: "/" });
+  const entry = useRef<HTMLAnchorElement>(null);
+  const returnFocus = useRef(false);
+  const inTrail = view.trail.kind !== "none";
+  const leaveTrail = () => {
+    returnFocus.current = true;
+    setDisclosure(null);
+    void navigate({ search: {} });
+  };
+  useEffect(() => {
+    if (!inTrail && returnFocus.current) {
+      returnFocus.current = false;
+      (entry.current ?? document.querySelector<HTMLInputElement>(".search-input"))?.focus();
+    }
+  }, [inTrail]);
   // A hidden tab paints no frame, so there is no first paint to protect: a link
   // opened in the background is ready, names and focus, when the reader arrives.
   const mapReady = state.status === "ready";
@@ -74,9 +93,28 @@ export function AtlasPage() {
     if (selected) notesBody.current?.scrollTo(0, 0);
   }, [selected]);
 
-  const map = state.status === "ready" ? state.map : null;
   const problem: Problem | null =
     state.status === "failed" ? state.problem : uncolourable ? "unknown_classes" : drawProblem;
+
+  const trailProblem =
+    view.trail.kind === "refused"
+      ? view.trail.message
+      : state.status === "failed" ||
+          (state.status === "ready" && state.details.status === "unavailable")
+        ? "The release evidence for this walkthrough could not be loaded."
+        : null;
+  const trailNotice = (
+    <div className="trail-notice">
+      {trailProblem ? (
+        <p role="alert">{trailProblem}</p>
+      ) : (
+        <p role="status">Reading the walkthrough evidence…</p>
+      )}
+      <button type="button" className="trail-exit" onClick={leaveTrail}>
+        Return to atlas
+      </button>
+    </div>
+  );
 
   return (
     <main className="atlas-shell">
@@ -107,6 +145,7 @@ export function AtlasPage() {
           ) : (
             <Failure problem={problem} />
           )}
+          {inTrail ? trailNotice : null}
         </div>
       ) : (
         <div className="atlas-workspace">
@@ -135,6 +174,7 @@ export function AtlasPage() {
                   map={map}
                   details={details}
                   focusedRow={view.focusedRow}
+                  fitUnplacedStep={view.trail.kind === "ready"}
                   onChoose={focusRow}
                   onProblem={onProblem}
                   onPainted={startDetails}
@@ -145,42 +185,70 @@ export function AtlasPage() {
             </div>
             <div className="map-caption">
               <span className="evidence-tag predicted">Predicted positions</span>
-              <span className="map-operation">Select a protein</span>
+              {!inTrail && reviewedRelease(map.manifest) ? (
+                <Link
+                  ref={entry}
+                  to="/"
+                  search={trailSearch("p53", map.manifest.sha256)}
+                  className="trail-entry"
+                >
+                  Follow p53 and titin <span aria-hidden="true">→</span>
+                </Link>
+              ) : (
+                <span className="map-operation">Select a protein</span>
+              )}
             </div>
           </section>
-          <aside
-            className="atlas-notes"
-            data-open={notesOpen}
-            aria-label="Protein roles and map notes"
-          >
-            <button
-              type="button"
-              className="notes-handle"
-              aria-expanded={notesOpen}
-              aria-controls="atlas-notes-body"
-              onClick={() => setDisclosure({ accession, open: !notesOpen })}
-            >
-              {selected ? `Protein details · ${shortName(selected)}` : "Protein roles & map notes"}
-            </button>
-            <div id="atlas-notes-body" className="notes-body" ref={notesBody}>
-              {details !== null && view.focusedRow >= 0 ? (
-                <Focused
+          {inTrail ? (
+            <aside className="atlas-notes trail-panel" aria-label="Protein walkthrough">
+              {view.trail.kind === "ready" ? (
+                <TrailReader
+                  key={view.trail.evidence.step}
                   map={map}
-                  details={details}
-                  row={view.focusedRow}
-                  onFocusAccession={focusAccession}
+                  evidence={view.trail.evidence}
+                  leave={leaveTrail}
                 />
-              ) : null}
-              <Legend map={map} />
-              <div className="notes-section">
-                <h2 className="rail-title">Map notes</h2>
-                <Trust map={map} />
-                <UnplacedList map={map} details={details} onFocusAccession={focusAccession} />
-                {details !== null ? <GroupsTable details={details} /> : null}
-                <Sources map={map} />
+              ) : (
+                trailNotice
+              )}
+            </aside>
+          ) : (
+            <aside
+              className="atlas-notes"
+              data-open={notesOpen}
+              aria-label="Protein roles and map notes"
+            >
+              <button
+                type="button"
+                className="notes-handle"
+                aria-expanded={notesOpen}
+                aria-controls="atlas-notes-body"
+                onClick={() => setDisclosure({ accession, open: !notesOpen })}
+              >
+                {selected
+                  ? `Protein details · ${shortName(selected)}`
+                  : "Protein roles & map notes"}
+              </button>
+              <div id="atlas-notes-body" className="notes-body" ref={notesBody}>
+                {details !== null && view.focusedRow >= 0 ? (
+                  <Focused
+                    map={map}
+                    details={details}
+                    row={view.focusedRow}
+                    onFocusAccession={focusAccession}
+                  />
+                ) : null}
+                <Legend map={map} />
+                <div className="notes-section">
+                  <h2 className="rail-title">Map notes</h2>
+                  <Trust map={map} />
+                  <UnplacedList map={map} details={details} onFocusAccession={focusAccession} />
+                  {details !== null ? <GroupsTable details={details} /> : null}
+                  <Sources map={map} />
+                </div>
               </div>
-            </div>
-          </aside>
+            </aside>
+          )}
         </div>
       )}
     </main>

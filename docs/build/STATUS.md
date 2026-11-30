@@ -4,6 +4,16 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### First sourced walkthrough, 2026-11-30
+
+The lead compared the exact sample and full manifest bytes and all ten referenced files against their SHA-256 values. An independent scan reconciled every absent coordinate pair against the unplaced rows. The pinned sample UniProt XML identifies P53 as a gene synonym for TP53. The [build report](reports/first-trail.md), [independent review](reports/first-trail-review.md) and [reader-readiness report](reports/reader-readiness-review.md) give the underlying checks.
+
+- The complete local gate passed 367 TypeScript tests, 220 Python tests, 68 sample browser tests and 57 sample data checks. First-load JavaScript measured 110.7 KB gzip. Local Playwright runs one browser worker at a time on the shared development machine.
+- On the full atlas the lead opened both proteins, checked their source links and lengths, opened a copied address in another context, and exercised Back and Return. Phone and desktop in both themes had zero horizontal overflow and no page errors. Fresh sample titin links opened in Chromium, Firefox and WebKit. These were desktop browser engines with emulated viewports. [Phone](visuals/first-trail/phone.webp) · [Desktop](visuals/first-trail/desktop.webp)
+- The first full phone screenshots showed an empty map frame after a panel resize and off-screen navigation. Drawing the resized frame immediately and keeping the controls visible fixed both. A framebuffer test failed on the original build and passed after the fix. The lead watched the phone navigation assertion fail on the previous build. A final two-path test checks that a titin link and Next from p53 produce the same overview. The lead confirmed matching camera coordinates on both viewport sizes in the full release.
+- In a cold Chromium phone session at 150 ms latency and 200,000 bytes/second, the sample map painted in 5.28 s, names arrived at 5.75 s and the lead observed the verified titin answer at 6.13 s. This exceeds the five-second replay target. Hosted transfer and reader comprehension still need their own evidence.
+- The separate full-proteome suite passed all eight cases. The ordinary atlas painted in 136 ms and names arrived at 186 ms in one local run. The throttled full run recorded 6.10 s to paint and 23.33 s to names.
+
 ### Atlas reading milestone, 2026-11-30
 
 The lead verified the combined app and renderer on `v2` at `3d6a58a` and repeated the checks after a phone layout correction. The individual [shell](reports/atlas-shell.md), [renderer](reports/atlas-marks.md) and [palette](reports/atlas-contrast.md) reports describe the workers’ isolated checks. These are the lead’s integration results.

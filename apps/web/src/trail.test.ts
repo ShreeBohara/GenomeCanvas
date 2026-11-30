@@ -1,0 +1,139 @@
+import { loadRelease, type ReleaseDetails } from "@genomecanvas/query";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { fakeFetch, fakeRelease } from "../../../packages/query/src/test-utils.js";
+import { parseAtlasSearch, readSearch, writeSearch } from "./atlas-search.js";
+import { type StepId, TRAIL_PINS, resolveTrail, trailAddress, trailSearch } from "./trail.js";
+import { TrailFacts } from "./trail-reader.js";
+
+const sample = TRAIL_PINS["atlas-sample"];
+const longReason =
+  "Longer than 12,000 residues. UniProt computes no embedding for sequences this long, so this protein has no place on the similarity map.";
+const address = (step: StepId, pin = sample) => trailAddress(trailSearch(step, pin));
+
+async function fixture() {
+  const { files } = fakeRelease((d) => {
+    d.manifest.release = "atlas-sample";
+    const sources = d.manifest.sources as Record<string, { name: string }>;
+    if (sources.uniprot)
+      sources.uniprot.name =
+        "UniProt Knowledgebase (Swiss-Prot, human), including its ProtT5 embeddings";
+    const [gap] = d.unplaced.rows as { reason: string }[];
+    if (gap) gap.reason = longReason;
+  });
+  const release = await loadRelease("https://data.example/atlas/", { fetch: fakeFetch(files) });
+  // Exercise defenses after the digest gate without a dependency on a local data build.
+  return { ...release, manifest: { ...release.manifest, sha256: sample } };
+}
+
+describe("the p53 and titin evidence", () => {
+  it("requires the linked pin, loaded bytes and reviewed profile to agree", async () => {
+    const map = await fixture();
+    const other = TRAIL_PINS["atlas-full"];
+    expect(resolveTrail(address("p53", other), map, map.details).kind).toBe("refused");
+    expect(
+      resolveTrail(
+        address("p53"),
+        { ...map, manifest: { ...map.manifest, sha256: other } },
+        map.details,
+      ).kind,
+    ).toBe("refused");
+    expect(
+      resolveTrail(
+        address("p53", other),
+        { ...map, manifest: { ...map.manifest, sha256: other } },
+        map.details,
+      ).kind,
+    ).toBe("refused");
+    const full = {
+      ...map,
+      manifest: { ...map.manifest, sha256: other, sample: false, release: "atlas-full" },
+    };
+    expect(resolveTrail(address("p53", other), full, full.details).kind).toBe("ready");
+    expect(resolveTrail(address("p53"), map, null).kind).toBe("loading");
+    expect(resolveTrail(trailAddress({ focus: "P04637" }), full, full.details).kind).toBe("none");
+  });
+
+  it("resolves each accession and renders the sequence length from its record", async () => {
+    const map = await fixture();
+    for (const [step, length] of [
+      ["p53", 555],
+      ["titin", 45555],
+    ] as const) {
+      const proteins = map.details.proteins.map((p) => ({ ...p, length }));
+      const state = resolveTrail(address(step), map, { ...map.details, proteins });
+      if (state.kind !== "ready") throw new Error("expected checked evidence");
+      expect(state.evidence.protein.accession).toBe(step === "p53" ? "P04637" : "Q8WZ42");
+      const text = renderToStaticMarkup(createElement(TrailFacts, { evidence: state.evidence }));
+      expect(text).toContain(length.toLocaleString("en"));
+      if (step === "titin") expect(text).toContain(longReason);
+    }
+  });
+
+  it("refuses missing, moved and misidentified records and the wrong source", async () => {
+    const map = await fixture();
+    const d = map.details;
+    for (const details of [
+      { ...d, rowOf: new Map() },
+      { ...d, proteins: d.proteins.toReversed() },
+      { ...d, proteins: d.proteins.map((p) => ({ ...p, geneSymbol: "TTN" })) },
+      { ...d, proteins: d.proteins.map((p) => ({ ...p, name: null })) },
+    ])
+      expect(resolveTrail(address("p53"), map, details).kind).toBe("refused");
+    for (const sources of [
+      [],
+      map.manifest.sources.map((s) => ({ ...s, version: "other" })),
+      map.manifest.sources.map((s) => ({ ...s, name: "Other data" })),
+    ]) {
+      expect(
+        resolveTrail(address("p53"), { ...map, manifest: { ...map.manifest, sources } }, d).kind,
+      ).toBe("refused");
+    }
+    map.points.y[0] = Number.NaN;
+    expect(resolveTrail(address("p53"), map, d).kind).toBe("refused");
+  });
+
+  it("requires titin's two missing coordinates and its own reviewed explanation", async () => {
+    const map = await fixture();
+    const d = map.details;
+    const gap = d.unplaced[0];
+    if (!gap) throw new Error("missing test gap");
+    const gaps: ReleaseDetails["unplacedByRow"][] = [
+      new Map(),
+      new Map([[gap.row, { ...gap, row: 0 }]]),
+      new Map([[gap.row, { ...gap, reasonCode: null }]]),
+      new Map([[gap.row, { ...gap, reason: "No explanation available." }]]),
+    ];
+    for (const unplacedByRow of gaps) {
+      expect(resolveTrail(address("titin"), map, { ...d, unplacedByRow }).kind).toBe("refused");
+    }
+    map.points.y[gap.row] = 0;
+    expect(resolveTrail(address("titin"), map, d).kind).toBe("refused");
+  });
+});
+
+describe("walkthrough addresses", () => {
+  const valid = writeSearch(trailSearch("titin", sample));
+  const parse = (query: string) => trailAddress(parseAtlasSearch(readSearch(query)));
+  it("restores a literal complete link and accepts its matching focus", () => {
+    expect(parse(valid)).toEqual(address("titin"));
+    expect(parse(`${valid}&focus=Q8WZ42`)).toEqual(address("titin"));
+  });
+  it.each([
+    "?trail=p53-titin",
+    "?step=titin",
+    "?release=",
+    valid.replace("titin&release", "other&release"),
+    `${valid}&step=titin`,
+    `${valid}&release=${sample}`,
+    `${valid}&trail=p53-titin`,
+    `${valid}&focus=P04637`,
+    `${valid}&focus=Q8WZ42&focus=Q8WZ42`,
+    valid.replace(sample, "abcdef"),
+    valid.replace("p53-titin", "%22p53-titin%22"),
+    valid.replace("p53-titin", "unknown"),
+  ])("refuses incomplete or ambiguous fields in %s", (query) => {
+    expect(parse(query)).toEqual({ kind: "invalid" });
+  });
+});

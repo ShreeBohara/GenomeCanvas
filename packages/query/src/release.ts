@@ -9,7 +9,7 @@ import { parseUnplaced, type UnplacedProtein } from "./unplaced.js";
 /** The first stage: all a first paint of the map needs. No names. */
 export interface AtlasMap {
   readonly folder: URL;
-  readonly manifest: Manifest;
+  readonly manifest: Manifest & { readonly sha256: string };
   readonly points: Points;
 }
 
@@ -90,15 +90,25 @@ export async function fetchReleaseFile(
   return data;
 }
 
-export async function fetchManifest(folder: URL, options: LoadOptions = {}): Promise<Manifest> {
+export async function fetchManifest(
+  folder: URL,
+  options: LoadOptions = {},
+): Promise<AtlasMap["manifest"]> {
   const response = await get(new URL("manifest.json", folder), options, "manifest_unreachable");
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await response.arrayBuffer();
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new ReleaseError("manifest_unreachable", `manifest.json: ${String(error)}`);
+  }
   let json: unknown;
   try {
-    json = await response.json();
+    json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw new ReleaseError("manifest_invalid", "manifest.json is not JSON");
   }
-  return parseManifest(json);
+  return { ...parseManifest(json), sha256: await sha256Hex(bytes) };
 }
 
 function decodeJson(data: ArrayBuffer, file: ReleaseFile, code: ReleaseErrorCode): unknown {
@@ -131,7 +141,7 @@ function inconsistent(detail: string): never {
  * release if they disagree. Pure, so every rule is tested without a network.
  */
 export function checkDetails(
-  map: Pick<AtlasMap, "manifest" | "points">,
+  map: { readonly manifest: Manifest; readonly points: Points },
   proteins: readonly ProteinRecord[],
   groups: readonly Group[],
   unplaced: readonly UnplacedProtein[],

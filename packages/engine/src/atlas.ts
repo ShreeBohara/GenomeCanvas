@@ -262,6 +262,8 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   let insets: Insets = NO_INSETS;
   let flight = 0;
   let viewport: Viewport = { width: 1, height: 1 };
+  let requestedPixelRatio = 0;
+  let resizePending = false;
   let camera: Camera = { cx: 0, cy: 0, zoom: 1 };
   let limits: ZoomLimits = { min: 1e-6, max: 1e6 };
   let frames = 0;
@@ -273,6 +275,12 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   let moved = false;
 
   function render(): void {
+    // Changing bitmap dimensions clears WebGL. Resize and draw in the same
+    // frame so opening a reading pane cannot expose an empty bitmap.
+    if (resizePending) {
+      renderer.setDrawingBufferSize(viewport.width, viewport.height, requestedPixelRatio);
+      resizePending = false;
+    }
     uniforms.uCenter.value = [camera.cx, camera.cy];
     uniforms.uZoom.value = camera.zoom;
     uniforms.uViewport.value = [viewport.width, viewport.height];
@@ -346,9 +354,16 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       requestRender();
     },
     resize(width, height, pixelRatio) {
-      viewport = { width: Math.max(1, width), height: Math.max(1, height) };
-      renderer.setPixelRatio(pixelRatio);
-      renderer.setSize(viewport.width, viewport.height, false);
+      const next = { width: Math.max(1, width), height: Math.max(1, height) };
+      if (
+        next.width === viewport.width &&
+        next.height === viewport.height &&
+        pixelRatio === requestedPixelRatio
+      )
+        return;
+      viewport = next;
+      requestedPixelRatio = pixelRatio;
+      resizePending = true;
       updateLimits();
       if (moved) requestRender();
       else fitAll();

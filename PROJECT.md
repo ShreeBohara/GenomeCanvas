@@ -10,7 +10,7 @@ GenomeCanvas is a free, open atlas of the human proteome: all 20,429 reviewed hu
 
 Version 1 (54 proteins, Next.js and FastAPI) is frozen on branch `legacy`. Version 2 is a rebuild from scratch on branch `v2`. Its architecture in one line: **compute offline, serve immutable files, query in the browser, keep one small Worker.** There is no database and no backend server.
 
-The working product today is the map. The hypothesis to test is whether following a short path through it and checking the evidence helps someone explain a protein to another person. Interactive molecular stories already exist. [Decision 14](docs/adr/0014-test-a-sourced-trail-early.md) explains our next test.
+The working product today is the map and its first two-step walkthrough. The hypothesis to test is whether following that path and checking the evidence helps someone explain a protein to another person. Interactive molecular stories already exist. [Decision 14](docs/adr/0014-test-a-sourced-trail-early.md) explains the test.
 
 ## 2. What the owner wants
 
@@ -25,11 +25,11 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**Milestone 1 is built on `v2`.** The atlas now opens with a searchable map and a short explanation of what its distances mean. Selecting a protein opens its evidence and marks its position when one is available. On a phone, you can fold the details away and keep exploring. Compare the same full release [on desktop](docs/build/visuals/atlas-reading/desktop.webp) and [on a phone](docs/build/visuals/atlas-reading/phone.webp), before and after in both themes.
+**The first sourced walkthrough is built on `v2`.** Open the atlas and choose **Follow p53 and titin**. The two steps explain why p53 has a predicted position and why titin has a reviewed sequence but no dot. Each step shows its evidence and opens by link in a fresh browser. The text also works without graphics. See both steps [on a phone](docs/build/visuals/first-trail/phone.webp) and [on desktop](docs/build/visuals/first-trail/desktop.webp).
 
 - **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The pipeline rebuilt its 21 tables and all six atlas files byte-for-byte from the existing inputs. The lead checked the map coordinates, the missing rows, the 135 groups and the five file hashes independently.
-- **Checks.** The integrated app passed 349 TypeScript tests, 220 Python tests, 48 browser tests on the sample, eight more on the full release, and all 57 data checks. See the [lead’s verification](docs/build/STATUS.md#atlas-reading-milestone-2026-11-30).
-- **Speed.** First-load JavaScript is 108.1 KB gzipped against a 150 KB budget. The full map painted in 94 ms locally. On simulated slow 4G with the uncompressed local Worker response it took 6.2 seconds, and names were ready after 23.5 seconds. Cold loading over a network is still a limitation.
+- **Checks.** The walkthrough passed 367 TypeScript tests, 220 Python tests, 68 sample browser tests, eight full-atlas browser tests and all 57 sample data checks. The lead also opened the full walkthrough at phone and desktop sizes in both themes, and opened a fresh sample link in Firefox and WebKit. See the [walkthrough verification](docs/build/STATUS.md#first-sourced-walkthrough-2026-11-30).
+- **Speed.** First-load JavaScript is 110.7 KB gzipped against a 150 KB budget. On simulated slow 4G a cold sample step took about six seconds to show its verified answer. The earlier full-atlas trace took 23.5 seconds to deliver searchable names. Improving those waits is in section 4.
 - **Delivery.** Local and GitHub checks exercise the app. The draft pull request into `main` is number 5. Hosting still awaits the owner’s decision. Try the sample with `corepack pnpm dev` or the full release with `corepack pnpm dev:full`.
 
 | Step | What | State |
@@ -43,15 +43,17 @@ These are the fixed points. Everything else is the lead's to decide.
 | 2F | Assemble one release; publish the dataset | Not started |
 | — | First deployment; then publish the full atlas to it | Waits on the owner's Cloudflare account |
 | Atlas reading layout | Responsive map, search and evidence inspector (first slice of Phase 4) | Built and verified, 2026-11-30 |
+| First sourced Trail | Two reviewed proteins, step links, text reading path and release evidence | Built and verified locally on the sample and full atlas, 2026-11-30 |
 
 Each step's work order is in `docs/build/briefs/`, its report in `docs/build/reports/`, and the lead's own verification of it in `docs/build/STATUS.md`.
 
 ## 4. What comes next
 
 1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
-2. **Build one sourced walkthrough locally.** Use the existing focus command and real fields from a pinned release. Start with “Why is p53 on this map while titin is missing?” Both records and titin’s explanation are in the shipped sample. Include the source for each claim, Previous and Next, a text reading path and a link that restores the step. Open it in a second browser context and reject a missing or mismatched release. Give the owner a working example before adding an editor or a model.
-3. **Try it with people.** The owner arranges the conversations in section 9. Observe whether a reader can follow the example, find the evidence and explain the result. Record where they get stuck and whether anyone wants to reuse it. Use the original plan’s demand test and stop rule before a broad launch. Decide on a first public address with the owner when the example is worth sharing.
-4. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
+2. **Build one sourced walkthrough locally.** Complete. The p53 and titin example reads its evidence from the exact sample or full atlas and works as text. Following Next to titin and opening its link directly now restore the same map view.
+3. **Make the first reader tasks work.** In the full atlas, typing “p53” currently selects the wrong protein on Enter. Correct that ranking using the pinned UniProt synonym. Improve keyboard and touch selection of similar names. Follow with faster cold loading of a shared step; the sample answer took about six seconds on simulated slow 4G. Verify that today's step links can still reach their evidence after an atlas update.
+4. **Try it with people.** The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
+5. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
 
 [Decision and alternatives](docs/adr/0014-test-a-sourced-trail-early.md) · [Verification ledger](docs/build/STATUS.md)
 
@@ -65,7 +67,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Half done: proteins, map and the app's release exist; structures, graph and publishing remain |
 | 3 | The Atlas engine | 20,429 real backbones at 60 frames a second | Not started; today the map draws points |
 | 4 | Product and design | The interface people actually use | Atlas reading layout complete. A standalone protein page and structure view remain. |
-| 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | A first local walkthrough is next after the atlas reading layout; `focus` exists |
+| 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | One authored walkthrough works locally. Reader sessions, authoring and launch remain open. |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
 | 7 | Lenses | Variant effect, model features, structure comparison | Not started |
 | 8 | Machine learning | Three predictive features, honestly evaluated | Not started |
@@ -85,6 +87,8 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 ## 6. The interface
 
 The map has a persistent search field and a protein inspector. At whole-map zoom, point sizes and label spacing reveal the neighbourhoods. On a phone, the map notes start closed and the chosen protein’s record opens on selection. A direct focus link restores the record, including the reason for an unplaced protein. The app distinguishes predicted positions from curated records, with links to UniProt. The full list of groups and the methods remain accessible by keyboard. A general command bar, a standalone protein page and a structure view are future work.
+
+The first walkthrough keeps Previous and Next within reach on a phone. Its two steps use the same focus command as the atlas. The evidence panel identifies the protein record, UniProt edition, source files and the position or missing-position entry used for the answer.
 
 **The bar the owner set: clean, fast, modern.** What that means here:
 
@@ -151,8 +155,9 @@ Move a task up when a worker comes back partial or fails verification twice, and
 | What | Needed for |
 |---|---|
 | A Cloudflare account, two buckets, a token and two repository secrets (`docs/runbooks/first-deploy.md`) | The first deployment, which closes Phase 1 |
-| A biologist to review the evidence-kind mapping, the ten colour classes, the rule for naming groups and, later, the stories | Before launch |
-| Five conversations with possible users; two hours with the three closest products | Before Phase 3, by the plan |
+| Ask a biologist to review the explanations and sources for p53 and titin, whether “curated sequence” and “predicted position” are clear, and whether readers could mistake a missing dot for a missing protein. Before launch, also review the ten colour classes and group naming. Send corrections or explicit acceptance. | Scientific review of the first walkthrough, then launch |
+| Invite five likely users, including at least two people who teach biology. Use the [15-minute session guide](docs/runbooks/reader-session.md) and return anonymised observations of explanations, source use and next questions. A shared screen or local copy works. The ten-reader demand test comes later. | Choosing the next walkthrough and the data it needs |
+| Before committing to a guide or a structure viewer, spend two hours trying AtlasAI (Human Protein Atlas), ESM Atlas and PlayMolecule’s Speak to a Protein. Bring back a task each helps you do better, with an example. | The original plan’s hands-on comparison, alongside the reader sessions |
 | Accounts on Hugging Face and Zenodo | Publishing the dataset, step 2F |
 | Private vulnerability reporting turned on; a domain, if wanted | Before launch |
 | Whether the framework and host stand as chosen; where `RESUME_DOSSIER.md` should live; which Node version the machine defaults to (it is 20, CI uses 24, and four tools are pinned behind current because of it) | Any time |

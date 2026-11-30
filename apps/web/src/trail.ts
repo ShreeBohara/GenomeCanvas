@@ -1,0 +1,139 @@
+import {
+  type AtlasMap,
+  type ProteinRecord,
+  type ReleaseDetails,
+  rowOfAccession,
+  type Source,
+} from "@genomecanvas/query";
+
+export const TRAIL_ID = "p53-titin";
+export const TRAIL_PINS = {
+  "atlas-sample": "b52f02eab45187de26627f9f6903c92f405dad59da478a2cae387bc888a8e0ac",
+  "atlas-full": "0db0aa8867bda9d30f7e803de4d74df51a9b8246fa2a8431ebd949cf892dabae",
+};
+
+const IDENTITIES = {
+  p53: { accession: "P04637", name: "Cellular tumor antigen p53", symbol: "TP53" },
+  titin: { accession: "Q8WZ42", name: "Titin", symbol: "TTN" },
+};
+export type StepId = keyof typeof IDENTITIES;
+
+export interface TrailSearch {
+  readonly focus?: string | readonly string[];
+  readonly trail?: string;
+  readonly step?: string;
+  readonly release?: string;
+}
+
+export function trailSearch(step: StepId, release: string) {
+  return { trail: TRAIL_ID, step, release };
+}
+
+export function reviewedRelease(manifest: AtlasMap["manifest"]): boolean {
+  const profile = manifest.sample ? "atlas-sample" : "atlas-full";
+  return manifest.release === profile && manifest.sha256 === TRAIL_PINS[profile];
+}
+
+export type TrailAddress =
+  | { kind: "none" }
+  | { kind: "invalid" }
+  | { kind: "requested"; step: StepId; release: string };
+
+export function trailAddress(search: TrailSearch): TrailAddress {
+  if (search.trail === undefined && search.step === undefined && search.release === undefined) {
+    return { kind: "none" };
+  }
+  const { step, release } = search;
+  if (
+    search.trail !== TRAIL_ID ||
+    (step !== "p53" && step !== "titin") ||
+    typeof release !== "string" ||
+    !/^[a-f0-9]{64}$/.test(release) ||
+    (search.focus !== undefined && search.focus !== IDENTITIES[step].accession)
+  ) {
+    return { kind: "invalid" };
+  }
+  return { kind: "requested", step, release };
+}
+
+export interface StepEvidence {
+  readonly step: StepId;
+  readonly protein: ProteinRecord;
+  readonly source: Source;
+  readonly reason: string | null;
+  readonly row: number;
+}
+
+export type TrailState =
+  | { kind: "none" }
+  | { kind: "loading" }
+  | { kind: "refused"; message: string }
+  | { kind: "ready"; evidence: StepEvidence };
+
+// This is the reviewed record this explanation cites. Render the release field
+// itself only after its code, text and row agree.
+const TITIN_REASON =
+  "Longer than 12,000 residues. UniProt computes no embedding for sequences this long, so this protein has no place on the similarity map.";
+
+const UNVERIFIED = "The protein evidence for this step could not be verified in this edition.";
+
+/** checkDetails already reconciles row order, finite coordinate pairs and group membership.
+ * The authored explanation additionally depends on these specific fields and source. */
+export function resolveTrail(
+  address: TrailAddress,
+  map: AtlasMap | null,
+  details: ReleaseDetails | null,
+): TrailState {
+  if (address.kind === "none") return address;
+  if (address.kind === "invalid")
+    return {
+      kind: "refused",
+      message: "This walkthrough link is incomplete or names conflicting evidence.",
+    };
+  if (map === null) return { kind: "loading" };
+  if (!reviewedRelease(map.manifest) || address.release !== map.manifest.sha256) {
+    return {
+      kind: "refused",
+      message:
+        "This walkthrough belongs to a different atlas release. Its evidence cannot be verified here.",
+    };
+  }
+  if (details === null) return { kind: "loading" };
+  const { step } = address;
+  const expected = IDENTITIES[step];
+  const row = rowOfAccession(details, expected.accession);
+  if (row === undefined) return { kind: "refused", message: UNVERIFIED };
+  const protein = details.proteins[row];
+  const source = map.manifest.sources.find((s) => s.id === "uniprot");
+  if (
+    !protein ||
+    protein.accession !== expected.accession ||
+    protein.name !== expected.name ||
+    protein.geneSymbol !== expected.symbol ||
+    !Number.isSafeInteger(protein.length) ||
+    protein.length <= 0 ||
+    source?.version !== "2026_04" ||
+    !source.name.includes("ProtT5 embeddings") ||
+    map.manifest.map.kind !== "predicted"
+  ) {
+    return { kind: "refused", message: UNVERIFIED };
+  }
+  const gap = details.unplacedByRow.get(row);
+  const x = map.points.x[row];
+  const y = map.points.y[row];
+  if (step === "p53") {
+    if (gap || !Number.isFinite(x) || !Number.isFinite(y))
+      return { kind: "refused", message: UNVERIFIED };
+  } else if (
+    gap?.accession !== protein.accession ||
+    gap.row !== row ||
+    gap.reasonCode !== "longer_than_12000" ||
+    !Number.isNaN(x) ||
+    !Number.isNaN(y) ||
+    protein.length <= 12000 ||
+    gap.reason !== TITIN_REASON
+  ) {
+    return { kind: "refused", message: UNVERIFIED };
+  }
+  return { kind: "ready", evidence: { step, protein, source, reason: gap?.reason ?? null, row } };
+}

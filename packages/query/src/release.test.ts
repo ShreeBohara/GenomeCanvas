@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ReleaseError } from "./errors.js";
 import { loadDetails, loadMap, loadRelease, releaseFolder } from "./release.js";
-import { type FakeDocuments, fakeFetch, fakeRelease } from "./test-utils.js";
+import { type FakeDocuments, fakeFetch, fakeRelease, sha256 } from "./test-utils.js";
 
 const BASE = "https://data.example/release/test/";
 
@@ -45,6 +45,17 @@ describe("loadMap, the first stage", () => {
     expect(map.points.placedCount).toBe(2);
     const filesOf = manifest.files as Record<string, { path: string }>;
     expect(asked).toEqual(["manifest.json", filesOf.points?.path]);
+  });
+
+  it("binds the parsed manifest to the original bytes including harmless whitespace", async () => {
+    const { files, manifest } = fakeRelease();
+    const first = await loadMap(BASE, { fetch: fakeFetch(files) });
+    const pretty = new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`);
+    files.set("manifest.json", pretty);
+    const second = await loadMap(BASE, { fetch: fakeFetch(files) });
+    expect(second.manifest.sha256).toBe(sha256(pretty));
+    expect(second.manifest.sha256).not.toBe(first.manifest.sha256);
+    expect(second.manifest.release).toBe(first.manifest.release);
   });
 
   it("draws nothing when a later file is missing, but the map itself still loads", async () => {

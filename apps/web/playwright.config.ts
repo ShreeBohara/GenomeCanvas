@@ -4,6 +4,8 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: "e2e",
+  // Concurrent software-rendered maps compete for the same CPU on a shared development machine.
+  workers: process.env.CI ? "50%" : 1,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,

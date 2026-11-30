@@ -9,6 +9,7 @@ export interface UnplacedProtein {
   readonly row: number;
   /** The sentence a reader sees. The release's reason code is never shown. */
   readonly reason: string;
+  readonly reasonCode: string | null;
   /** Placed proteins with the same gene symbol, so the reader can go to one. */
   readonly sameGenePlaced: readonly UniProtAccession[];
 }
@@ -51,6 +52,7 @@ export function parseUnplaced(value: unknown): UnplacedProtein[] {
       accession: accessionOf(r.accession, `rows[${i}].accession`),
       row,
       reason,
+      reasonCode: typeof r.reason_code === "string" ? r.reason_code : null,
       sameGenePlaced: r.same_gene_placed.map((a: unknown, j) =>
         accessionOf(a, `rows[${i}].same_gene_placed[${j}]`),
       ),

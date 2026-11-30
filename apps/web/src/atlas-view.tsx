@@ -2,7 +2,7 @@ import type { Atlas, FrameInfo } from "@genomecanvas/engine";
 import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/query";
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { repeatPoints } from "./dev-switches.js";
 import { formatCount, shortName } from "./format.js";
 import type { Problem } from "./messages.js";
@@ -12,6 +12,8 @@ interface AtlasViewProps {
   readonly details: ReleaseDetails | null;
   /** The focused row, or -1. The camera goes to it; the view never changes it. */
   readonly focusedRow: number;
+  /** A replayed step without a position shows the whole map on every visit. */
+  readonly fitUnplacedStep: boolean;
   /** A placed row was clicked, or chosen with Enter. The caller turns it into a command. */
   readonly onChoose: (row: number) => void;
   readonly onProblem: (problem: Problem) => void;
@@ -64,6 +66,7 @@ export function AtlasView({
   map,
   details,
   focusedRow,
+  fitUnplacedStep,
   onChoose,
   onProblem,
   onPainted,
@@ -261,19 +264,26 @@ export function AtlasView({
     };
   }, [points, map, onProblem, onPainted, placeHoverLabel, placeGroupLabels, search.measure]);
 
-  // The camera follows the focus. The engine decides how; under reduced motion it jumps.
-  useEffect(() => {
-    if (!ready) return;
-    if (
-      focusedRow < 0 ||
-      atlasRef.current?.focusRow(focusedRow, {
-        reducedMotion: window.matchMedia(REDUCED_MOTION).matches,
-      }) === false
-    ) {
-      // No camera move, so no frame: free or reserve the focused spot now.
+  // The reading pane may have resized in this same commit. Focus against the
+  // visible map instead of whichever size the last ResizeObserver saw.
+  useLayoutEffect(() => {
+    const atlas = atlasRef.current;
+    const canvas = canvasRef.current;
+    if (!ready || !atlas || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    atlas.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+    if (focusedRow < 0) {
+      placeGroupLabels();
+      return;
+    }
+    const placed = atlas.focusRow(focusedRow, {
+      reducedMotion: window.matchMedia(REDUCED_MOTION).matches,
+    });
+    if (!placed) {
+      if (fitUnplacedStep) atlas.fit();
       placeGroupLabels();
     }
-  }, [ready, focusedRow, placeGroupLabels]);
+  }, [ready, focusedRow, fitUnplacedStep, placeGroupLabels]);
 
   useEffect(() => {
     atlasRef.current?.setHighlight(active);

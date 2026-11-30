@@ -8,11 +8,15 @@ import {
   type ViewState,
   validateCommand,
 } from "@genomecanvas/protocol";
-import { type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
+import { type AtlasMap, type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 
+import { resolveTrail, trailAddress, type TrailState } from "./trail.js";
+import { parseDevSearch } from "./dev-switches.js";
+
 export interface View {
+  readonly trail: TrailState;
   readonly state: ViewState;
   /** The focused protein's row, or -1. */
   readonly focusedRow: number;
@@ -34,27 +38,38 @@ export function catalogueOf(details: ReleaseDetails): Catalogue {
  * pure reducer applied to that command after it is validated against the
  * release. So any state is a link, and Back undoes a focus.
  */
-export function useView(details: ReleaseDetails | null): View {
+export function useView(map: AtlasMap | null, details: ReleaseDetails | null): View {
   const search = useSearch({ from: "/" });
+  const trail = useMemo(
+    () => resolveTrail(trailAddress(search), map, details),
+    [search, map, details],
+  );
+  const focusFromAddress =
+    trail.kind === "ready"
+      ? trail.evidence.protein.accession
+      : trail.kind === "none"
+        ? search.focus
+        : undefined;
   const navigate = useNavigate({ from: "/" });
   // A refusal of a command issued here belongs to the address it was issued at,
   // so moving on (Back, a link) clears it.
   const [issued, setIssued] = useState<{ rejection: Rejection; at: string } | null>(null);
   // The address's command as one comparable string, repeated keys included.
-  const address = JSON.stringify(search.focus ?? null);
+  const address = JSON.stringify(search);
   const catalogue = useMemo(() => (details === null ? null : catalogueOf(details)), [details]);
 
   const fromAddress = useMemo(() => {
-    if (search.focus === undefined) return { state: INITIAL_VIEW, rejection: null, pending: false };
+    if (focusFromAddress === undefined)
+      return { state: INITIAL_VIEW, rejection: null, pending: false };
     // Nothing is applied until the release can say whether the identifier exists.
     if (catalogue === null) return { state: INITIAL_VIEW, rejection: null, pending: true };
-    const result = dispatch(INITIAL_VIEW, { type: "focus", entity: search.focus }, catalogue);
+    const result = dispatch(INITIAL_VIEW, { type: "focus", entity: focusFromAddress }, catalogue);
     return {
       state: result.state,
       rejection: result.validation.ok ? null : result.validation.rejection,
       pending: false,
     };
-  }, [search.focus, catalogue]);
+  }, [focusFromAddress, catalogue]);
 
   const issue = useCallback(
     (command: unknown): Validation | null => {
@@ -62,21 +77,27 @@ export function useView(details: ReleaseDetails | null): View {
       const validation = validateCommand(command, catalogue);
       if (validation.ok) {
         setIssued(null);
-        if (validation.command.entity !== search.focus) {
-          void navigate({ search: (prev) => ({ ...prev, focus: validation.command.entity }) });
+        if (trail.kind !== "none" || validation.command.entity !== search.focus) {
+          void navigate({
+            search: (prev) => ({
+              ...parseDevSearch({ ...prev }),
+              focus: validation.command.entity,
+            }),
+          });
         }
       } else {
         setIssued({ rejection: validation.rejection, at: address });
       }
       return validation;
     },
-    [catalogue, navigate, search.focus, address],
+    [catalogue, navigate, search.focus, address, trail.kind],
   );
 
   const focus = fromAddress.state.focus;
   const focusedRow =
     focus === null || details === null ? -1 : (rowOfAccession(details, focus) ?? -1);
   return {
+    trail,
     state: fromAddress.state,
     focusedRow,
     rejection:

@@ -50,6 +50,34 @@ test("puts coloured points on the canvas", async ({ page }) => {
   expect(stats.saturated).toBeGreaterThan(release.placedCount * 10);
 });
 
+test("redraws the coloured map in the frame that resizes its bitmap", async ({ page }) => {
+  const canvas = await openAtlas(page);
+  await canvas.evaluate((node) => {
+    if (!(node instanceof HTMLCanvasElement)) throw new Error("expected the map canvas");
+    const gl = node.getContext("webgl2");
+    if (!gl) throw new Error("expected a WebGL map");
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      // Observe immediately after the bitmap changes, before another animation
+      // frame can cover a blank canvas with a later, otherwise correct draw.
+      const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(
+        0,
+        0,
+        gl.drawingBufferWidth,
+        gl.drawingBufferHeight,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        pixels,
+      );
+      node.dataset.resizedWithPoints = String(pixels.some((value, i) => i % 4 === 3 && value > 0));
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ["width", "height"] });
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(canvas).toHaveAttribute("data-resized-with-points", "true");
+});
+
 test("moves the camera with an arrow key", async ({ page }) => {
   const canvas = await openAtlas(page);
   await page.getByRole("application").focus();
