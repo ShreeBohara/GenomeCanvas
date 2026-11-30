@@ -75,7 +75,7 @@ derived artifact**, treated like a download:
   artifacts are recomputed, because their recorded inputs no longer match the
   lock. That is the point: a layout of last quarter's embeddings is not this
   quarter's layout.
-- About 0.9 MB is committed for the full map and projection; the sample
+- About 1.6 MB is committed for the full map (1.07 MB, mostly each row's 64-digit vector hash) and the projection (0.52 MB); the sample
   variants are a few kilobytes.
 - Anyone can recompute an artifact with the command in its provenance and
   compare: the method is reproducible in distribution, not in bits, and the
