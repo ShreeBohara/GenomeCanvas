@@ -1,45 +1,93 @@
-// Reads the sample release from disk exactly as the pipeline wrote it, so the
+// Reads a built atlas release from disk exactly as the Forge wrote it, so the
 // tests compare the page with what was built, not with numbers typed here.
 import { readFileSync } from "node:fs";
 import { decodePoints } from "@genomecanvas/query";
 
-const FOLDER = new URL("../../../build/release/sample/", import.meta.url);
+export interface BuiltProtein {
+  readonly accession: string;
+  readonly gene_symbol: string | null;
+  readonly name: string | null;
+  readonly category: string;
+  readonly group: number | null;
+}
 
 export interface BuiltRelease {
+  /** The release's name, which is also its folder under /release/. */
+  readonly name: string;
+  readonly manifest: {
+    readonly row_count: number;
+    readonly placed_count: number;
+    readonly sample: boolean;
+    readonly sample_notice?: string;
+    readonly limits: readonly string[];
+    readonly categories: readonly { readonly id: string; readonly label: string }[];
+    readonly sources: Readonly<
+      Record<string, { name: string; version: string; licence: string; licence_url: string }>
+    >;
+    readonly files: Readonly<Record<string, { path: string }>>;
+  };
   readonly rowCount: number;
+  readonly placedCount: number;
   readonly pointsPath: string;
   readonly x: Float32Array;
   readonly y: Float32Array;
-  readonly proteins: readonly { readonly gene_symbol: string; readonly name: string }[];
+  readonly category: Uint8Array;
+  readonly proteins: readonly BuiltProtein[];
+  readonly unplaced: readonly {
+    readonly accession: string;
+    readonly row: number;
+    readonly reason: string;
+    readonly same_gene_placed: readonly string[];
+  }[];
+  readonly groups: readonly {
+    readonly group: number;
+    readonly size: number;
+    readonly label: string | null;
+    readonly terms: readonly { q_value: number }[];
+  }[];
 }
 
-export function readBuiltRelease(): BuiltRelease {
-  const manifest = JSON.parse(readFileSync(new URL("manifest.json", FOLDER), "utf8"));
-  const bytes = readFileSync(new URL(manifest.files.points.path, FOLDER));
+export function releaseFolder(name: string): URL {
+  return new URL(`../../../build/release/${name}/`, import.meta.url);
+}
+
+export function readBuiltRelease(name = "atlas-sample"): BuiltRelease {
+  const folder = releaseFolder(name);
+  const json = (file: string) => JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+  const manifest = json("manifest.json");
+  const bytes = readFileSync(new URL(manifest.files.points.path, folder));
   const points = decodePoints(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    {
-      rowCount: manifest.row_count,
-    },
+    { rowCount: manifest.row_count, placedCount: manifest.placed_count },
   );
-  const index = JSON.parse(readFileSync(new URL(manifest.files.proteins.path, FOLDER), "utf8"));
   return {
+    name,
+    manifest,
     rowCount: manifest.row_count,
+    placedCount: manifest.placed_count,
     pointsPath: manifest.files.points.path,
     x: points.x,
     y: points.y,
-    proteins: index.rows,
+    category: points.category,
+    proteins: json(manifest.files.proteins.path).rows,
+    unplaced: json(manifest.files.unplaced.path).rows,
+    groups: json(manifest.files.groups.path).groups,
   };
 }
 
-/** The row whose nearest neighbour is farthest away: the least ambiguous one to hover. */
+export function isPlacedRow(release: BuiltRelease, row: number): boolean {
+  return !Number.isNaN(release.x[row]);
+}
+
+/** The placed row whose nearest placed neighbour is farthest away: the least ambiguous one to hover. */
 export function loneliestRow(release: BuiltRelease): number {
-  let best = 0;
+  let best = -1;
   let bestDistance = -1;
   for (let i = 0; i < release.rowCount; i++) {
+    if (!isPlacedRow(release, i)) continue;
     let nearest = Number.POSITIVE_INFINITY;
     for (let j = 0; j < release.rowCount; j++) {
-      if (i === j) continue;
+      if (i === j || !isPlacedRow(release, j)) continue;
       const d = Math.hypot(
         (release.x[i] as number) - (release.x[j] as number),
         (release.y[i] as number) - (release.y[j] as number),
@@ -54,7 +102,13 @@ export function loneliestRow(release: BuiltRelease): number {
   return best;
 }
 
-/** A file of the built release, byte for byte as the pipeline wrote it. */
-export function readBuiltFile(name: string): Buffer {
-  return readFileSync(new URL(name, FOLDER));
+/** A file of the built release, byte for byte as the Forge wrote it. */
+export function readBuiltFile(name: string, release = "atlas-sample"): Buffer {
+  return readFileSync(new URL(name, releaseFolder(release)));
+}
+
+export function rowOf(release: BuiltRelease, accession: string): number {
+  const row = release.proteins.findIndex((p) => p.accession === accession);
+  if (row < 0) throw new Error(`${accession} is not in ${release.name}`);
+  return row;
 }

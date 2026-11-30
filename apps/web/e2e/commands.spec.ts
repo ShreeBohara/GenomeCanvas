@@ -1,0 +1,121 @@
+// The focus command: one path for a search result, a click, a key and a link.
+import { expect, test } from "@playwright/test";
+import { cameraOf, openAtlas } from "./helpers.js";
+import { isPlacedRow, loneliestRow, readBuiltRelease, rowOf } from "./release.js";
+
+const release = readBuiltRelease();
+const TP53 = "P04637";
+const TITIN = "Q8WZ42";
+
+test("finds TP53 from the keyboard: focused, in the address, restored on reload, undone by Back", async ({
+  page,
+}) => {
+  const canvas = await openAtlas(page);
+  const before = cameraOf(await canvas.getAttribute("data-camera"));
+  const find = page.getByLabel("Find a protein");
+  await expect(find).toBeEnabled();
+  await find.focus();
+  await page.keyboard.type("TP53");
+  await expect(page.getByTestId("find-announcement")).toContainText(/match/);
+  await expect(page.getByRole("option").first()).toContainText("TP53");
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(new RegExp(`[?&]focus=${TP53}`));
+  const focused = page.getByTestId("focused");
+  await expect(focused.getByRole("heading")).toHaveText("TP53");
+  await expect(focused.getByRole("link", { name: TP53 })).toHaveAttribute(
+    "href",
+    `https://www.uniprot.org/uniprotkb/${TP53}/entry`,
+  );
+  await expect(focused).toContainText("Predicted");
+  await expect(focused).toContainText("not how reliable it is");
+  await expect(focused).toContainText("not yet reviewed by a biologist");
+  // The camera went to it: centred on TP53's position, beside the panel.
+  await expect
+    .poll(async () => cameraOf(await canvas.getAttribute("data-camera"))[2])
+    .toBeGreaterThan(before[2]);
+
+  await page.reload();
+  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(/focus=/);
+  await expect(page.getByTestId("focused")).toHaveCount(0);
+});
+
+test("finds titin: it is not on the map, the release says why, and the camera stays", async ({
+  page,
+}) => {
+  const canvas = await openAtlas(page);
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  const before = await canvas.getAttribute("data-camera");
+  await page.getByLabel("Find a protein").fill(TITIN);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`focus=${TITIN}`));
+  const reason = release.unplaced.find((u) => u.accession === TITIN)?.reason ?? "";
+  const note = page.getByTestId("not-on-map");
+  await expect(note).toContainText("Not on the map.");
+  await expect(note).toContainText(reason);
+  await page.waitForTimeout(500);
+  expect(await canvas.getAttribute("data-camera")).toBe(before);
+});
+
+test("refuses, in plain words, an address that focuses an identifier not in the release", async ({
+  page,
+}) => {
+  await openAtlas(page, "/?focus=P99999");
+  await expect(page.getByTestId("refused")).toHaveText(
+    "No protein with the identifier P99999 is in this release, so nothing is focused.",
+  );
+  await expect(page.getByTestId("focused")).toHaveCount(0);
+});
+
+test("refuses an address whose identifier is not an accession at all", async ({ page }) => {
+  await openAtlas(page, "/?focus=describe");
+  await expect(page.getByTestId("refused")).toContainText("“describe” is not a UniProt accession");
+  await expect(page.getByTestId("focused")).toHaveCount(0);
+});
+
+test("a click on a point focuses that protein, through the address", async ({ page }) => {
+  const canvas = await openAtlas(page);
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  const row = loneliestRow(release);
+  const [cx, cy, zoom] = cameraOf(await canvas.getAttribute("data-camera"));
+  const box = await canvas.boundingBox();
+  if (box === null) throw new Error("the canvas has no box");
+  await page.mouse.click(
+    box.x + ((release.x[row] as number) - cx) * zoom + box.width / 2,
+    box.y + box.height / 2 - ((release.y[row] as number) - cy) * zoom,
+  );
+  const protein = release.proteins[row];
+  await expect(page).toHaveURL(new RegExp(`focus=${protein?.accession}`));
+  await expect(page.getByTestId("focused")).toContainText(protein?.accession ?? "");
+});
+
+test("Enter on the map focuses the protein nearest the centre", async ({ page }) => {
+  await openAtlas(page);
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  await page.getByRole("application").focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/focus=[A-Z0-9]+/);
+  const accession = new URL(page.url()).searchParams.get("focus") ?? "";
+  expect(isPlacedRow(release, rowOf(release, accession))).toBe(true);
+  await expect(page.getByTestId("focused")).toContainText(accession);
+});
+
+test.describe("with reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("the camera jumps to a focused protein instead of moving", async ({ page }) => {
+    const canvas = await openAtlas(page);
+    await expect(page.getByLabel("Find a protein")).toBeEnabled();
+    await page.getByLabel("Find a protein").fill("TP53");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/focus=P04637/);
+    // One frame after the command the camera is where it ends; it does not move again.
+    const first = await canvas.getAttribute("data-camera");
+    await page.waitForTimeout(450);
+    expect(await canvas.getAttribute("data-camera")).toBe(first);
+  });
+});

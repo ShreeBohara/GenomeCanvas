@@ -34,6 +34,7 @@ export function parseDevSearch(search: Record<string, unknown>): DevSearch {
 /**
  * Tile copies of the points side by side until there are `target` of them.
  * Row i of the result is a copy of row i % count, so labels still resolve.
+ * A row without a position stays without one in every copy.
  */
 export function repeatPoints(points: Points, target: number): Points {
   const n = points.count;
@@ -45,6 +46,7 @@ export function repeatPoints(points: Points, target: number): Points {
   for (let i = 0; i < n; i++) {
     const px = points.x[i] as number;
     const py = points.y[i] as number;
+    if (Number.isNaN(px)) continue;
     minX = Math.min(minX, px);
     maxX = Math.max(maxX, px);
     minY = Math.min(minY, py);
@@ -64,5 +66,8 @@ export function repeatPoints(points: Points, target: number): Points {
     y[i] = (points.y[source] as number) - Math.floor(copy / columns) * stepY;
     category[i] = points.category[source] as number;
   }
-  return { count: target, x, y, category };
+  const placedCount =
+    Math.floor(target / n) * points.placedCount +
+    Array.from(points.x.subarray(0, target % n)).filter((v) => !Number.isNaN(v)).length;
+  return { count: target, placedCount, x, y, category };
 }

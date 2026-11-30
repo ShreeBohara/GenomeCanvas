@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
-const POINTS_URL = `/release/sample/${release.pointsPath}`;
+const POINTS_URL = `/release/atlas-sample/${release.pointsPath}`;
 
 /** A GET whose path is sent exactly as written: no client folds `..` away first. */
 function rawGet(baseURL: string, path: string): Promise<{ status: number; body: string }> {
@@ -54,7 +54,7 @@ test("a range past the end is refused with 416 and the size", async ({ request }
 test("the manifest must be checked before reuse; a hashed file is kept a year", async ({
   request,
 }) => {
-  const manifest = await request.get("/release/sample/manifest.json");
+  const manifest = await request.get("/release/atlas-sample/manifest.json");
   expect(manifest.status()).toBe(200);
   expect(manifest.headers()["cache-control"]).toBe("no-cache");
   expect((await manifest.body()).equals(readBuiltFile("manifest.json"))).toBe(true);
@@ -75,11 +75,11 @@ test("a repeated request with If-None-Match is answered 304 with no body", async
 
 test("paths that try to climb out of a release are a JSON 404", async ({ baseURL }) => {
   for (const path of [
-    "/release/sample/../manifest.json",
-    "/release/sample/..%2Fmanifest.json",
-    "/release/sample/%2e%2e/manifest.json",
-    "/release/../release/sample/sub/manifest.json",
-    "/release/sample/points.bin",
+    "/release/atlas-sample/../manifest.json",
+    "/release/atlas-sample/..%2Fmanifest.json",
+    "/release/atlas-sample/%2e%2e/manifest.json",
+    "/release/../release/atlas-sample/sub/manifest.json",
+    "/release/atlas-sample/points.bin",
   ]) {
     const response = await rawGet(baseURL as string, path);
     expect(response.status, path).toBe(404);
@@ -92,7 +92,10 @@ test("a climb all the way out of /release/ lands on the app, never on a private 
 }) => {
   // URLs are normalised before any code sees them, so this is a request for
   // /wrangler.jsonc, which is not an asset: the single-page fallback answers.
-  const response = await rawGet(baseURL as string, "/release/sample/%2e%2e/%2e%2e/wrangler.jsonc");
+  const response = await rawGet(
+    baseURL as string,
+    "/release/atlas-sample/%2e%2e/%2e%2e/wrangler.jsonc",
+  );
   expect(response.body).toContain("<!doctype html>");
   expect(response.body).not.toContain("r2_buckets");
 });
@@ -104,8 +107,11 @@ test("the page reads its release through the Worker route", async ({ page }) => 
     if (path.startsWith("/release/")) seen.set(path, response.headers()["cache-control"]);
   });
   await page.goto("/");
-  await expect(page.locator("canvas")).toHaveAttribute("data-instances", String(release.rowCount));
-  expect(seen.get("/release/sample/manifest.json")).toBe("no-cache");
+  await expect(page.locator("canvas")).toHaveAttribute(
+    "data-instances",
+    String(release.placedCount),
+  );
+  expect(seen.get("/release/atlas-sample/manifest.json")).toBe("no-cache");
   expect(seen.get(POINTS_URL)).toBe("public, max-age=31536000, immutable");
 });
 
@@ -118,7 +124,7 @@ test("no release file is left in the app's static assets", () => {
   const releaseNames = new Set([
     "manifest.json",
     release.pointsPath,
-    ...readdirSync(new URL("../../../build/release/sample/", import.meta.url)),
+    ...readdirSync(new URL("../../../build/release/atlas-sample/", import.meta.url)),
   ]);
   expect(
     names.filter((n) => releaseNames.has(n.split(/[\\/]/).pop() ?? "") && !n.startsWith(".vite")),

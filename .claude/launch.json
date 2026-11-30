@@ -6,6 +6,12 @@
       "runtimeExecutable": "corepack",
       "runtimeArgs": ["pnpm", "dev"],
       "port": 5173
+    },
+    {
+      "name": "web-full",
+      "runtimeExecutable": "corepack",
+      "runtimeArgs": ["pnpm", "dev:full"],
+      "port": 5173
     }
   ]
 }

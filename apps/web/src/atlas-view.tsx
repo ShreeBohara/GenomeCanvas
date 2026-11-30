@@ -1,18 +1,44 @@
 import type { Atlas, FrameInfo } from "@genomecanvas/engine";
-import type { Points, Release } from "@genomecanvas/query";
-import { categoryToken, readMapColours } from "@genomecanvas/ui";
+import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/query";
+import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { repeatPoints } from "./dev-switches.js";
+import { formatCount, shortName } from "./format.js";
 import type { Problem } from "./messages.js";
 
 interface AtlasViewProps {
-  readonly release: Release;
+  readonly map: AtlasMap;
+  readonly details: ReleaseDetails | null;
+  /** The focused row, or -1. The camera goes to it; the view never changes it. */
+  readonly focusedRow: number;
+  /** A placed row was clicked, or chosen with Enter. The caller turns it into a command. */
+  readonly onChoose: (row: number) => void;
   readonly onProblem: (problem: Problem) => void;
+  /** The first frame with the map on it has been drawn. */
+  readonly onPainted: () => void;
+  /** The panel floating over the map; the map fits and focuses around it. */
+  readonly panel: HTMLElement | null;
 }
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const DARK = "(prefers-color-scheme: dark)";
+const LABEL_FONT = "600 12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const LABEL_HEIGHT = 18;
+// A press that moves further than this is a drag of the map, not a click on a protein.
+const CLICK_SLOP = 4;
+// Space kept between the panel and the map's content.
+const PANEL_GAP = 8;
+
+/** What the panel covers: a column on the left on wide screens, a band across the top on narrow ones. */
+function insetsFor(canvas: DOMRect, panel: DOMRect | null) {
+  const none = { left: 0, top: 0, right: 0, bottom: 0 };
+  if (panel === null || panel.width === 0) return none;
+  if (panel.width < canvas.width * 0.6) {
+    return { ...none, left: Math.max(0, panel.right - canvas.left + PANEL_GAP) };
+  }
+  return { ...none, top: Math.max(0, panel.bottom - canvas.top + PANEL_GAP) };
+}
 
 // Started as soon as this module loads, so the engine chunk downloads while the
 // release is still arriving.
@@ -27,15 +53,52 @@ function recordFrame(canvas: HTMLCanvasElement, frame: FrameInfo): void {
   canvas.dataset.camera = `${camera.cx},${camera.cy},${camera.zoom}`;
 }
 
-export function AtlasView({ release, onProblem }: AtlasViewProps) {
+interface LabelSpec {
+  readonly group: Group;
+  readonly width: number;
+}
+
+/** Labelled groups, largest first, with their text measured once. */
+function labelSpecs(details: ReleaseDetails | null): LabelSpec[] {
+  if (details === null) return [];
+  const context = document.createElement("canvas").getContext("2d");
+  if (context !== null) context.font = LABEL_FONT;
+  return details.groups
+    .filter((g) => g.label !== null)
+    .sort((a, b) => b.size - a.size || a.group - b.group)
+    .map((group) => ({
+      group,
+      // 8 px of padding; a rough width if the browser gives no 2D context.
+      width:
+        (context?.measureText(group.label as string).width ?? 7 * (group.label as string).length) +
+        8,
+    }));
+}
+
+export function AtlasView({
+  map,
+  details,
+  focusedRow,
+  onChoose,
+  onProblem,
+  onPainted,
+  panel,
+}: AtlasViewProps) {
   const search = useSearch({ from: "/" });
   const surfaceRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
+  const groupLayerRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<Atlas | null>(null);
+  const engineRef = useRef<typeof import("@genomecanvas/engine") | null>(null);
   const activeRef = useRef(-1);
+  const focusedRef = useRef(focusedRow);
+  focusedRef.current = focusedRow;
   const keyboardRef = useRef(false);
+  const labelsRef = useRef<LabelSpec[]>([]);
+  const pressRef = useRef<{ x: number; y: number } | null>(null);
 
+  const [ready, setReady] = useState(false);
   const [hovered, setHovered] = useState(-1);
   const [centred, setCentred] = useState(-1);
   const [keyboard, setKeyboard] = useState(false);
@@ -43,20 +106,24 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
   const points: Points = useMemo(
     () =>
       import.meta.env.DEV && search.repeat !== undefined
-        ? repeatPoints(release.points, search.repeat)
-        : release.points,
-    [release, search.repeat],
+        ? repeatPoints(map.points, search.repeat)
+        : map.points,
+    [map, search.repeat],
   );
   const proteinAt = useCallback(
-    (index: number) => (index < 0 ? undefined : release.proteins[index % release.proteins.length]),
-    [release],
+    (row: number) =>
+      row < 0 || details === null ? undefined : details.proteins[row % details.proteins.length],
+    [details],
   );
 
-  const active = hovered >= 0 ? hovered : keyboard ? centred : -1;
-  activeRef.current = active;
+  const specs = useMemo(() => labelSpecs(details), [details]);
+  labelsRef.current = specs;
+
+  const active = hovered >= 0 ? hovered : keyboard ? centred : focusedRow;
+  activeRef.current = hovered >= 0 || keyboard ? active : -1;
   keyboardRef.current = keyboard;
 
-  const placeLabel = useCallback(() => {
+  const placeHoverLabel = useCallback(() => {
     const label = labelRef.current;
     const atlas = atlasRef.current;
     if (label === null || atlas === null) return;
@@ -68,11 +135,48 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
     label.style.transform = `translate(${Math.round(at.x + (flip ? -14 : 14))}px, ${Math.round(at.y - 14)}px) translateX(${flip ? "-100%" : "0"})`;
   }, []);
 
+  // Group names over the map: re-placed on every frame the camera moves.
+  const placeGroupLabels = useCallback(() => {
+    const layer = groupLayerRef.current;
+    const atlas = atlasRef.current;
+    const engine = engineRef.current;
+    if (layer === null || atlas === null || engine === null) return;
+    const specs = labelsRef.current;
+    const candidates = specs.map((s, i) => {
+      const at = atlas.projectWorld(s.group.centre[0], s.group.centre[1]);
+      return { key: i, x: at.x, y: at.y, width: s.width, height: LABEL_HEIGHT };
+    });
+    const { width, height } = atlas.viewport();
+    const insets = atlas.insets();
+    const area = {
+      left: insets.left,
+      top: insets.top,
+      right: width - insets.right,
+      bottom: height - insets.bottom,
+    };
+    // The focused protein stays visible: no label may sit on it.
+    const focus = atlas.project(focusedRef.current);
+    const reserved =
+      focus === null
+        ? []
+        : [{ left: focus.x - 12, top: focus.y - 12, right: focus.x + 12, bottom: focus.y + 12 }];
+    const placed = new Map(engine.placeLabels(candidates, area, reserved).map((p) => [p.key, p]));
+    const children = layer.children;
+    for (let i = 0; i < children.length; i++) {
+      const element = children[i] as HTMLElement;
+      const p = placed.get(i);
+      element.hidden = p === undefined;
+      if (p !== undefined)
+        element.style.transform = `translate(${Math.round(p.left)}px, ${Math.round(p.top)}px)`;
+    }
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const surface = surfaceRef.current;
     if (canvas === null || surface === null) return;
     let disposed = false;
+    let painted = false;
     const cleanups: (() => void)[] = [];
 
     enginePromise.then(
@@ -83,11 +187,17 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
           atlas = engine.createAtlas(canvas, {
             onFrame: (frame) => {
               recordFrame(canvas, frame);
+              if (!painted && frame.counters.instances > 0) {
+                painted = true;
+                performance.mark("gc:map-painted");
+                onPainted();
+              }
               if (keyboardRef.current) {
                 const { width, height } = atlas.viewport();
                 setCentred(atlas.pick(width / 2, height / 2, Math.max(width, height)));
               }
-              placeLabel();
+              placeHoverLabel();
+              placeGroupLabels();
             },
           });
         } catch (error) {
@@ -95,16 +205,17 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
           else throw error;
           return;
         }
+        engineRef.current = engine;
         atlasRef.current = atlas;
         cleanups.push(() => {
           atlasRef.current = null;
           atlas.dispose();
+          setReady(false);
         });
 
+        const classIds = map.manifest.categories.map((c) => c.id);
         const applyColours = () =>
-          atlas.setStyle(
-            readMapColours(document.documentElement, release.manifest.categories.length),
-          );
+          atlas.setStyle(readMapColours(document.documentElement, classIds));
         applyColours();
         const dark = window.matchMedia(DARK);
         dark.addEventListener("change", applyColours);
@@ -112,12 +223,14 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
 
         const resize = () => {
           const rect = canvas.getBoundingClientRect();
+          atlas.setInsets(insetsFor(rect, panel?.getBoundingClientRect() ?? null));
           atlas.resize(rect.width, rect.height, window.devicePixelRatio || 1);
         };
         resize();
         atlas.setPoints(points);
         const observer = new ResizeObserver(resize);
         observer.observe(canvas);
+        if (panel !== null) observer.observe(panel);
         cleanups.push(() => observer.disconnect());
 
         const reducedMotion = window.matchMedia(REDUCED_MOTION);
@@ -128,10 +241,11 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
             onLeave: () => setHovered(-1),
           }),
         );
+        setReady(true);
 
         if (import.meta.env.DEV && search.measure !== undefined) {
           atlas.measure(search.measure).then((result) => {
-            const report = { instances: points.count, ...result };
+            const report = { instances: result.counters.instances, rows: points.count, ...result };
             document.documentElement.dataset.measurement = JSON.stringify(report);
             console.info("GenomeCanvas frame measurement", report);
           });
@@ -147,16 +261,40 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
       disposed = true;
       for (const cleanup of cleanups.reverse()) cleanup();
     };
-  }, [points, release, onProblem, placeLabel, search.measure]);
+  }, [points, map, onProblem, onPainted, placeHoverLabel, placeGroupLabels, search.measure, panel]);
+
+  // The camera follows the focus. The engine decides how; under reduced motion it jumps.
+  useEffect(() => {
+    if (!ready) return;
+    if (
+      focusedRow < 0 ||
+      atlasRef.current?.focusRow(focusedRow, {
+        reducedMotion: window.matchMedia(REDUCED_MOTION).matches,
+      }) === false
+    ) {
+      // No camera move, so no frame: free or reserve the focused spot now.
+      placeGroupLabels();
+    }
+  }, [ready, focusedRow, placeGroupLabels]);
 
   useEffect(() => {
     atlasRef.current?.setHighlight(active);
-    placeLabel();
-  }, [active, placeLabel]);
+    placeHoverLabel();
+  }, [active, placeHoverLabel]);
 
-  const protein = proteinAt(active);
-  const categories = release.manifest.categories;
-  const focusedProtein = keyboard ? proteinAt(centred) : undefined;
+  // Group labels appear when the groups arrive, without waiting for the camera to move.
+  useEffect(() => {
+    if (ready && details !== null) placeGroupLabels();
+  }, [ready, details, placeGroupLabels]);
+
+  const hoveredProtein = hovered >= 0 || keyboard ? proteinAt(active) : undefined;
+  const categories = map.manifest.categories;
+  const centredProtein = keyboard ? proteinAt(centred) : undefined;
+
+  const local = (event: { clientX: number; clientY: number }) => {
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+  };
 
   return (
     <>
@@ -167,23 +305,57 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
         tabIndex={0}
         role="application"
         aria-roledescription="map"
-        aria-label={`Map of ${release.manifest.rowCount} proteins, coloured by function`}
+        aria-label={`Map of ${formatCount(map.manifest.placedCount)} proteins, coloured by broad role`}
         aria-describedby="atlas-keys"
         className="absolute inset-0 touch-none outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-4"
         onFocus={(event) => setKeyboard(event.currentTarget.matches(":focus-visible"))}
         onBlur={() => setKeyboard(false)}
+        onPointerDown={(event) => {
+          pressRef.current = local(event);
+        }}
+        onClick={(event) => {
+          const press = pressRef.current;
+          const at = local(event);
+          pressRef.current = null;
+          if (press === null || Math.hypot(at.x - press.x, at.y - press.y) > CLICK_SLOP) return;
+          const row = atlasRef.current?.pick(at.x, at.y) ?? -1;
+          if (row >= 0) onChoose(row % map.points.count);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && centred >= 0) {
+            event.preventDefault();
+            onChoose(centred % map.points.count);
+          }
+        }}
       >
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
       <p id="atlas-keys" className="sr-only">
         Arrow keys move the map, plus and minus zoom, and zero shows every protein. The protein
-        nearest the centre is read out.
+        nearest the centre is read out; Enter focuses it.
       </p>
       <p aria-live="polite" className="sr-only">
-        {focusedProtein
-          ? `${focusedProtein.geneSymbol}, ${focusedProtein.name}, ${categories[focusedProtein.category]?.label ?? ""}`
+        {centredProtein
+          ? `${shortName(centredProtein)}, ${centredProtein.name ?? ""}, ${categories[centredProtein.category]?.label ?? ""}`
           : ""}
       </p>
+
+      <div
+        ref={groupLayerRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        {specs.map((spec) => (
+          <span
+            key={spec.group.group}
+            hidden
+            data-testid="group-label"
+            className="absolute top-0 left-0 whitespace-nowrap rounded-sm bg-surface/80 px-1 font-semibold text-[12px] text-ink leading-[18px]"
+          >
+            {spec.group.label}
+          </span>
+        ))}
+      </div>
 
       {keyboard ? (
         <div
@@ -195,18 +367,18 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
       <div
         ref={labelRef}
         data-testid="protein-label"
-        hidden={protein === undefined}
+        hidden={hoveredProtein === undefined}
         className="pointer-events-none absolute top-0 left-0 z-20 max-w-60 rounded-sm border border-line bg-surface px-2 py-1 shadow-sm"
       >
-        {protein ? (
+        {hoveredProtein ? (
           <>
-            <p className="font-mono font-semibold text-sm">{protein.geneSymbol}</p>
-            <p className="text-muted text-xs">{protein.name}</p>
+            <p className="font-mono font-semibold text-sm">{shortName(hoveredProtein)}</p>
+            <p className="text-muted text-xs">{hoveredProtein.name ?? ""}</p>
           </>
         ) : null}
       </div>
 
-      <div className="absolute top-3 right-3 z-10 flex flex-col overflow-hidden rounded-md border border-line bg-surface sm:top-4 sm:right-4">
+      <div className="absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-md border border-line bg-surface sm:right-4 sm:bottom-4">
         <MapButton label="Zoom in" onClick={() => atlasRef.current?.zoomBy(1.25)}>
           +
         </MapButton>
@@ -216,32 +388,6 @@ export function AtlasView({ release, onProblem }: AtlasViewProps) {
         <MapButton label="Show every protein" onClick={() => atlasRef.current?.fit()}>
           ⤢
         </MapButton>
-      </div>
-
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col-reverse items-start gap-2 sm:inset-x-4 sm:bottom-4 sm:flex-row sm:items-end sm:justify-between">
-        {release.manifest.sampleNotice ? (
-          <p
-            data-testid="sample-notice"
-            className="pointer-events-auto max-w-md rounded-md border border-line bg-surface px-3 py-2 text-muted text-xs"
-          >
-            {release.manifest.sampleNotice}
-          </p>
-        ) : null}
-        <ul
-          aria-label="Functions"
-          className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-xs sm:max-w-xs"
-        >
-          {categories.map((c, i) => (
-            <li key={c.id} className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ background: `var(${categoryToken(i)})` }}
-              />
-              {c.label}
-            </li>
-          ))}
-        </ul>
       </div>
     </>
   );

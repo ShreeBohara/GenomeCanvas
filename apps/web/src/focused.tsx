@@ -1,0 +1,157 @@
+import type { Rejection } from "@genomecanvas/protocol";
+import type { AtlasMap, ReleaseDetails } from "@genomecanvas/query";
+import type { ReactNode } from "react";
+import { formatCount, shortName } from "./format.js";
+import { rejectionText } from "./messages.js";
+
+interface FocusedProps {
+  readonly map: AtlasMap;
+  readonly details: ReleaseDetails;
+  readonly row: number;
+  readonly onFocusAccession: (accession: string) => void;
+}
+
+/** What kind of thing a value is, in words (plan section 4.10). Phase 4 gives the kinds a look. */
+function Kind({ children }: { children: string }) {
+  return <span className="block text-muted text-xs italic">{children}</span>;
+}
+
+function Fact({ term, children, kind }: { term: string; children: ReactNode; kind: string }) {
+  return (
+    <div className="py-1">
+      <dt className="text-muted text-xs">{term}</dt>
+      <dd>
+        {children}
+        <Kind>{kind}</Kind>
+      </dd>
+    </div>
+  );
+}
+
+const CURATED = "Curated: recorded by UniProt's curators.";
+
+/** The focused protein, every value with its kind. */
+export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
+  const protein = details.proteins[row];
+  if (protein === undefined) return null;
+  const category = map.manifest.categories[protein.category];
+  const group = protein.group === null ? undefined : details.groupByNumber.get(protein.group);
+  const unplaced = details.unplacedByRow.get(row);
+
+  return (
+    <section
+      aria-labelledby="focused-title"
+      data-testid="focused"
+      className="rounded-sm border border-line p-2"
+    >
+      <h2 id="focused-title" className="font-mono font-semibold text-base">
+        {protein.geneSymbol ?? "No gene symbol recorded"}
+      </h2>
+      <p className="text-sm">{protein.name ?? "No recommended name recorded"}</p>
+      <Kind>{CURATED}</Kind>
+      <dl className="mt-1 text-sm">
+        <Fact term="UniProt accession" kind="The entry's identifier at UniProt.">
+          <a
+            className="font-mono underline"
+            href={`https://www.uniprot.org/uniprotkb/${protein.accession}/entry`}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {protein.accession}
+          </a>
+        </Fact>
+        <Fact term="Length" kind="Curated: UniProt's canonical sequence.">
+          {formatCount(protein.length)} amino acids
+        </Fact>
+        <Fact
+          term="Broad role (colour)"
+          kind="GenomeCanvas's own grouping of UniProt's curated keywords; not yet reviewed by a biologist."
+        >
+          {category?.label}
+        </Fact>
+        <Fact
+          term="UniProt annotation score"
+          kind="How much is recorded about this protein, not how reliable it is."
+        >
+          {protein.annotationScore === null ? "Not recorded" : `${protein.annotationScore} of 5`}
+        </Fact>
+        {unplaced === undefined ? (
+          <>
+            <Fact
+              term="Place on the map"
+              kind="Predicted: computed from a language model's summary of the sequence. Nearness to close neighbours is what it means."
+            >
+              Placed among proteins with similar sequences.
+            </Fact>
+            <Fact
+              term="Group"
+              kind={
+                group?.label
+                  ? "The group is predicted from the same model; its name is an annotation from UniProt unusually common in it, not a description of every member."
+                  : "Predicted from the same model. No annotation is common enough in it to name it."
+              }
+            >
+              {group?.label ? (
+                <>Its group's most distinctive annotation: {group.label}</>
+              ) : (
+                "In a group without a name"
+              )}
+            </Fact>
+          </>
+        ) : (
+          <div className="py-1" data-testid="not-on-map">
+            <dt className="text-muted text-xs">Place on the map</dt>
+            <dd>
+              <p className="font-semibold">Not on the map.</p>
+              <p>{unplaced.reason}</p>
+              <SameGene
+                details={details}
+                accessions={unplaced.sameGenePlaced}
+                onFocusAccession={onFocusAccession}
+              />
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+/** "This gene's other protein is on the map", as a way to go to it. */
+export function SameGene({
+  details,
+  accessions,
+  onFocusAccession,
+}: {
+  details: ReleaseDetails;
+  accessions: readonly string[];
+  onFocusAccession: (accession: string) => void;
+}) {
+  if (accessions.length === 0) return null;
+  return (
+    <p className="text-sm">
+      The same gene's other protein is on the map:{" "}
+      {accessions.map((accession, i) => {
+        const row = details.rowOf.get(accession as never);
+        const other = row === undefined ? undefined : details.proteins[row];
+        return (
+          <span key={accession}>
+            {i > 0 ? ", " : ""}
+            <button type="button" className="underline" onClick={() => onFocusAccession(accession)}>
+              go to {other ? shortName(other) : accession} ({accession})
+            </button>
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
+/** Why the address's protein, or the one just asked for, is not focused. */
+export function Refused({ rejection }: { rejection: Rejection }) {
+  return (
+    <p role="alert" data-testid="refused" className="rounded-sm border border-line p-2 text-sm">
+      {rejectionText(rejection)}
+    </p>
+  );
+}

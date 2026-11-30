@@ -1,7 +1,8 @@
 import { ReleaseError, UNREACHABLE_CODES } from "@genomecanvas/query";
+import type { Rejection } from "@genomecanvas/protocol";
 
-/** What went wrong, in the three ways a reader needs to tell apart. */
-export type Problem = "unreachable" | "damaged" | "cannot_draw";
+/** What went wrong, in the ways a reader needs to tell apart. */
+export type Problem = "unreachable" | "damaged" | "cannot_draw" | "unknown_classes";
 
 export interface ProblemText {
   readonly title: string;
@@ -15,11 +16,15 @@ const TEXT: Record<Problem, ProblemText> = {
   },
   damaged: {
     title: "The protein map could not be loaded",
-    body: "The map's data arrived incomplete or damaged, so nothing is drawn rather than something wrong.",
+    body: "The map's data arrived incomplete or damaged, or its files disagree with each other, so nothing is drawn rather than something wrong.",
   },
   cannot_draw: {
     title: "This browser cannot draw the protein map",
-    body: "Drawing the map needs WebGL 2, which this browser or device does not provide. The list of proteins is still available to screen readers.",
+    body: "Drawing the map needs WebGL 2, which this browser or device does not provide. Finding a protein, the groups and the proteins not on the map are still available.",
+  },
+  unknown_classes: {
+    title: "This map cannot be coloured",
+    body: "The data uses colour classes this version of GenomeCanvas has no colours for, so the map is not drawn rather than drawn in borrowed colours.",
   },
 };
 
@@ -35,4 +40,23 @@ export function problemFor(error: unknown): Problem {
   // Anything else that fails while loading is treated as damage: it must not
   // be mistaken for a connection problem the reader could fix by retrying.
   return "damaged";
+}
+
+/** Shown beside the map when the names, groups and unplaced list did not arrive. */
+export const DETAILS_UNAVAILABLE =
+  "Protein names, the groups and the list of proteins not on the map did not arrive. The map itself is complete.";
+
+/** Why a protein could not be focused, in words about the data. */
+export function rejectionText(rejection: Rejection): string {
+  switch (rejection.code) {
+    case "not_in_release":
+      return `No protein with the identifier ${rejection.entity} is in this release, so nothing is focused.`;
+    case "malformed_identifier":
+      return rejection.input === ""
+        ? "No protein was named, so nothing is focused."
+        : `“${rejection.input}” is not a UniProt accession, such as P04637, so nothing is focused.`;
+    case "not_a_command":
+    case "unknown_type":
+      return "That request does not name a protein, so nothing is focused.";
+  }
 }

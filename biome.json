@@ -53,6 +53,7 @@
         "**/vite.config.ts",
         "**/vitest.config.ts",
         "**/playwright.config.ts",
+        "**/playwright.full.config.ts",
         "apps/web/worker/index.ts"
       ],
       "linter": {
