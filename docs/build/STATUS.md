@@ -4,25 +4,6 @@ Maintained by the orchestrating session. Build sessions read this and do not edi
 
 **Plan:** [`Documents/genomecanvas-2.0-plan.md`](../../Documents/genomecanvas-2.0-plan.md) · **Branch:** `v2` · **Pull request:** #5 (draft) · **v1:** tag `v1.0.0`, branch `legacy`
 
-## Paused
-
-**The owner paused all work on 2026-11-25.** Nothing is running. Do not start, resume or push anything until the owner says to continue.
-
-| Thing | State at the pause |
-|---|---|
-| Steps 1A, 1B, 1C, 2A | Done, verified, pushed |
-| Step 2D | About three quarters done. 16 commits on `v2`, **not pushed**: the tip has not passed `check:all`. Seven in-progress files are uncommitted in the working tree. Its handoff note is [`reports/phase-2d-paused.md`](reports/phase-2d-paused.md) |
-| The whole working tree, in-progress files included | Saved in the local ref `refs/backup/pause-2026-11-25`. To see it: `git show --stat refs/backup/pause-2026-11-25` |
-| AlphaFold DB human archive | Download stopped at 381,325,312 of 5,177,506,304 bytes (7%), in `build/forge-cache/incoming/afdb-human-v6/`. It resumes from there. It was arriving at about 140 KB a second, so the rest is roughly nine hours on this connection |
-| Build chats | All idle. The 2D chat holds the context for finishing 2D |
-
-**To resume, in this order:**
-
-1. Finish step 2D: message the 2D build session to continue from its handoff note (or, if that session is gone, start a new one with the note and work order 2D). Its seven numbered steps end with a fresh-clone `check:all`, a push, and the final report.
-2. Verify 2D independently, as with the earlier steps, and record it here.
-3. Restart the archive download. The command is resumable: `curl -L -C - -o UP000005640_9606_HUMAN_v6.tar https://ftp.ebi.ac.uk/pub/databases/alphafold/latest/UP000005640_9606_HUMAN_v6.tar`, run in that folder, then compare the size with 5,177,506,304 and record the SHA-256.
-4. Write and start step 2E (the atlas on real data), then 2B (structures) and 2C (the knowledge graph), which the owner has now cleared.
-
 ## Where things stand
 
 | Step | What | Work order | Status | Verified by orchestrator |
@@ -32,7 +13,7 @@ Maintained by the orchestrating session. Build sessions read this and do not edi
 | 1C | Data path through R2, infrastructure as code, delivery | [`briefs/phase-1c.md`](briefs/phase-1c.md) | **Done** ([report](reports/phase-1c.md)) | Yes, 2026-11-25 |
 | — | **First deployment** | [`runbooks/first-deploy.md`](../runbooks/first-deploy.md) | **Waiting on the owner** | — |
 | 2A | The Forge: pipeline frame, data model, identity, UniProt | [`briefs/phase-2a.md`](briefs/phase-2a.md) | **Done** ([report](reports/phase-2a.md)) | Yes, 2026-11-25 |
-| 2D | Embeddings, the similarity map and how far to trust it, atlas files | [`briefs/phase-2d.md`](briefs/phase-2d.md) | **Paused**, about three quarters done ([handoff note](reports/phase-2d-paused.md)) | — |
+| 2D | Embeddings, the similarity map and how far to trust it, atlas files | [`briefs/phase-2d.md`](briefs/phase-2d.md) | In progress: resumed 2026-11-29 from its [handoff note](reports/phase-2d-paused.md) after a four-day pause | — |
 | 2E | The atlas on real data (the app) | not written yet | Waiting on 2D | — |
 | 2B | Structures: AlphaFold DB, backbone packs | not written yet | Cleared to download; waiting on 2D and 2E | — |
 | 2C | Knowledge graph: Open Targets, STRING, Reactome; genome layout | not written yet | Cleared to download; waiting | — |
@@ -142,7 +123,7 @@ Small, none blocking. Each belongs to the step named.
 | What | Needed by | Why it cannot be done for them |
 |---|---|---|
 | **The first deployment:** a Cloudflare account, two buckets, one API token, two repository secrets. Steps are in [`runbooks/first-deploy.md`](../runbooks/first-deploy.md) | To close Phase 1 | Accounts and credentials are never created or entered by a session |
-| **A newer Node for this project's shells** | Soon | Changes the owner's environment. The build chats run Node 20.19, CI runs Node 24, and four tools are pinned behind current because of it. Node 26 is already installed under nvm on this machine, but Node 25 and later no longer ship corepack, which the scripts use to run pnpm; Node 24 (`nvm install 24`) is the version that fits as things stand |
+| **Which Node this project's shells use** | Before Phase 3 | Node 24.21.0 is now installed under nvm on this machine, but new shells still start on 20.19, so the build chats still run 20.19 and four tools stay pinned behind current. Either the owner makes 24 the default (`nvm alias default 24`), or a small toolchain step makes the project select Node 24 itself. The second needs no change to the owner's environment |
 | Hugging Face and Zenodo accounts with tokens, to publish the open dataset | Step 2F | Accounts and credentials |
 | A biologist willing to review the evidence-kind mapping and, later, the stories | Before launch | It needs a person with the training, and neither the owner nor the sessions have it |
 | Turn on private vulnerability reporting for the repository | Before launch | A repository setting |
@@ -164,3 +145,4 @@ For information: the 1C build session started Docker Desktop on this machine to 
 - **2026-11-25.** Step 1C reported done (16 commits) and was verified. Phase 1 is built; its first deployment waits on the owner. Phase 2 split into five steps; step 2A started.
 - **2026-11-25.** Step 2A reported done (13 commits) and was verified, including byte-identical builds on two operating systems. Steps reordered: 2D and 2E need only small downloads and go next; 2B and 2C wait for the owner's permission to download several gigabytes. Step 2D started.
 - **2026-11-25.** The owner cleared the large downloads; the AlphaFold DB archive download was started in the background. Later the same day the owner paused all work. Step 2D was stopped about three quarters through and wrote a handoff note; the download was stopped at 7%; the working tree was saved to a local backup ref. Nothing was pushed after `a76d563`.
+- **2026-11-29.** The owner said to continue. Nothing had changed during the pause: `v2` still 17 commits ahead of `origin`, the seven in-progress files and the partial download intact, no Cloudflare secrets set. Step 2D resumed from its handoff note and the archive download restarted.
