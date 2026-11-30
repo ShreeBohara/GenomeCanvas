@@ -2,7 +2,7 @@
 
 **This is the single source of truth.** Whoever picks the project up, person or agent, of any make, starts here. It says what the project is, what the owner wants, where it stands, what comes next and what is still open. It is short on purpose and points to the detail.
 
-Last brought up to date on **2026-11-29** by the outgoing lead, at a pause the owner asked for. If this file and the code disagree, the code is right and this file is stale: fix it. Whoever leads keeps it current.
+Last brought up to date on **2026-11-29** by the outgoing lead (a Claude session), which then stopped and handed the project to a new lead in the owner's Codex app. If you are that lead, this file is now yours to keep current. If this file and the code disagree, the code is right and this file is stale: fix it.
 
 ## 1. What this is
 
@@ -25,7 +25,7 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**Paused on 2026-11-29 for a handoff to another agent. Nothing is running.** Section 11 says what was stopped and how to pick it up.
+**Handed over on 2026-11-29.** The previous lead stopped everything it had running; section 11 says what was stopped and what is saved where. What follows is the state it left.
 
 Phase 1 (foundations) is built. Phase 2 (real data) is about half done. **Nothing is deployed**, because the owner has not yet created the Cloudflare account. All work is on branch `v2`, pushed, with a draft pull request into `main` (number 5) that must not be merged without the owner.
 
@@ -191,4 +191,4 @@ Move a task up when a worker comes back partial or fails verification twice, and
 - **Only on the owner's machine,** in the ignored `build/` folder: the pipeline's download cache (about 250 MB, fetched again automatically from `forge/downloads.lock.json`) and the AlphaFold DB archive for step 2B, `build/forge-cache/incoming/afdb-human-v6/UP000005640_9606_HUMAN_v6.tar`. The download finished at the pause: 5,177,506,304 bytes, as the server reports; SHA-256 `1de6f3d7df0373be7d49e61cb4a9eb501b0a2216aeec262471812fac9faeeaa6`, computed once; the tar lists cleanly to its end with 47,172 members, a model in mmCIF and in PDB for each of 23,586 predictions, which is the count AlphaFold DB publishes. By file name alone, 20,288 of the 20,429 reviewed proteins have a model in it and 141 do not; 215 proteins come as fragments. No model has been opened or compared with its protein's sequence yet. It is not yet pinned in the lock. An agent working elsewhere fetches it from `https://ftp.ebi.ac.uk/pub/databases/alphafold/latest/UP000005640_9606_HUMAN_v6.tar`; expect an hour or more.
 - Also only there: two local backup refs, `refs/backup/pause-2026-11-25` and `refs/backup/pause-2026-11-29`, holding the working tree at each pause. And Docker Desktop, which an earlier step started for OpenTofu and which is still running with no containers; quit it if it is not wanted.
 
-**To resume:** give a lead agent the starting prompt in [`docs/build/prompts/lead.md`](docs/build/prompts/lead.md). It begins at section 4.
+**To resume:** a lead agent is started with the prompt in [`docs/build/prompts/lead.md`](docs/build/prompts/lead.md), and begins at section 4.
