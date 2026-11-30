@@ -18,6 +18,18 @@ export function AtlasPage() {
   const details =
     state.status === "ready" && state.details.status === "ready" ? state.details.details : null;
   const view = useView(details);
+  // A hidden tab paints no frame, so there is no first paint to protect: a link
+  // opened in the background is ready, names and focus, when the reader arrives.
+  const mapReady = state.status === "ready";
+  useEffect(() => {
+    if (!mapReady) return;
+    const startIfHidden = () => {
+      if (document.visibilityState === "hidden") startDetails();
+    };
+    startIfHidden();
+    document.addEventListener("visibilitychange", startIfHidden);
+    return () => document.removeEventListener("visibilitychange", startIfHidden);
+  }, [mapReady, startDetails]);
   const uncolourable =
     state.status === "ready" &&
     classesWithoutColour(state.map.manifest.categories.map((c) => c.id)).length > 0;

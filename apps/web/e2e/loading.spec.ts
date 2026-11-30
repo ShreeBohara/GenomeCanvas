@@ -92,3 +92,17 @@ test("asks for the names, the groups and the unplaced list only after the map ha
   expect(timing.starts).toHaveLength(3);
   for (const start of timing.starts) expect(start).toBeGreaterThanOrEqual(timing.painted);
 });
+
+test("loads the names in a tab that is in the background when it opens", async ({ page }) => {
+  // What a background tab is like: hidden, and no animation frame ever comes.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+    Object.defineProperty(document, "hidden", { get: () => true });
+    window.requestAnimationFrame = () => 0;
+  });
+  await page.goto("/?focus=P04637");
+  // Nothing was painted, and still the names arrived and the link's focus resolved.
+  await expect(page.locator("canvas")).not.toHaveAttribute("data-instances", /\d/);
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+});
