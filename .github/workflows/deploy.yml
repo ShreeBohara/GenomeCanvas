@@ -1,5 +1,5 @@
 # Deploys on push: v2 to staging, main to production. Each run builds, uploads
-# the sample release to that environment's bucket, deploys the Worker, then
+# the sample atlas release to that environment's bucket, deploys the Worker, then
 # checks /api/health and the manifest on the deployed address.
 #
 # Until the owner stores CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as
@@ -75,15 +75,15 @@ jobs:
         run: |
           corepack pnpm install --frozen-lockfile
           (cd forge && uv sync --locked)
-      - name: Build the sample release
-        run: corepack pnpm run release:sample
+      - name: Build the sample atlas release
+        run: corepack pnpm run forge:sample
       - name: Build the app for this environment
         # The Cloudflare Vite plugin picks the wrangler.jsonc environment at build time.
         run: CLOUDFLARE_ENV="$DEPLOY_ENV" corepack pnpm run build
-      - name: Upload the sample release
+      - name: Upload the sample atlas release
         # Data files first, the manifest last, so the Worker deployed next never
         # points at a missing file. Hashed files already there are skipped.
-        run: corepack pnpm --filter @genomecanvas/web run release:upload ../../build/release/sample --release sample --env "$DEPLOY_ENV" --apply
+        run: corepack pnpm --filter @genomecanvas/web run release:upload ../../build/release/atlas-sample --release atlas-sample --env "$DEPLOY_ENV" --apply
       - name: Deploy the Worker
         id: deploy
         working-directory: apps/web
@@ -99,4 +99,4 @@ jobs:
       - name: Check the deployed site
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.url }}
-        run: corepack pnpm --filter @genomecanvas/web run deploy:check "$DEPLOY_URL" --release sample --manifest ../../build/release/sample/manifest.json
+        run: corepack pnpm --filter @genomecanvas/web run deploy:check "$DEPLOY_URL" --release atlas-sample --manifest ../../build/release/atlas-sample/manifest.json
