@@ -1,0 +1,289 @@
+{
+  "artifacts": {
+    "projection": {
+      "description": "Projection of the 1,024-value ProtT5 vectors to 256 values, as int16.",
+      "full": {
+        "bytes": 524416,
+        "path": "derived/projection.npy",
+        "sha256": "fed5e2f5277625bb4f2ef65a61ebaabc2c76d73e06798e855dee2c8239e1f0c2"
+      },
+      "inputs": {
+        "uniprot_human_embeddings": "4fc902667bad24c7451026941e7c5e498551d4f4be828ccc98fddd62d3e37b25"
+      },
+      "provenance": {
+        "alternatives": {
+          "all_1024_one_byte_recall_at_10": 0.9951,
+          "centred_pca_256_recall_at_10": 0.8459
+        },
+        "choice_rule": "the smallest size tried whose one-byte recall at 10 is at least 0.9",
+        "chosen_size": 256,
+        "command": "python -m forge derive projection --tables ../build/tables/full",
+        "computed_on": "Darwin arm64, Python 3.12.8",
+        "libraries": {
+          "h5py": "3.16.0",
+          "numpy": "2.5.5"
+        },
+        "measured_vectors_sha256": "8ad3f20327b1253e9c0a5b54e154af86cf75ce43699918f9b375d25c71b913c3",
+        "method": "Right singular vectors of the row-normalised ProtT5 vectors of every embedded reviewed human protein, without centring; the top 256, as columns, scaled by one factor so the largest magnitude is 32767 and rounded to int16. A build multiplies the exact integer vectors (value x 2^24) by it and rounds each row to signed bytes with largest magnitude 127, all in integers.",
+        "proteins": 20324,
+        "recall_definition": "For each protein, the share of its ten nearest neighbours by exact cosine similarity on the original 1,024 values that are still among its ten nearest; mean over proteins.",
+        "sizes_tried": {
+          "128": {
+            "bytes_per_protein": 128,
+            "energy_kept": 0.8991,
+            "recall_at_10_one_byte": 0.8515,
+            "recall_at_10_reduced": 0.8524
+          },
+          "192": {
+            "bytes_per_protein": 192,
+            "energy_kept": 0.9304,
+            "recall_at_10_one_byte": 0.8974,
+            "recall_at_10_reduced": 0.8993
+          },
+          "256": {
+            "bytes_per_protein": 256,
+            "energy_kept": 0.9493,
+            "recall_at_10_one_byte": 0.9233,
+            "recall_at_10_reduced": 0.9258
+          },
+          "384": {
+            "bytes_per_protein": 384,
+            "energy_kept": 0.9712,
+            "recall_at_10_one_byte": 0.9519,
+            "recall_at_10_reduced": 0.9562
+          },
+          "512": {
+            "bytes_per_protein": 512,
+            "energy_kept": 0.9833,
+            "recall_at_10_one_byte": 0.9667,
+            "recall_at_10_reduced": 0.9732
+          }
+        }
+      },
+      "sample": {
+        "bytes": 524416,
+        "path": "derived/projection.npy",
+        "sha256": "fed5e2f5277625bb4f2ef65a61ebaabc2c76d73e06798e855dee2c8239e1f0c2"
+      }
+    },
+    "similarity_map": {
+      "description": "The similarity map: a two-dimensional position and a group for every embedded protein.",
+      "full": {
+        "bytes": 1070482,
+        "path": "derived/similarity-map.full.parquet",
+        "sha256": "2c33e88334b56c55414ed2da762091b40a0270698b6f23033162b03ff09b6707"
+      },
+      "inputs": {
+        "uniprot_human_embeddings": "4fc902667bad24c7451026941e7c5e498551d4f4be828ccc98fddd62d3e37b25",
+        "uniprot_human_xml": "4216089394b4eecdd410a975adeb9ee02d45f33ad72c5151ec2228b41f9194bf"
+      },
+      "provenance": {
+        "command": "python -m forge derive map --tables ../build/tables/full",
+        "computed_on": "Darwin arm64, Python 3.12.8",
+        "function_transfer": {
+          "aspects": {
+            "biological process": {
+              "distinct_terms": 7954,
+              "naive": {
+                "coverage": 1.0,
+                "f_max": 0.047,
+                "precision": 0.0457,
+                "proteins": 11993,
+                "recall": 0.0484,
+                "threshold": 0.03
+              },
+              "neighbours": {
+                "coverage": 0.7002,
+                "f_max": 0.2236,
+                "precision": 0.3022,
+                "proteins": 11993,
+                "recall": 0.1775,
+                "threshold": 0.21
+              },
+              "neighbours_no_shared_family": {
+                "coverage": 0.8171,
+                "f_max": 0.1128,
+                "precision": 0.1249,
+                "proteins": 11993,
+                "recall": 0.1029,
+                "threshold": 0.2
+              },
+              "proteins": 11993
+            },
+            "cellular component": {
+              "distinct_terms": 1530,
+              "naive": {
+                "coverage": 1.0,
+                "f_max": 0.3219,
+                "precision": 0.2537,
+                "proteins": 13797,
+                "recall": 0.4405,
+                "threshold": 0.11
+              },
+              "neighbours": {
+                "coverage": 0.9878,
+                "f_max": 0.5239,
+                "precision": 0.5356,
+                "proteins": 13797,
+                "recall": 0.5127,
+                "threshold": 0.3
+              },
+              "neighbours_no_shared_family": {
+                "coverage": 0.9872,
+                "f_max": 0.4719,
+                "precision": 0.4889,
+                "proteins": 13797,
+                "recall": 0.456,
+                "threshold": 0.3
+              },
+              "proteins": 13797
+            },
+            "molecular function": {
+              "distinct_terms": 4149,
+              "naive": {
+                "coverage": 1.0,
+                "f_max": 0.0908,
+                "precision": 0.082,
+                "proteins": 10641,
+                "recall": 0.1018,
+                "threshold": 0.04
+              },
+              "neighbours": {
+                "coverage": 0.818,
+                "f_max": 0.3437,
+                "precision": 0.3639,
+                "proteins": 10641,
+                "recall": 0.3257,
+                "threshold": 0.21
+              },
+              "neighbours_no_shared_family": {
+                "coverage": 0.7385,
+                "f_max": 0.1773,
+                "precision": 0.21,
+                "proteins": 10641,
+                "recall": 0.1535,
+                "threshold": 0.21
+              },
+              "proteins": 10641
+            }
+          },
+          "ground_truth": "GO annotations in UniProt 2026_04 with evidence EXP, IDA, IPI, IMP, IGI, IEP, TAS or IC (ECO:0000269, ECO:0000314, ECO:0000353, ECO:0000315, ECO:0000316, ECO:0000270, ECO:0000304, ECO:0000305), any assigner, without GO:0005515 protein binding. Terms are not propagated to their ancestors: the GO ontology is not among this step's downloads, so a prediction of a parent of the true term counts as wrong. That makes every number here lower than CAFA's.",
+          "limits": "Close relatives make neighbour transfer look better than a real prediction task: a paralogue's annotations often came from the same experiments. The no-shared-family column removes neighbours in any UniProt family the protein belongs to, as a partial control. This is a sanity check that the map's neighbourhoods carry biology, not a claim to predict function.",
+          "protocol": "Leave one out. For each GO aspect, the proteins with at least one ground-truth term in it; each protein's terms are hidden and predicted from its 10 nearest other such proteins by cosine similarity of the original vectors, each term scored by the similarity-weighted share of neighbours carrying it. Naive: every term scored by its frequency among the other proteins. Scored by CAFA's protein-centred F-max over thresholds 0.01 to 1.00."
+        },
+        "groups": {
+          "choice_rule": "the coarsest resolution tried whose largest group holds at most 3% of placed proteins, so that the map's labels stay specific; chosen without looking at the family check",
+          "count": 135,
+          "method": "Louvain communities (networkx, seed 42) of the graph joining each protein to its 15 nearest neighbours by cosine similarity of the original vectors, edges weighted by that similarity; numbered by size, largest first",
+          "resolution": 6.0,
+          "resolutions_tried": {
+            "1.0": {
+              "groups": 43,
+              "largest": 1991,
+              "median_size": 267,
+              "modularity": 0.8056,
+              "smallest": 16
+            },
+            "10.0": {
+              "groups": 188,
+              "largest": 335,
+              "median_size": 94,
+              "modularity": 0.7313,
+              "smallest": 15
+            },
+            "3.0": {
+              "groups": 88,
+              "largest": 904,
+              "median_size": 197,
+              "modularity": 0.7857,
+              "smallest": 19
+            },
+            "6.0": {
+              "groups": 135,
+              "largest": 541,
+              "median_size": 122,
+              "modularity": 0.7598,
+              "smallest": 16
+            }
+          }
+        },
+        "layout": {
+          "choice_rule": "the layout with the highest mean of trustworthiness and continuity at 10 and 50 neighbours, measured with cosine distance in the original space",
+          "chosen": "tsne_50",
+          "compared": {
+            "pca": {
+              "continuity_at_10": 0.9222,
+              "continuity_at_50": 0.9011,
+              "description": "PCA, first two components of the centred unit vectors",
+              "neighbours_kept_at_10": 0.0313,
+              "neighbours_kept_at_50": 0.0565,
+              "trustworthiness_at_10": 0.7757,
+              "trustworthiness_at_50": 0.7743
+            },
+            "tsne_30": {
+              "continuity_at_10": 0.9746,
+              "continuity_at_50": 0.9467,
+              "description": "t-SNE, cosine, perplexity 30, PCA initialisation",
+              "neighbours_kept_at_10": 0.5453,
+              "neighbours_kept_at_50": 0.4323,
+              "trustworthiness_at_10": 0.9887,
+              "trustworthiness_at_50": 0.9592
+            },
+            "tsne_50": {
+              "continuity_at_10": 0.9739,
+              "continuity_at_50": 0.9485,
+              "description": "t-SNE, cosine, perplexity 50, PCA initialisation",
+              "neighbours_kept_at_10": 0.532,
+              "neighbours_kept_at_50": 0.44,
+              "trustworthiness_at_10": 0.9873,
+              "trustworthiness_at_50": 0.9614
+            },
+            "umap_15_0.1": {
+              "continuity_at_10": 0.9632,
+              "continuity_at_50": 0.8906,
+              "description": "UMAP, cosine, 15 neighbours, minimum distance 0.1",
+              "neighbours_kept_at_10": 0.3515,
+              "neighbours_kept_at_50": 0.3539,
+              "trustworthiness_at_10": 0.9604,
+              "trustworthiness_at_50": 0.9207
+            },
+            "umap_30_0.05": {
+              "continuity_at_10": 0.9761,
+              "continuity_at_50": 0.933,
+              "description": "UMAP, cosine, 30 neighbours, minimum distance 0.05",
+              "neighbours_kept_at_10": 0.3031,
+              "neighbours_kept_at_50": 0.3522,
+              "trustworthiness_at_10": 0.9553,
+              "trustworthiness_at_50": 0.9309
+            },
+            "umap_50_0.3": {
+              "continuity_at_10": 0.9797,
+              "continuity_at_50": 0.9488,
+              "description": "UMAP, cosine, 50 neighbours, minimum distance 0.3",
+              "neighbours_kept_at_10": 0.2206,
+              "neighbours_kept_at_50": 0.3049,
+              "trustworthiness_at_10": 0.9217,
+              "trustworthiness_at_50": 0.9081
+            }
+          },
+          "method": "t-SNE, cosine, perplexity 50, PCA initialisation",
+          "seed": 42
+        },
+        "libraries": {
+          "h5py": "3.16.0",
+          "networkx": "3.7",
+          "numpy": "2.5.5",
+          "scikit-learn": "1.9.1",
+          "umap-learn": "0.6.0"
+        },
+        "proteins": 20324
+      },
+      "sample": {
+        "bytes": 13508,
+        "path": "derived/similarity-map.sample.parquet",
+        "sha256": "cccd787e5ee49fdd41fbf4ab4d6cb22e7023730a6f2ae2e66751b0f0f87a3222"
+      }
+    }
+  },
+  "format": "forge-derived/1"
+}
