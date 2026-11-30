@@ -20,9 +20,15 @@ describe("planUpload", () => {
     const plan = planUpload(fakeRelease(), options);
     const names = plan.objects.map((o) => o.fileName);
     expect(names.at(-1)).toBe("manifest.json");
-    expect(names.slice(0, -1)).toEqual([...names.slice(0, -1)].sort());
+    expect(names.slice(0, -2)).toEqual([...names.slice(0, -2)].sort());
     // Every file the manifest names, the vectors the app does not read yet included.
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(7);
+    const alias = plan.objects.at(-1);
+    expect(plan.objects.at(-2)).toMatchObject({
+      fileName: `manifest.${alias?.sha256}.json`,
+      bytes: alias?.bytes,
+      action: "put-if-absent",
+    });
     expect(names.some((n) => n.startsWith("vectors."))).toBe(true);
     expect(plan.objects.map((o) => o.key)).toEqual(names.map((n) => `sample/${n}`));
   });
@@ -102,10 +108,10 @@ describe("describePlan", () => {
   it("shows each object with its size and both headers, and says nothing is deleted", () => {
     const plan = planUpload(fakeRelease(), options);
     const text = describePlan(plan, "the staging account");
-    expect(text).toContain("genomecanvas-releases-staging (the staging account): 6 objects");
+    expect(text).toContain("genomecanvas-releases-staging (the staging account): 7 objects");
     expect(text).toMatch(/put if absent +sample\/points\.[0-9a-f]{16}\.bin {2}25 bytes/);
     expect(text).toMatch(/replace +sample\/manifest\.json/);
-    expect(text.match(/Cache-Control: public, max-age=31536000, immutable/g)).toHaveLength(5);
+    expect(text.match(/Cache-Control: public, max-age=31536000, immutable/g)).toHaveLength(6);
     expect(text.match(/Cache-Control: no-cache/g)).toHaveLength(1);
     expect(text).toContain("Nothing is ever deleted.");
   });

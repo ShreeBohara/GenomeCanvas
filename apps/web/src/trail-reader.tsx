@@ -7,10 +7,12 @@ import { type StepEvidence, trailSearch } from "./trail.js";
 export function TrailReader({
   map,
   evidence,
+  citation,
   leave,
 }: {
   map: AtlasMap;
   evidence: StepEvidence;
+  citation: AtlasMap["manifest"];
   leave: () => void;
 }) {
   const { step, protein, source } = evidence;
@@ -24,6 +26,14 @@ export function TrailReader({
     heading.current?.focus({ preventScroll: true });
   }, []);
   const edition = map.manifest.sample ? "Sample atlas" : "Full atlas";
+  const [snapshotUrl, setSnapshotUrl] = useState<string>();
+  useEffect(() => {
+    if (!citation.snapshot) return;
+    const href = URL.createObjectURL(citation.snapshot);
+    setSnapshotUrl(href);
+    return () => URL.revokeObjectURL(href);
+  }, [citation.snapshot]);
+  const fileHref = citation.snapshot ? snapshotUrl : new URL(citation.fileName, map.folder).href;
   const files = map.manifest.files;
   const positionFile = first ? files.points : files.unplaced;
   async function copyStep() {
@@ -38,7 +48,7 @@ export function TrailReader({
   }
   return (
     <section className="trail-reader" aria-label="p53 and titin walkthrough">
-      <p className="mini-title">A protein walkthrough</p>
+      <p className="mini-title">Linked edition · {edition}</p>
       <p className="trail-question">Why is p53 on the map while titin is missing?</p>
       <div className="trail-progress" aria-hidden="true">
         <span className={first ? "current" : ""}>p53</span>
@@ -57,6 +67,8 @@ export function TrailReader({
         <summary>Evidence and sources</summary>
         <p>
           {edition} · {source.name}, release {source.version}
+          <br />
+          Atlas edition <code>{map.manifest.sha256.slice(0, 12)}</code>
         </p>
         <p>
           The protein index gives the name and length of {protein.accession} at zero-based row{" "}
@@ -92,7 +104,7 @@ export function TrailReader({
             </a>
           </li>
           <li>
-            <a target="_blank" rel="noreferrer" href={new URL("manifest.json", map.folder).href}>
+            <a target="_blank" rel="noreferrer" href={fileHref}>
               Release manifest
             </a>
           </li>
@@ -132,7 +144,7 @@ export function TrailReader({
         {feedback}
       </p>
       <button type="button" className="trail-exit" onClick={leave}>
-        Return to atlas
+        Return to atlas · current edition
       </button>
     </section>
   );

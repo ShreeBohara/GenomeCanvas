@@ -81,7 +81,7 @@ async function expectSources(page: Page, protein: typeof p53) {
   await expect(trail.getByRole("link", { name: record })).toHaveAttribute("href", url(path));
   await expect(trail.getByRole("link", { name: "Release manifest" })).toHaveAttribute(
     "href",
-    url("manifest.json"),
+    url(`manifest.${digest}.json`),
   );
 }
 
@@ -242,13 +242,15 @@ test("accepts a matching focus on a pinned step", async ({ page }) => {
 test("binds the step to the response bytes while a byte-different release can still be browsed", async ({
   page,
 }) => {
-  await page.route(`**${assetRoot}manifest.json`, async (route) => {
+  await page.route(`**${assetRoot}manifest*.json`, async (route) => {
     const response = await route.fetch();
     const body = Buffer.concat([await response.body(), Buffer.from("\n")]);
     await route.fulfill({ response, body });
   });
-  await openAtlas(page, stepPath("p53"));
-  await expect(page.getByRole("alert").filter({ hasText: /walkthrough/i })).toBeVisible();
+  await page.goto(stepPath("p53"));
+  await expect(
+    page.getByRole("heading", { name: "This atlas edition could not be verified" }),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: p53Title })).toHaveCount(0);
   await page.getByRole("button", { name: "Return to atlas" }).click();
   await expect(page.getByRole("link", { name: entry })).toHaveCount(0);
@@ -272,7 +274,8 @@ test("waits for the release record before showing a claim or focusing the map", 
     await route.continue();
   });
   try {
-    await openAtlas(page, stepPath("p53"));
+    await page.goto(stepPath("p53"));
+    await expect(page.getByText("Reading the walkthrough evidence…")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Find a protein" })).toBeDisabled();
     await expect(page.getByRole("heading", { name: p53Title })).toHaveCount(0);
     await expect(
@@ -302,8 +305,9 @@ test("explains a missing evidence file and recovers after the file becomes avail
   await expect(page.getByText(titinGap.reason, { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Return to atlas" }).click();
   await expect(page.getByRole("heading", { name: atlas })).toBeVisible();
+  await expect(page.getByTestId("details-unavailable")).toBeVisible();
   available = true;
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Retry evidence" }).click();
   await expect(page.getByRole("combobox", { name: "Find a protein" })).toBeEnabled();
   await page.getByRole("link", { name: entry }).click();
   await expectStep(page, "p53");

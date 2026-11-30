@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  archivedManifestName,
   IMMUTABLE_CACHE_CONTROL,
   isContentHashed,
   isReleaseName,
@@ -50,6 +51,17 @@ describe("the shared release-file vectors", () => {
 });
 
 describe("releaseFileHeaders", () => {
+  it("serves the publisher's full digest manifest without treating it as a Forge data file", () => {
+    const archive = archivedManifestName("f".repeat(64));
+    expect(isContentHashed(archive)).toBe(false);
+    expect(releaseFileHeaders(archive)).toEqual({
+      contentType: "application/json; charset=utf-8",
+      cacheControl: IMMUTABLE_CACHE_CONTROL,
+    });
+    expect(releaseFileHeaders(archive.replace("manifest.", "points."))).toBeNull();
+    expect(() => archivedManifestName("f".repeat(63))).toThrow();
+  });
+
   it("lets the manifest be stored but checked before every use", () => {
     expect(releaseFileHeaders("manifest.json")).toEqual({
       contentType: "application/json; charset=utf-8",

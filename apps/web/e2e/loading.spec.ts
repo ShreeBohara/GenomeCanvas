@@ -1,9 +1,15 @@
 // Two stages: the map from the points alone, then the names. Failures in plain words.
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { readBuiltRelease } from "./release.js";
+import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
 const files = release.manifest.files as Record<string, { path: string }>;
+
+function titinStepPath() {
+  const releasePin = createHash("sha256").update(readBuiltFile("manifest.json")).digest("hex");
+  return `/?trail=p53-titin&step=titin&release=${releasePin}`;
+}
 
 test("draws the map before the names arrive, and shows no name until they do", async ({ page }) => {
   let releaseNames: () => void = () => {};
@@ -44,9 +50,9 @@ test("keeps the map up when a later file does not arrive, says what is missing, 
   );
   const notice = page.getByTestId("details-unavailable");
   await expect(notice).toContainText("did not arrive");
-  await expect(notice).toContainText("The map itself is complete");
+  await expect(notice).toContainText("The map data is available");
   fail = false;
-  await notice.getByRole("button", { name: "Try again" }).click();
+  await notice.getByRole("button", { name: "Retry evidence" }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
 });
@@ -91,6 +97,114 @@ test("asks for the names, the groups and the unplaced list only after the map ha
   });
   expect(timing.starts).toHaveLength(3);
   for (const start of timing.starts) expect(start).toBeGreaterThanOrEqual(timing.painted);
+});
+
+test("reads a verified shared step before downloading the renderer", async ({ page }) => {
+  let sendEngine = () => {};
+  const held = new Promise<void>((resolve) => {
+    sendEngine = resolve;
+  });
+  await page.route("**/assets/engine-*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const reason = release.unplaced.find((record) => record.accession === "Q8WZ42")?.reason;
+  if (reason === undefined) throw new Error("The sample has no titin gap record");
+  try {
+    await page.goto(titinStepPath(), { waitUntil: "domcontentloaded" });
+    const reading = page.getByRole("region", { name: "p53 and titin walkthrough" });
+    await expect(reading.getByRole("heading", { name: "Why titin has no position" })).toBeVisible();
+    await expect(reading).toContainText(reason);
+    await reading.getByText("Evidence and sources", { exact: true }).click();
+    await expect(reading.getByRole("link", { name: "Unplaced proteins" })).toBeVisible();
+    await expect(page.locator("canvas")).not.toHaveAttribute("data-instances", /\d+/);
+  } finally {
+    sendEngine();
+  }
+  await expect(page.locator("canvas")).toHaveAttribute(
+    "data-instances",
+    String(release.placedCount),
+  );
+  const timing = await page.evaluate(() => {
+    const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+    return {
+      evidence: resources
+        .filter((r) => /\/(proteins|groups|unplaced)\.[0-9a-f]{16}\.json$/.test(r.name))
+        .map((r) => r.responseEnd),
+      engine: resources.find((r) => /\/assets\/engine-/.test(r.name))?.startTime ?? Number.NaN,
+    };
+  });
+  expect(timing.evidence).toHaveLength(3);
+  expect(timing.engine).toBeGreaterThanOrEqual(Math.max(...timing.evidence));
+});
+
+test("refuses a shared step when the reason file has the right length and wrong bytes", async ({
+  page,
+}) => {
+  await page.route(`**/${files.unplaced?.path}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.body();
+    body[body.length - 3] = (body[body.length - 3] ?? 0) ^ 1;
+    await route.fulfill({ response, body });
+  });
+  await page.goto(titinStepPath());
+  await expect(
+    page.getByRole("alert").filter({ hasText: /release evidence for this walkthrough/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Why titin has no position" })).toHaveCount(0);
+});
+
+test("retries failed evidence without reloading a walkthrough whose graphics failed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let evidenceAvailable = false;
+  let rendererAvailable = false;
+  await page.route(`**/${files.unplaced?.path}`, async (route) => {
+    if (evidenceAvailable) await route.continue();
+    else await route.fulfill({ status: 503 });
+  });
+  await page.route("**/assets/engine-*.js", async (route) => {
+    if (rendererAvailable) await route.continue();
+    else await route.abort("failed");
+  });
+
+  await page.goto(titinStepPath(), { waitUntil: "domcontentloaded" });
+  const graphics = page.getByRole("alert", { name: "The interactive protein map is unavailable" });
+  const explanation = page.getByRole("heading", { name: "Why titin has no position" });
+  const evidence = page.getByRole("complementary", { name: "Protein walkthrough" });
+  const retry = evidence.getByRole("button", { name: "Retry evidence" });
+  const reload = graphics.getByRole("button", { name: "Reload page" });
+  await expect(graphics).toContainText("The graphics needed to draw the map did not load.");
+  await expect(evidence.getByRole("alert")).toContainText(
+    "The release evidence for this walkthrough could not be loaded.",
+  );
+  await expect(explanation).toHaveCount(0);
+  await expect(retry).toBeVisible();
+  await expect(reload).toBeVisible();
+  const url = page.url();
+  const navigationStart = await page.evaluate(() => performance.timeOrigin);
+
+  evidenceAvailable = true;
+  await retry.click();
+  await expect(explanation).toBeVisible();
+  await expect(evidence).toContainText("Longer than 12,000 residues.");
+  await expect(page.getByRole("combobox", { name: "Find a protein" })).toBeEnabled();
+  await expect(graphics).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(page).toHaveURL(url);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(navigationStart);
+
+  rendererAvailable = true;
+  await Promise.all([page.waitForEvent("framenavigated"), reload.click()]);
+  await expect(explanation).toBeVisible();
+  await expect(page.locator("canvas")).toHaveAttribute(
+    "data-instances",
+    String(release.placedCount),
+  );
+  await expect(graphics).toHaveCount(0);
+  await expect(page).toHaveURL(url);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBeGreaterThan(navigationStart);
 });
 
 test("loads the names in a tab that is in the background when it opens", async ({ page }) => {

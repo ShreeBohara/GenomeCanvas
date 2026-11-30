@@ -1,5 +1,6 @@
 // Carries out an upload plan against a bucket. It never deletes, never
 // overwrites a content-hashed object, and reads back every object it writes.
+import { isGzipOf } from "./gzip.js";
 import { type PlannedObject, sha256Hex, type UploadPlan } from "./plan.js";
 
 export interface ObjectStore {
@@ -27,7 +28,10 @@ export async function applyPlan(
     if (object.action === "put-if-absent") {
       const existing = await store.read(object.key);
       if (existing !== null) {
-        if (sha256Hex(existing) !== object.sha256) {
+        if (
+          sha256Hex(existing) !== object.sha256 &&
+          (object.gzipSource === undefined || !isGzipOf(existing, object.gzipSource))
+        ) {
           // Its name says its bytes cannot change. Two releases disagree about
           // what this file is; stop before the manifest points anyone at it.
           throw new UploadError(

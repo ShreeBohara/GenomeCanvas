@@ -58,6 +58,73 @@ describe("loadMap, the first stage", () => {
     expect(second.manifest.release).toBe(first.manifest.release);
   });
 
+  it("reads the retained bytes after the alias advances and uses the legacy alias only on 404", async () => {
+    const { files } = fakeRelease();
+    const original = files.get("manifest.json") as Uint8Array;
+    const pin = sha256(original);
+    const fileName = `manifest.${pin}.json`;
+    const options = { manifestPin: pin, fetch: fakeFetch(files) };
+    expect((await loadMap(BASE, options)).manifest.fileName).toBe("manifest.json");
+    const next = new Uint8Array([...original, 10]);
+    files.set("manifest.json", next);
+    expect(await codeOf(loadMap(BASE, options))).toBe("edition_not_retained");
+    files.set(fileName, original);
+    expect((await loadMap(BASE, options)).manifest).toMatchObject({ sha256: pin, fileName });
+    expect((await loadMap(BASE, { fetch: options.fetch })).manifest.sha256).toBe(sha256(next));
+
+    // A substituted archive must fail even if the mutable alias happens to match.
+    files.set("manifest.json", original);
+    files.set(fileName, next);
+    const requests: string[] = [];
+    expect(
+      await codeOf(
+        loadMap(BASE, {
+          manifestPin: pin,
+          fetch: (input, init) => {
+            requests.push(String(input));
+            return options.fetch(input, init);
+          },
+        }),
+      ),
+    ).toBe("manifest_mismatch");
+    expect(requests).toEqual([BASE + fileName]);
+  });
+
+  it("reads a configured pre-retention mirror and keeps its evidence files together", async () => {
+    const { files } = fakeRelease();
+    const legacy = new URL("https://data.example/custom/");
+    const pin = sha256(files.get("manifest.json") as Uint8Array);
+    const options = {
+      manifestPin: pin,
+      alternateFolder: legacy,
+      fetch: async (input: RequestInfo | URL) =>
+        String(input).startsWith(legacy.href)
+          ? fakeFetch(files)(input)
+          : new Response(null, { status: 404 }),
+    };
+    const map = await loadMap(BASE, options);
+    expect(map.folder.href).toBe(legacy.href);
+    expect(map.manifest).toMatchObject({ fileName: "manifest.json", sha256: pin });
+    expect((await loadDetails(map, options)).rowOf.size).toBe(3);
+  });
+
+  it("does not fall back to an alias when the retained manifest responds with a server failure", async () => {
+    const urls: string[] = [];
+    const pin = "1".repeat(64);
+    expect(
+      await codeOf(
+        loadMap(BASE, {
+          manifestPin: pin,
+          fetch: async (input) => {
+            urls.push(String(input));
+            return new Response(null, { status: 503 });
+          },
+        }),
+      ),
+    ).toBe("manifest_unreachable");
+    expect(urls).toEqual([`${BASE}manifest.${pin}.json`]);
+  });
+
   it("draws nothing when a later file is missing, but the map itself still loads", async () => {
     const { files, manifest } = fakeRelease();
     files.delete((manifest.files as { proteins: { path: string } }).proteins.path);

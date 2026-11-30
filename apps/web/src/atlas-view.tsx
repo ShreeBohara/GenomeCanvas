@@ -3,6 +3,7 @@ import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/quer
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { loadAtlasRenderer } from "./atlas-renderer.js";
 import { repeatPoints } from "./dev-switches.js";
 import { formatCount, shortName } from "./format.js";
 import type { Problem } from "./messages.js";
@@ -27,9 +28,6 @@ const LABEL_FONT = "600 12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-
 const LABEL_HEIGHT = 18;
 // A press that moves further than this is a drag of the map, not a click on a protein.
 const CLICK_SLOP = 4;
-// Started as soon as this module loads, so the engine chunk downloads while the
-// release is still arriving.
-const enginePromise = import("@genomecanvas/engine");
 
 /** Writes what the renderer drew onto the canvas, where tests and tools can read it. */
 function recordFrame(canvas: HTMLCanvasElement, frame: FrameInfo): void {
@@ -182,7 +180,7 @@ export function AtlasView({
     let painted = false;
     const cleanups: (() => void)[] = [];
 
-    enginePromise.then(
+    loadAtlasRenderer().then(
       (engine) => {
         if (disposed) return;
         let atlas: Atlas;
@@ -254,7 +252,7 @@ export function AtlasView({
       },
       (error: unknown) => {
         console.error("The map's renderer could not be loaded:", error);
-        if (!disposed) onProblem("unreachable");
+        if (!disposed) onProblem("graphics_unavailable");
       },
     );
 

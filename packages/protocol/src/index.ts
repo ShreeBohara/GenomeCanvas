@@ -23,6 +23,7 @@ export type {
 export { entityKind, isUniProtAccession, parseEntityId } from "./ids.js";
 export type { ReleaseFileHeaders } from "./release-files.js";
 export {
+  archivedManifestName,
   IMMUTABLE_CACHE_CONTROL,
   isContentHashed,
   isReleaseName,
@@ -31,3 +32,4 @@ export {
   releaseFileHeaders,
   releaseObjectKey,
 } from "./release-files.js";
+export { GZIP_TRANSFER, gzipObjectKey, supportsGzipTransfer } from "./release-transfer.js";

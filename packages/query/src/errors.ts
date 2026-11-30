@@ -4,6 +4,8 @@
  */
 export type ReleaseErrorCode =
   | "manifest_unreachable"
+  | "edition_not_retained"
+  | "manifest_mismatch"
   | "manifest_invalid"
   | "file_unreachable"
   | "length_mismatch"

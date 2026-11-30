@@ -9,6 +9,14 @@ const SEGMENT = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
 /** A data file whose name carries a prefix of its own SHA-256, so its bytes never change. */
 const CONTENT_HASHED = /^[a-z0-9]+(?:[._-][a-z0-9]+)*\.[0-9a-f]{16}\.[a-z0-9]+$/;
 
+const ARCHIVED_MANIFEST = /^manifest\.[0-9a-f]{64}\.json$/;
+
+/** Only a complete digest can identify a reviewed edition. */
+export function archivedManifestName(sha256: string): string {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new TypeError("Invalid manifest SHA-256");
+  return `manifest.${sha256}.json`;
+}
+
 const MAX_SEGMENT_LENGTH = 128;
 
 /** The one file in a release with a fixed name; it is replaced when the release is. */
@@ -58,7 +66,8 @@ export function releaseFileHeaders(fileName: string): ReleaseFileHeaders | null 
   if (fileName === MANIFEST_FILE) {
     return { contentType, cacheControl: REVALIDATE_CACHE_CONTROL };
   }
-  if (isContentHashed(fileName)) {
+  // Archived manifests are storage objects created by the publisher after Forge builds the release.
+  if (isContentHashed(fileName) || ARCHIVED_MANIFEST.test(fileName)) {
     return { contentType, cacheControl: IMMUTABLE_CACHE_CONTROL };
   }
   return null;

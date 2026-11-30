@@ -4,6 +4,25 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### Durable, faster replay, 2026-11-30
+
+The lead integrated the [reading and transfer work](reports/quick-replay.md), [edition retention](reports/lasting-step-links.md) and [recovery controls](reports/replay-recovery.md). A separate reviewer tested the combined app and local Worker. [Independent review](reports/replay-review.md)
+
+| Cold reading in a phone-sized Chromium browser | Sample | Full |
+|---|---:|---:|
+| Earlier verified answer, simulated slow 4G | 5.71 s | 23.48 s |
+| Verified answer after an atlas update, same slow profile | 3.17 s | 6.86 s |
+| Map paint on that direct reading link | 6.08 s | 9.75 s |
+| Verified answer at 50 Mbit/s and 40 ms latency | 0.38 s | 0.50 s |
+
+Each figure is one local production-preview run with a fresh browser context. The slow profile used 150 ms latency and 200,000 bytes/s down. The lead marked when the verified heading, facts and evidence control were present, then opened the source panel. A separate phone probe opened the sample evidence at 3.62 s with the renderer deliberately stalled. The ordinary full atlas on slow 4G painted at 6.17 s and delivered names at 9.42 s. Previously the full ordinary name index took 23.33 s in the same profile.
+
+- **Update drill.** The lead used the real uploader in a disposable local bucket, first publishing both original releases and then changing the formatting of their missing-position files. The resulting sample and full manifests and evidence filenames changed while their biological records remained identical. New browser contexts opened each saved step after the change. Its manifest and source links returned the earlier bytes. Return and Back reopened the correct current and saved editions. Separate Chromium, Firefox and WebKit runs followed both steps, checked sequence lengths and verified the exact edition links. [Phone](visuals/lasting-replay/phone.webp) · [Desktop](visuals/lasting-replay/desktop.webp)
+- **Transport.** The lead read the actual server responses using Node HTTP. The full protein index transferred in 549,227 bytes instead of 3,248,445. Groups transferred in 35,644 instead of 131,739. Independent decompression matched both original SHA-256 values. Per-representation validators, raw byte ranges and immutable manifest caching passed. The reviewer reproduced a publication race where old headers accompanied a new body and confirmed the single-read correction.
+- **Fresh build.** The first integration run failed 13 sample browser cases. A publication helper had changed the scientific generator’s code fingerprint, which correctly made the walkthrough refuse that unreviewed edition. The publisher now owns its additional filenames. Normal full and sample builds again produced their original reviewed SHA-256 values. This preserves the generator’s existing provenance check. Both releases passed 57 data checks.
+- **Acceptance.** The corrected repository passed 389 TypeScript, 220 Python, 81 sample browser and nine full browser tests. First-load JavaScript measured 112.5 KB gzip. With evidence unavailable and graphics blocked, independent phone checks withheld the answer, restored it on Retry evidence without navigation, and verified the separate Reload page action. These runs used local storage and emulated viewports. Human comprehension, real-device use and hosted response times remain open.
+- **Publication on the branch.** GitHub CI passed the preceding search milestone in both [branch](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/46463374130) and [pull-request](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/46463389756) runs. The reader-session and scientific-review requests are in section 9 of PROJECT.md.
+
 ### Reader search, 2026-11-30
 
 The original full release returned 18 matches for “p53” and selected O14683 (TP53I11) on Enter. The sample happened to select P04637 (TP53). The lead independently read the pinned UniProt XML entry for P04637 and confirmed P53 is its curated gene synonym. Only that biologically verified alias was added. Exact accessions, primary symbols, whole names and the other 17 results retain their order. [Implementation](reports/reader-search.md) · [Independent review](reports/reader-search-review.md)

@@ -77,6 +77,40 @@ describe("applyPlan", () => {
     expect(store.objects.has(manifest.key)).toBe(false);
   });
 
+  it("retains both editions across an interrupted archive write and a repeated update", async () => {
+    const store = memoryStore();
+    await applyPlan(plan, store, () => {});
+    const nextFiles = fakeRelease().map((f) =>
+      f.name === "manifest.json" ? { ...f, bytes: Uint8Array.from([...f.bytes, 10]) } : f,
+    );
+    const next = planUpload(nextFiles, { release: plan.release, bucket: plan.bucket });
+    const archive = next.objects.at(-2) as PlannedObject;
+    await expect(
+      applyPlan(
+        next,
+        {
+          read: store.read,
+          write: async (o) => {
+            if (o.key === archive.key) throw new Error("interrupted");
+            await store.write(o);
+          },
+        },
+        () => {},
+      ),
+    ).rejects.toThrow("interrupted");
+    expect(store.objects.get(manifest.key)).toEqual(manifest.bytes);
+    store.objects.set(archive.key, manifest.bytes);
+    await expect(applyPlan(next, store, () => {})).rejects.toThrow(/different bytes/);
+    expect(store.objects.get(manifest.key)).toEqual(manifest.bytes);
+    store.objects.delete(archive.key);
+    await applyPlan(next, store, () => {});
+    const repeated = await applyPlan(next, store, () => {});
+    expect([...repeated.values()].filter((v) => v === "written")).toEqual(["written"]);
+    expect(store.objects.get(manifest.key)).toEqual(archive.bytes);
+    expect(store.objects.get(`sample/manifest.${manifest.sha256}.json`)).toEqual(manifest.bytes);
+    expect(store.objects.size).toBe(next.objects.length + 1);
+  });
+
   it("never deletes: objects outside the plan are left alone", async () => {
     const store = memoryStore({ "sample/points.0000000000000000.bin": new Uint8Array([7]) });
     await applyPlan(plan, store, () => {});

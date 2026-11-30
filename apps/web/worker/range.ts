@@ -48,3 +48,24 @@ export function parseRange(header: string | null, size: number): RangeResult {
 export function contentRange(offset: number, length: number, size: number): string {
   return `bytes ${offset}-${offset + length - 1}/${size}`;
 }
+
+/** Slice a stream when its metadata and bytes must come from the same read. */
+export function sliceBody(
+  body: ReadableStream<Uint8Array>,
+  range: Extract<RangeResult, { kind: "range" }>,
+): ReadableStream<Uint8Array> {
+  let skip = range.offset;
+  let remaining = range.length;
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        const start = Math.min(skip, chunk.byteLength);
+        const length = Math.min(remaining, chunk.byteLength - start);
+        skip -= start;
+        remaining -= length;
+        if (length > 0) controller.enqueue(chunk.subarray(start, start + length));
+        if (remaining === 0) controller.terminate();
+      },
+    }),
+  );
+}

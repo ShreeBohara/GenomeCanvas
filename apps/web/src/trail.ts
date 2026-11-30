@@ -7,10 +7,12 @@ import {
 } from "@genomecanvas/query";
 
 export const TRAIL_ID = "p53-titin";
-export const TRAIL_PINS = {
-  "atlas-sample": "b52f02eab45187de26627f9f6903c92f405dad59da478a2cae387bc888a8e0ac",
-  "atlas-full": "0db0aa8867bda9d30f7e803de4d74df51a9b8246fa2a8431ebd949cf892dabae",
-};
+type AtlasProfile = "atlas-sample" | "atlas-full";
+// Append reviewed editions so publishing a new one never retires a cited digest.
+const REVIEWED_EDITIONS = new Map<string, AtlasProfile>([
+  ["b52f02eab45187de26627f9f6903c92f405dad59da478a2cae387bc888a8e0ac", "atlas-sample"],
+  ["0db0aa8867bda9d30f7e803de4d74df51a9b8246fa2a8431ebd949cf892dabae", "atlas-full"],
+]);
 
 const IDENTITIES = {
   p53: { accession: "P04637", name: "Cellular tumor antigen p53", symbol: "TP53" },
@@ -29,9 +31,37 @@ export function trailSearch(step: StepId, release: string) {
   return { trail: TRAIL_ID, step, release };
 }
 
+/** The address can choose a reviewed edition, never an arbitrary storage path. */
+export function reviewedProfile(address: TrailAddress): AtlasProfile | undefined {
+  if (address.kind !== "requested") return undefined;
+  return REVIEWED_EDITIONS.get(address.release);
+}
+
+/** A preview publishes the sample in its own configured folder. Canonical editions are siblings. */
+export function editionFolder(current: URL, profile: AtlasProfile | undefined): URL {
+  if (!profile) return current;
+  if (profile === "atlas-sample" && /\/pr-[0-9]+\/$/.test(current.pathname)) return current;
+  return new URL(`../${profile}/`, current);
+}
+
+/** A nonstandard, explicitly configured folder may hold a local or preview copy of this edition. */
+export function editionAlternate(
+  current: URL,
+  primary: string,
+  profile: AtlasProfile | undefined,
+): string | undefined {
+  if (
+    !profile ||
+    current.href === primary ||
+    /\/(?:atlas-sample|atlas-full)\/$/.test(current.pathname)
+  )
+    return undefined;
+  return current.href;
+}
+
 export function reviewedRelease(manifest: AtlasMap["manifest"]): boolean {
   const profile = manifest.sample ? "atlas-sample" : "atlas-full";
-  return manifest.release === profile && manifest.sha256 === TRAIL_PINS[profile];
+  return manifest.release === profile && REVIEWED_EDITIONS.get(manifest.sha256) === profile;
 }
 
 export type TrailAddress =

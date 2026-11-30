@@ -1,15 +1,25 @@
-import { isUniProtAccession, type UniProtAccession } from "@genomecanvas/protocol";
+import {
+  archivedManifestName,
+  MANIFEST_FILE,
+  isUniProtAccession,
+  type UniProtAccession,
+} from "@genomecanvas/protocol";
 import { ReleaseError, type ReleaseErrorCode } from "./errors.js";
 import { type Group, parseGroups } from "./groups.js";
 import { type Manifest, parseManifest, type ReleaseFile } from "./manifest.js";
 import { decodePoints, isPlaced, type Points } from "./points.js";
 import { type ProteinRecord, parseProteinIndex } from "./proteins.js";
+import { readReleaseTransfer, releaseTransferUrl } from "./release-transport.js";
 import { parseUnplaced, type UnplacedProtein } from "./unplaced.js";
 
 /** The first stage: all a first paint of the map needs. No names. */
 export interface AtlasMap {
   readonly folder: URL;
-  readonly manifest: Manifest & { readonly sha256: string };
+  readonly manifest: Manifest & {
+    readonly sha256: string;
+    readonly fileName: string;
+    readonly snapshot?: Blob;
+  };
   readonly points: Points;
 }
 
@@ -28,6 +38,10 @@ export interface Release extends AtlasMap {
 }
 
 export interface LoadOptions {
+  /** A reviewed step may read only the manifest with these exact bytes. */
+  readonly manifestPin?: string;
+  /** An explicitly configured local mirror may still carry the reviewed bytes. */
+  readonly alternateFolder?: URL;
   readonly fetch?: typeof fetch;
   readonly signal?: AbortSignal;
 }
@@ -43,6 +57,7 @@ async function get(
   url: URL,
   options: LoadOptions,
   unreachable: "manifest_unreachable" | "file_unreachable",
+  allowMissing = false,
 ): Promise<Response> {
   const fetcher = options.fetch ?? globalThis.fetch;
   let response: Response;
@@ -52,6 +67,7 @@ async function get(
     if (options.signal?.aborted) throw error;
     throw new ReleaseError(unreachable, `${url.pathname}: ${String(error)}`);
   }
+  if (allowMissing && response.status === 404) return response;
   if (!response.ok) throw new ReleaseError(unreachable, `${url.pathname}: HTTP ${response.status}`);
   return response;
 }
@@ -67,12 +83,12 @@ export async function fetchReleaseFile(
   file: ReleaseFile,
   options: LoadOptions = {},
 ): Promise<ArrayBuffer> {
-  const response = await get(new URL(file.path, folder), options, "file_unreachable");
+  const response = await get(releaseTransferUrl(folder, file), options, "file_unreachable");
   let data: ArrayBuffer;
   try {
-    data = await response.arrayBuffer();
+    data = await readReleaseTransfer(response, file);
   } catch (error) {
-    if (options.signal?.aborted) throw error;
+    if (error instanceof ReleaseError || options.signal?.aborted) throw error;
     throw new ReleaseError("file_unreachable", `${file.path}: ${String(error)}`);
   }
   if (data.byteLength !== file.bytes) {
@@ -94,7 +110,24 @@ export async function fetchManifest(
   folder: URL,
   options: LoadOptions = {},
 ): Promise<AtlasMap["manifest"]> {
-  const response = await get(new URL("manifest.json", folder), options, "manifest_unreachable");
+  const pin = options.manifestPin;
+  let fileName = pin === undefined ? MANIFEST_FILE : archivedManifestName(pin);
+  let response = await get(
+    new URL(fileName, folder),
+    options,
+    "manifest_unreachable",
+    pin !== undefined,
+  );
+  if (response.status === 404) {
+    // A folder published before manifest retention may still hold the exact edition.
+    fileName = MANIFEST_FILE;
+    response = await get(new URL(fileName, folder), options, "manifest_unreachable", true);
+    if (response.status === 404)
+      throw new ReleaseError(
+        "edition_not_retained",
+        "No manifest is available for the requested edition",
+      );
+  }
   let bytes: ArrayBuffer;
   try {
     bytes = await response.arrayBuffer();
@@ -102,13 +135,27 @@ export async function fetchManifest(
     if (options.signal?.aborted) throw error;
     throw new ReleaseError("manifest_unreachable", `manifest.json: ${String(error)}`);
   }
+  const sha256 = await sha256Hex(bytes);
+  if (pin !== undefined && sha256 !== pin) {
+    throw new ReleaseError(
+      fileName === MANIFEST_FILE ? "edition_not_retained" : "manifest_mismatch",
+      `${fileName} does not match the requested edition`,
+    );
+  }
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw new ReleaseError("manifest_invalid", "manifest.json is not JSON");
   }
-  return { ...parseManifest(json), sha256: await sha256Hex(bytes) };
+  return {
+    ...parseManifest(json),
+    sha256,
+    fileName,
+    ...(pin !== undefined && fileName === MANIFEST_FILE
+      ? { snapshot: new Blob([bytes], { type: "application/json" }) }
+      : {}),
+  };
 }
 
 function decodeJson(data: ArrayBuffer, file: ReleaseFile, code: ReleaseErrorCode): unknown {
@@ -121,8 +168,23 @@ function decodeJson(data: ArrayBuffer, file: ReleaseFile, code: ReleaseErrorCode
 
 /** Stage one: the manifest and the points. */
 export async function loadMap(baseUrl: string | URL, options: LoadOptions = {}): Promise<AtlasMap> {
-  const folder = releaseFolder(baseUrl);
-  const manifest = await fetchManifest(folder, options);
+  let folder = releaseFolder(baseUrl);
+  let manifest: AtlasMap["manifest"];
+  try {
+    manifest = await fetchManifest(folder, options);
+  } catch (error) {
+    // Only an absent archive and a missing or superseded alias allow trying the configured mirror.
+    if (
+      !(
+        error instanceof ReleaseError &&
+        error.code === "edition_not_retained" &&
+        options.alternateFolder
+      )
+    )
+      throw error;
+    folder = releaseFolder(options.alternateFolder);
+    manifest = await fetchManifest(folder, options);
+  }
   const data = await fetchReleaseFile(folder, manifest.files.points, options);
   const points = decodePoints(data, {
     rowCount: manifest.rowCount,

@@ -9,7 +9,7 @@ function entry(stem: string, ext: string, bytes: Uint8Array, format: string) {
   return { name: `${stem}.${sha256.slice(0, 16)}.${ext}`, bytes, format, sha256 };
 }
 
-export function fakeRelease(): LocalFile[] {
+export function fakeRelease(indexPadding = 0): LocalFile[] {
   const text = (s: string) => new TextEncoder().encode(s);
   const files = {
     points: entry(
@@ -21,7 +21,7 @@ export function fakeRelease(): LocalFile[] {
     proteins: entry(
       "proteins",
       "json",
-      text('{"format":"protein-index/1","rows":[]}\n'),
+      text(`{"format":"protein-index/1","rows":[]}\n${" ".repeat(indexPadding)}`),
       "protein-index/1",
     ),
     groups: entry("groups", "json", text('{"format":"groups/0","groups":[]}\n'), "groups/0"),

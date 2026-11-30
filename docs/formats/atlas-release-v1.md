@@ -49,6 +49,15 @@ vectors. Proteins without a position keep their row.
 A reader checks each file's length and SHA-256 before decoding, and refuses a
 file whose `format` is not the one it knows.
 
+The uploader can also store a gzip transport for atlas index, groups and
+unplaced files at least 64 KiB long if compression makes them smaller. Clients
+that can decompress gzip may request `?encoding=gzip` on the file URL. A
+compressed response has media type `application/gzip`. If that copy has never
+been uploaded, the Worker sends the original representation and asks the client
+to revalidate it. The reader limits decompression to the original declared size,
+checks the original bytes against the manifest and then parses them. The
+canonical URLs continue to serve the original files and their byte ranges.
+
 ## protein-index/1
 
 ```json
@@ -107,6 +116,20 @@ row in every per-protein file. `reason_code` is `longer_than_12000`,
 `not_in_gene_set` or `unexplained`; `reason` is the sentence a reader sees.
 `same_gene_placed` lists placed proteins with the same gene symbol, so the
 interface can say "this gene's main protein is on the map".
+
+## Retaining an edition
+
+The upload command verifies and writes the content-named files first, then saves
+the original manifest bytes as `manifest.<full-lowercase-sha256>.json` in the
+same release folder. It verifies this object before replacing `manifest.json`,
+the alias for ordinary atlas browsing. Both manifest files refer to the same
+data objects. Retained manifests and data objects use immutable caching.
+Publishing a later release leaves earlier objects in place.
+
+Retention starts with an upload using this format and depends on keeping those
+objects in the bucket. Re-upload an existing edition before replacing its alias
+to retain it. A pre-upgrade source can still serve a linked step from its alias
+when the retained manifest is absent and the alias bytes match the reviewed digest.
 
 ## Changes
 

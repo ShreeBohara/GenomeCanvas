@@ -1,8 +1,14 @@
 // What uploading a release folder would do, worked out from the files alone.
 // Pure: no disk, no network. cli.ts reads the folder; apply.ts does the work.
 import { createHash } from "node:crypto";
-import { MANIFEST_FILE, releaseFileHeaders, releaseObjectKey } from "@genomecanvas/protocol";
+import {
+  archivedManifestName,
+  MANIFEST_FILE,
+  releaseFileHeaders,
+  releaseObjectKey,
+} from "@genomecanvas/protocol";
 import { listReleaseFiles, parseManifest } from "@genomecanvas/query";
+import { type GzipSource, planGzipObject } from "./gzip.js";
 
 export interface LocalFile {
   readonly name: string;
@@ -22,6 +28,7 @@ export interface PlannedObject {
    */
   readonly action: "put-if-absent" | "replace";
   readonly bytes: Uint8Array;
+  readonly gzipSource?: GzipSource;
 }
 
 export interface UploadPlan {
@@ -87,10 +94,12 @@ export function planUpload(
   }
 
   const objects: PlannedObject[] = [];
-  for (const name of [...expected].sort((a, b) =>
-    a === MANIFEST_FILE ? 1 : b === MANIFEST_FILE ? -1 : a < b ? -1 : a > b ? 1 : 0,
-  )) {
-    const file = byName.get(name);
+  const archive = archivedManifestName(sha256Hex(manifestFile.bytes));
+  const ordered = [...expected].filter((name) => name !== MANIFEST_FILE).sort();
+  // A retained edition becomes visible only after every file it cites has passed readback.
+  ordered.push(archive, MANIFEST_FILE);
+  for (const name of ordered) {
+    const file = name === archive ? manifestFile : byName.get(name);
     const headers = releaseFileHeaders(name);
     const key = releaseObjectKey(options.release, name);
     if (headers === null) {
@@ -115,7 +124,14 @@ export function planUpload(
   }
 
   if (problems.length > 0) throw new PlanError(problems);
-  return { release: options.release, bucket: options.bucket, objects };
+  return {
+    release: options.release,
+    bucket: options.bucket,
+    objects: objects.flatMap((raw) => {
+      const compressed = planGzipObject(raw);
+      return compressed === null ? [raw] : [raw, compressed];
+    }),
+  };
 }
 
 /** The plan as a reader sees it: one line per object, with its size and headers. */

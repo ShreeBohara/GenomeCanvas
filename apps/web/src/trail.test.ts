@@ -4,10 +4,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { fakeFetch, fakeRelease } from "../../../packages/query/src/test-utils.js";
 import { parseAtlasSearch, readSearch, writeSearch } from "./atlas-search.js";
-import { type StepId, TRAIL_PINS, resolveTrail, trailAddress, trailSearch } from "./trail.js";
+import {
+  editionFolder,
+  reviewedProfile,
+  type StepId,
+  resolveTrail,
+  trailAddress,
+  trailSearch,
+} from "./trail.js";
 import { TrailFacts } from "./trail-reader.js";
 
-const sample = TRAIL_PINS["atlas-sample"];
+const pins = {
+  "atlas-sample": "b52f02eab45187de26627f9f6903c92f405dad59da478a2cae387bc888a8e0ac",
+  "atlas-full": "0db0aa8867bda9d30f7e803de4d74df51a9b8246fa2a8431ebd949cf892dabae",
+};
+const sample = pins["atlas-sample"];
 const longReason =
   "Longer than 12,000 residues. UniProt computes no embedding for sequences this long, so this protein has no place on the similarity map.";
 const address = (step: StepId, pin = sample) => trailAddress(trailSearch(step, pin));
@@ -30,7 +41,7 @@ async function fixture() {
 describe("the p53 and titin evidence", () => {
   it("requires the linked pin, loaded bytes and reviewed profile to agree", async () => {
     const map = await fixture();
-    const other = TRAIL_PINS["atlas-full"];
+    const other = pins["atlas-full"];
     expect(resolveTrail(address("p53", other), map, map.details).kind).toBe("refused");
     expect(
       resolveTrail(
@@ -135,5 +146,28 @@ describe("walkthrough addresses", () => {
     valid.replace("p53-titin", "unknown"),
   ])("refuses incomplete or ambiguous fields in %s", (query) => {
     expect(parse(query)).toEqual({ kind: "invalid" });
+  });
+});
+
+describe("the storage folder for a linked edition", () => {
+  const base = "https://example.org/some/release/";
+  it.each(["atlas-sample", "atlas-full"] as const)(
+    "chooses the reviewed %s independently of the current release",
+    (profile) => {
+      const current = new URL("atlas-full/", base);
+      expect(editionFolder(current, reviewedProfile(address("p53", pins[profile]))).href).toBe(
+        `${base + profile}/`,
+      );
+      expect(editionFolder(current, reviewedProfile(address("p53", "0".repeat(64))))).toBe(current);
+      expect(editionFolder(current, reviewedProfile(trailAddress({ focus: "P04637" })))).toBe(
+        current,
+      );
+    },
+  );
+
+  it("uses the configured sample in a pull request preview", () => {
+    const current = new URL("pr-5/", base);
+    expect(editionFolder(current, "atlas-sample")).toBe(current);
+    expect(editionFolder(current, "atlas-full").href).toBe(`${base}atlas-full/`);
   });
 });

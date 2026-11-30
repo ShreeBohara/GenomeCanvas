@@ -1,11 +1,15 @@
 import {
   type AtlasMap,
+  fetchManifest,
   loadDetails,
   loadMap,
+  releaseFolder,
   type ReleaseDetails,
   ReleaseError,
   UNREACHABLE_CODES,
 } from "@genomecanvas/query";
+import { useSearch } from "@tanstack/react-router";
+import { editionAlternate, editionFolder, reviewedProfile, trailAddress } from "./trail.js";
 import { useCallback, useEffect, useState } from "react";
 import { type Problem, problemFor } from "./messages.js";
 
@@ -37,18 +41,64 @@ export function releaseBaseUrl(): URL {
  */
 export function useRelease(): {
   state: ReleaseState;
+  citation: AtlasMap["manifest"] | null;
   /** Ask for the second stage: once the map is on screen, or at once if it cannot be drawn. */
   startDetails: () => void;
   retryDetails: () => void;
 } {
+  const address = trailAddress(useSearch({ from: "/" }));
+  const profile = reviewedProfile(address);
+  const pin = profile !== undefined && address.kind === "requested" ? address.release : undefined;
+  const current = releaseFolder(releaseBaseUrl());
+  const folder = editionFolder(current, profile).href;
+  const alternate = editionAlternate(current, folder, profile);
+  const [warm, setWarm] = useState<Extract<ReleaseState, { status: "ready" }> | null>(null);
+  const [citation, setCitation] = useState<AtlasMap["manifest"] | null>(null);
+  const [loadedPin, setLoadedPin] = useState(pin);
   const [state, setState] = useState<ReleaseState>({ status: "loading" });
   // 0 until the map is on screen, so the names never compete with the first paint for bandwidth.
   const [attempt, setAttempt] = useState(0);
 
+  // Discard the previous edition synchronously. Back or exit must never paint old rows under a new URL.
+  if (loadedPin !== pin) {
+    setLoadedPin(pin);
+    const same =
+      pin !== undefined &&
+      state.status === "ready" &&
+      state.details.status === "ready" &&
+      state.map.manifest.sha256 === pin &&
+      state.map.folder.href === folder
+        ? state
+        : null;
+    setWarm(same);
+    setCitation(null);
+    setState(same ? { ...same, details: { status: "loading" } } : { status: "loading" });
+    setAttempt(0);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
-    loadMap(releaseBaseUrl(), { signal: controller.signal }).then(
-      (map) => setState({ status: "ready", map, details: { status: "loading" } }),
+    const options = {
+      signal: controller.signal,
+      ...(alternate === undefined ? {} : { alternateFolder: new URL(alternate) }),
+      ...(pin === undefined ? {} : { manifestPin: pin }),
+    };
+    // Warm entry needs only the immutable citation. Keep the checked map, its camera and its rows.
+    const read = warm
+      ? fetchManifest(warm.map.folder, options).then((source) => ({
+          state: warm,
+          citation: source,
+        }))
+      : loadMap(folder, options).then((map) => ({
+          state: { status: "ready", map, details: { status: "loading" } } as const,
+          citation: map.manifest,
+        }));
+    read.then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        setCitation(result.citation);
+        setState(result.state);
+      },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         console.error("The map could not be loaded:", error);
@@ -56,15 +106,16 @@ export function useRelease(): {
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [folder, pin, alternate, warm]);
 
   const map = state.status === "ready" ? state.map : null;
   useEffect(() => {
-    if (map === null || attempt === 0) return;
+    if (map === null || attempt === 0 || warm !== null) return;
     const controller = new AbortController();
     setState({ status: "ready", map, details: { status: "loading" } });
     loadDetails(map, { signal: controller.signal }).then(
       (details) => {
+        if (controller.signal.aborted) return;
         performance.mark("gc:names-ready");
         setState({ status: "ready", map, details: { status: "ready", details } });
       },
@@ -79,9 +130,9 @@ export function useRelease(): {
       },
     );
     return () => controller.abort();
-  }, [map, attempt]);
+  }, [map, attempt, warm]);
 
   const startDetails = useCallback(() => setAttempt((n) => (n === 0 ? 1 : n)), []);
   const retryDetails = useCallback(() => setAttempt((n) => n + 1), []);
-  return { state, startDetails, retryDetails };
+  return { state, citation, startDetails, retryDetails };
 }
