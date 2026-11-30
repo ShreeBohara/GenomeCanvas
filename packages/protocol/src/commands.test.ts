@@ -57,6 +57,13 @@ describe("validateCommand", () => {
     });
   });
 
+  it("rejects a focus that names more than one entity", () => {
+    expect(validateCommand({ type: "focus", entity: ["P04637", "Q8WZ42"] }, RELEASE)).toEqual({
+      ok: false,
+      rejection: { code: "several_entities", count: 2 },
+    });
+  });
+
   it("rejects a command type the vocabulary does not have", () => {
     expect(validateCommand({ type: "camera", x: 1 }, RELEASE)).toEqual({
       ok: false,

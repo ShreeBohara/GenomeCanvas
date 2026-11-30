@@ -40,7 +40,8 @@ export type Rejection =
       readonly input: string;
       readonly reason: EntityIdError;
     }
-  | { readonly code: "not_in_release"; readonly entity: EntityId };
+  | { readonly code: "not_in_release"; readonly entity: EntityId }
+  | { readonly code: "several_entities"; readonly count: number };
 
 export type Validation =
   | { readonly ok: true; readonly command: Command }
@@ -63,6 +64,10 @@ export function validateCommand(input: unknown, catalogue: Catalogue): Validatio
     return { ok: false, rejection: { code: "unknown_type", type: input.type.slice(0, 64) } };
   }
   const raw = input.entity;
+  // A link with the same key twice (?focus=A&focus=B) names several; a focus takes one.
+  if (Array.isArray(raw)) {
+    return { ok: false, rejection: { code: "several_entities", count: raw.length } };
+  }
   if (typeof raw !== "string") {
     return { ok: false, rejection: { code: "malformed_identifier", input: "", reason: "empty" } };
   }

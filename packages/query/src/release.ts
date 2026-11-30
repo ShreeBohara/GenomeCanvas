@@ -1,4 +1,4 @@
-import type { UniProtAccession } from "@genomecanvas/protocol";
+import { isUniProtAccession, type UniProtAccession } from "@genomecanvas/protocol";
 import { ReleaseError, type ReleaseErrorCode } from "./errors.js";
 import { type Group, parseGroups } from "./groups.js";
 import { type Manifest, parseManifest, type ReleaseFile } from "./manifest.js";
@@ -200,6 +200,14 @@ export function checkDetails(
     }
   }
   return { proteins, groups, groupByNumber, unplaced, unplacedByRow, rowOf };
+}
+
+/** The row of a protein named by any string, checked to be an accession first; undefined if absent. */
+export function rowOfAccession(
+  details: Pick<ReleaseDetails, "rowOf">,
+  accession: string,
+): number | undefined {
+  return isUniProtAccession(accession) ? details.rowOf.get(accession) : undefined;
 }
 
 /** Stage two: the index of names, the groups and the unplaced list, checked against the map. */

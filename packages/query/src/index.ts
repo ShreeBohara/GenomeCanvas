@@ -38,6 +38,7 @@ export {
   type Release,
   type ReleaseDetails,
   releaseFolder,
+  rowOfAccession,
 } from "./release.js";
 export { createProteinSearch, normalise, type ProteinSearch, type SearchResult } from "./search.js";
 export { parseUnplaced, type UnplacedProtein } from "./unplaced.js";

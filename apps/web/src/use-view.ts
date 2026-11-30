@@ -8,7 +8,7 @@ import {
   type ViewState,
   validateCommand,
 } from "@genomecanvas/protocol";
-import type { ReleaseDetails } from "@genomecanvas/query";
+import { type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 
@@ -25,7 +25,7 @@ export interface View {
 }
 
 export function catalogueOf(details: ReleaseDetails): Catalogue {
-  return proteinCatalogue({ has: (accession) => details.rowOf.has(accession as never) });
+  return proteinCatalogue({ has: (accession) => rowOfAccession(details, accession) !== undefined });
 }
 
 /**
@@ -39,9 +39,9 @@ export function useView(details: ReleaseDetails | null): View {
   const navigate = useNavigate({ from: "/" });
   // A refusal of a command issued here belongs to the address it was issued at,
   // so moving on (Back, a link) clears it.
-  const [issued, setIssued] = useState<{ rejection: Rejection; at: string | undefined } | null>(
-    null,
-  );
+  const [issued, setIssued] = useState<{ rejection: Rejection; at: string } | null>(null);
+  // The address's command as one comparable string, repeated keys included.
+  const address = JSON.stringify(search.focus ?? null);
   const catalogue = useMemo(() => (details === null ? null : catalogueOf(details)), [details]);
 
   const fromAddress = useMemo(() => {
@@ -66,22 +66,21 @@ export function useView(details: ReleaseDetails | null): View {
           void navigate({ search: (prev) => ({ ...prev, focus: validation.command.entity }) });
         }
       } else {
-        setIssued({ rejection: validation.rejection, at: search.focus });
+        setIssued({ rejection: validation.rejection, at: address });
       }
       return validation;
     },
-    [catalogue, navigate, search.focus],
+    [catalogue, navigate, search.focus, address],
   );
 
   const focus = fromAddress.state.focus;
   const focusedRow =
-    focus === null || details === null ? -1 : (details.rowOf.get(focus as never) ?? -1);
+    focus === null || details === null ? -1 : (rowOfAccession(details, focus) ?? -1);
   return {
     state: fromAddress.state,
     focusedRow,
     rejection:
-      fromAddress.rejection ??
-      (issued !== null && issued.at === search.focus ? issued.rejection : null),
+      fromAddress.rejection ?? (issued !== null && issued.at === address ? issued.rejection : null),
     pending: fromAddress.pending,
     issue,
   };

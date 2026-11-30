@@ -63,9 +63,19 @@ test("finds titin: it is not on the map, the release says why, and the camera st
 test("refuses, in plain words, an address that focuses an identifier not in the release", async ({
   page,
 }) => {
-  await openAtlas(page, "/?focus=P99999");
+  // P00698 is chicken lysozyme C (LYSC_CHICK): a well-formed accession that no
+  // release of human proteins can hold, whichever profile is loaded.
+  await openAtlas(page, "/?focus=P00698");
   await expect(page.getByTestId("refused")).toHaveText(
-    "No protein with the identifier P99999 is in this release, so nothing is focused.",
+    "No protein with the identifier P00698 is in this release, so nothing is focused.",
+  );
+  await expect(page.getByTestId("focused")).toHaveCount(0);
+});
+
+test("refuses an address that names more than one protein, and says so", async ({ page }) => {
+  await openAtlas(page, "/?focus=P04637&focus=Q8WZ42");
+  await expect(page.getByTestId("refused")).toHaveText(
+    "2 proteins were named, and a focus takes one, so nothing is focused.",
   );
   await expect(page.getByTestId("focused")).toHaveCount(0);
 });

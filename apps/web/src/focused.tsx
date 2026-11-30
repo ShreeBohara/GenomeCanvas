@@ -1,5 +1,5 @@
 import type { Rejection } from "@genomecanvas/protocol";
-import type { AtlasMap, ReleaseDetails } from "@genomecanvas/query";
+import { type AtlasMap, type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
 import type { ReactNode } from "react";
 import { formatCount, shortName } from "./format.js";
 import { rejectionText } from "./messages.js";
@@ -132,7 +132,7 @@ export function SameGene({
     <p className="text-sm">
       The same gene's other protein is on the map:{" "}
       {accessions.map((accession, i) => {
-        const row = details.rowOf.get(accession as never);
+        const row = rowOfAccession(details, accession);
         const other = row === undefined ? undefined : details.proteins[row];
         return (
           <span key={accession}>
