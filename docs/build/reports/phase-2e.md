@@ -181,3 +181,15 @@ Nothing in this step.
 - Put each field's evidence kind and a plain-language method sentence into the release, so the app types no claims of its own.
 - A `?focus=` for a group, once groups have identifiers in the entity vocabulary.
 - Lighthouse on `atlas-full` locally, beside the CI run on the sample.
+
+## After verification
+
+The orchestrator verified 3c9f8d1 and asked for five fixes. Commits a433fc4..f3b87ca, then this section's commit.
+
+1. **Figures read, not typed.** `apps/web/e2e/figures.spec.ts` serves the page a release built from the sample's first 64 rows (62 placed, 2 unplaced), with the measured share set to 0.271, a method, four source fields, two limit sentences and a notice that no real release has, every file consistent so the cross-checks accept it (`e2e/altered-release.ts`). Three tests check the counts (instances, the "of the" line, the unplaced count, each legend count, the number of groups), the share, method, limits and notice, and each source's name, version and licence. Each of eight values typed into the app, built with `build` exit 0, then failed `figures.spec.ts` (1 failed, 2 passed each time) and was restored: the share as `53%`; the counts as `195 of the 200`; the unplaced count as `5`; the method as the real method string; the source version as `2026_04`; the licence as `CC-BY-4.0`; the limits as the real four sentences; the sample notice as the real sentence.
+2. **Find ranks a whole-name match first after an exact symbol or accession.** On the full data: insulin → INS first (then INS-IGF2, IGF2BP3, IRS4, INSIG1); huntingtin → HTT; leptin → LEP; rhodopsin → RHO. A unit test; with the new rank removed it fails.
+3. **A tab hidden when the map is ready loads its names at once** (and on a later `visibilitychange` to hidden); a visible page still waits for the paint, and the test that the second stage starts after the paint is unchanged. New browser test: hidden, with no animation frame ever delivered, `/?focus=P04637` shows TP53 and enables find. With the fix removed: `toBeEnabled() failed`.
+4. **No `as never`.** `rowOfAccession` in `packages/query` checks the string is an accession before the lookup; used in `focused.tsx` and twice in `use-view.ts`.
+5. **Wording.** `?focus=A&focus=B` now arrives as two identifiers (the router keeps the repeated key), and the vocabulary refuses it as `several_entities`: "2 proteins were named, and a focus takes one, so nothing is focused." (with that refusal removed, the browser test got "No protein was named"). The refusal test uses P00698, chicken lysozyme C, which no human release can hold, with a comment saying so.
+
+Tests now: 344 TypeScript (protocol 110, ui 21, engine 42, query 71, web 100), 220 Python, 45 browser on `atlas-sample`, 8 on `atlas-full`. `corepack pnpm check:all` exit 0 locally at f3b87ca (54 s); first-load JavaScript 107.9 KB gzip; `e2e:full` 8 passed.
