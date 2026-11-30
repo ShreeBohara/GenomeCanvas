@@ -32,20 +32,18 @@ function memoryStore(initial: Record<string, Uint8Array> = {}) {
 }
 
 const plan = planUpload(fakeRelease(), { release: "sample", bucket: "b" });
-const [first, second, manifest] = plan.objects as [PlannedObject, PlannedObject, PlannedObject];
+const first = plan.objects[0] as PlannedObject;
+const manifest = plan.objects.at(-1) as PlannedObject;
 
 describe("applyPlan", () => {
   it("writes every object, reading each back, with the manifest last", async () => {
     const store = memoryStore();
     const outcomes = await applyPlan(plan, store, () => {});
-    expect([...outcomes.values()]).toEqual(["written", "written", "written"]);
+    expect([...outcomes.values()]).toEqual(plan.objects.map(() => "written"));
     expect(store.calls).toEqual([
-      `read ${first.key}`,
-      `write ${first.key}`,
-      `read ${first.key}`,
-      `read ${second.key}`,
-      `write ${second.key}`,
-      `read ${second.key}`,
+      ...plan.objects
+        .slice(0, -1)
+        .flatMap((o) => [`read ${o.key}`, `write ${o.key}`, `read ${o.key}`]),
       `write ${manifest.key}`,
       `read ${manifest.key}`,
     ]);

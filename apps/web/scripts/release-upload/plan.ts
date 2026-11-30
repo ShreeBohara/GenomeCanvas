@@ -2,7 +2,7 @@
 // Pure: no disk, no network. cli.ts reads the folder; apply.ts does the work.
 import { createHash } from "node:crypto";
 import { MANIFEST_FILE, releaseFileHeaders, releaseObjectKey } from "@genomecanvas/protocol";
-import { parseManifest } from "@genomecanvas/query";
+import { listReleaseFiles, parseManifest } from "@genomecanvas/query";
 
 export interface LocalFile {
   readonly name: string;
@@ -59,8 +59,10 @@ export function planUpload(
 
   let named: readonly { path: string; bytes: number; sha256: string }[] = [];
   try {
-    const manifest = parseManifest(JSON.parse(new TextDecoder().decode(manifestFile.bytes)));
-    named = Object.values(manifest.files);
+    const json: unknown = JSON.parse(new TextDecoder().decode(manifestFile.bytes));
+    // Refuse a manifest the app could not read, then upload every file it names.
+    parseManifest(json);
+    named = listReleaseFiles(json);
   } catch (error) {
     throw new PlanError([`${MANIFEST_FILE} cannot be read: ${(error as Error).message}`]);
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describePlan, PlanError, planUpload } from "./plan.js";
+import type { LocalFile } from "./plan.js";
 import { fakeRelease } from "./test-release.js";
 
 const options = { release: "sample", bucket: "genomecanvas-releases-staging" };
@@ -20,7 +21,9 @@ describe("planUpload", () => {
     const names = plan.objects.map((o) => o.fileName);
     expect(names.at(-1)).toBe("manifest.json");
     expect(names.slice(0, -1)).toEqual([...names.slice(0, -1)].sort());
-    expect(names).toHaveLength(3);
+    // Every file the manifest names, the vectors the app does not read yet included.
+    expect(names).toHaveLength(6);
+    expect(names.some((n) => n.startsWith("vectors."))).toBe(true);
     expect(plan.objects.map((o) => o.key)).toEqual(names.map((n) => `sample/${n}`));
   });
 
@@ -64,14 +67,13 @@ describe("planUpload", () => {
 
   it("collects every problem: a stray file, a missing file and a damaged file", () => {
     const files = fakeRelease();
-    const [manifest, proteins, points] = files as [
-      (typeof files)[0],
-      (typeof files)[0],
-      (typeof files)[0],
-    ];
+    const named = (stem: string) => files.find((f) => f.name.startsWith(stem)) as LocalFile;
+    const points = named("points.");
+    const proteins = named("proteins.");
+    const rest = files.filter((f) => f !== points && f !== proteins);
     const damaged = { ...proteins, bytes: proteins.bytes.map((b, i) => (i === 0 ? b ^ 1 : b)) };
     const problems = problemsOf(() =>
-      planUpload([manifest, damaged, { name: "notes.txt", bytes: new Uint8Array(1) }], options),
+      planUpload([...rest, damaged, { name: "notes.txt", bytes: new Uint8Array(1) }], options),
     );
     expect(problems).toEqual([
       "notes.txt is not named by the manifest",
@@ -100,10 +102,10 @@ describe("describePlan", () => {
   it("shows each object with its size and both headers, and says nothing is deleted", () => {
     const plan = planUpload(fakeRelease(), options);
     const text = describePlan(plan, "the staging account");
-    expect(text).toContain("genomecanvas-releases-staging (the staging account): 3 objects");
+    expect(text).toContain("genomecanvas-releases-staging (the staging account): 6 objects");
     expect(text).toMatch(/put if absent +sample\/points\.[0-9a-f]{16}\.bin {2}25 bytes/);
     expect(text).toMatch(/replace +sample\/manifest\.json/);
-    expect(text.match(/Cache-Control: public, max-age=31536000, immutable/g)).toHaveLength(2);
+    expect(text.match(/Cache-Control: public, max-age=31536000, immutable/g)).toHaveLength(5);
     expect(text.match(/Cache-Control: no-cache/g)).toHaveLength(1);
     expect(text).toContain("Nothing is ever deleted.");
   });
