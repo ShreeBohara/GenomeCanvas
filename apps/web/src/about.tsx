@@ -7,9 +7,10 @@ import { formatCount, formatShare } from "./format.js";
 export function WhatThisIs({ map }: { map: AtlasMap }) {
   const { placedCount, rowCount } = map.manifest;
   return (
-    <p className="text-muted text-xs" data-testid="what-this-is">
-      {formatCount(placedCount)} of the {formatCount(rowCount)} reviewed human proteins in this
-      release, placed so that proteins with similar sequences sit close together.
+    <p className="map-overview" data-testid="what-this-is">
+      {formatCount(placedCount)} of the {formatCount(rowCount)} reviewed human proteins are mapped.
+      Nearby points suggest similar sequences. Distances between far-apart groups have no biological
+      meaning.
     </p>
   );
 }
@@ -18,8 +19,8 @@ export function WhatThisIs({ map }: { map: AtlasMap }) {
 export function Trust({ map }: { map: AtlasMap }) {
   const { limits, map: description } = map.manifest;
   return (
-    <details open className="group" data-testid="trust">
-      <summary className="cursor-pointer font-semibold text-sm">How far to trust this map</summary>
+    <details className="note" data-testid="trust">
+      <summary>Method and limits</summary>
       <div className="mt-2 space-y-2 text-xs">
         <p>
           <span className="font-semibold">Positions are predicted, not measured.</span> They were
@@ -29,7 +30,7 @@ export function Trust({ map }: { map: AtlasMap }) {
         <p>
           Measured on the whole map: of each protein's ten closest neighbours by that summary,{" "}
           <span className="font-semibold">{formatShare(description.neighboursKeptAt10)}</span> are
-          among its ten closest dots here. The rest are nearby, not the very closest.
+          among its ten closest dots here.
         </p>
         <ul className="list-disc space-y-1 pl-4 text-muted">
           {limits.map((sentence) => (
@@ -53,20 +54,20 @@ export function Legend({ map }: { map: AtlasMap }) {
     return out;
   }, [map, categories.length]);
   return (
-    <section aria-labelledby="legend-title">
-      <h2 id="legend-title" className="font-semibold text-sm">
-        Colour: broad role
+    <section aria-labelledby="legend-title" className="roles-section">
+      <h2 id="legend-title" className="rail-title">
+        Protein roles
       </h2>
-      <p className="text-muted text-xs">
-        GenomeCanvas's own grouping of the keywords UniProt's curators assign; not yet reviewed by a
-        biologist. Counts are proteins on the map.
+      <p className="rail-description">
+        Colour groups mapped proteins by broad role. GenomeCanvas assigns roles from UniProt’s
+        curated keywords. These groupings await biological review.
       </p>
-      <ul className="mt-1 grid grid-cols-1 gap-x-3 text-xs" data-testid="legend">
+      <ul className="roles-list" data-testid="legend">
         {categories.map((c, i) => (
-          <li key={c.id} className="flex items-center gap-1.5">
+          <li key={c.id} className="role-row">
             <span
               aria-hidden="true"
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-line"
+              className="role-dot"
               style={{ background: `var(${classToken(c.id)})` }}
             />
             <span className="grow">{c.label}</span>
@@ -81,11 +82,9 @@ export function Legend({ map }: { map: AtlasMap }) {
 /** Each source's name, version and licence, as the licences ask. */
 export function Sources({ map }: { map: AtlasMap }) {
   return (
-    <section aria-labelledby="sources-title" className="text-muted text-xs" data-testid="sources">
-      <h2 id="sources-title" className="font-semibold text-ink text-sm">
-        Data sources
-      </h2>
-      <ul className="mt-1 space-y-1">
+    <details className="note" data-testid="sources">
+      <summary>Sources and licences</summary>
+      <ul className="source-list">
         {map.manifest.sources.map((s) => (
           <li key={s.id}>
             {s.name}, version {s.version}.{" "}
@@ -96,6 +95,6 @@ export function Sources({ map }: { map: AtlasMap }) {
           </li>
         ))}
       </ul>
-    </section>
+    </details>
   );
 }

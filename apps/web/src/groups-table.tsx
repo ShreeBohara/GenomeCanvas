@@ -11,10 +11,12 @@ export function GroupsTable({ details }: { details: ReleaseDetails }) {
   const [open, setOpen] = useState(false);
   const groups = [...details.groups].sort((a, b) => b.size - a.size || a.group - b.group);
   return (
-    <details data-testid="groups" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-semibold text-sm">
-        The map's {formatCount(groups.length)} groups, as a table
-      </summary>
+    <details
+      className="note"
+      data-testid="groups"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{formatCount(groups.length)} protein groups</summary>
       {open ? (
         <table className="mt-1 w-full text-left text-xs">
           <caption className="text-left text-muted">

@@ -100,10 +100,12 @@ describe("tokens.css", () => {
     ).toBeGreaterThanOrEqual(3);
   });
 
-  it("gives every dark-theme class 3:1 against the dark page", () => {
-    const bg = hexOf(dark, "--gc-bg") as string;
-    for (const [id, hex] of Object.entries(paletteOf(dark))) {
-      expect(contrast(hex, bg), id).toBeGreaterThanOrEqual(3);
+  it.each(THEMES)("keeps every %s class at 3:1 against the map and legend", (_, block) => {
+    for (const token of ["--gc-bg", "--gc-surface"]) {
+      const surface = hexOf(block, token) as string;
+      for (const [id, hex] of Object.entries(paletteOf(block))) {
+        expect(contrast(hex, surface), `${id} on ${token}`).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 });

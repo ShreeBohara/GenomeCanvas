@@ -22,6 +22,7 @@ test("keeps the sample notice on screen, word for word from the manifest", async
 
 test("shows every limit sentence of the release where the map is", async ({ page }) => {
   await openAtlas(page);
+  await page.getByText("Method and limits", { exact: true }).click();
   const trust = page.getByTestId("trust");
   await expect(trust).toContainText("Positions are predicted, not measured");
   for (const sentence of release.manifest.limits) await expect(trust).toContainText(sentence);
@@ -65,6 +66,7 @@ test("counts the placed proteins of each class in the legend, from the data", as
 
 test("credits each source with its name, version and licence", async ({ page }) => {
   await openAtlas(page);
+  await page.getByText("Sources and licences", { exact: true }).click();
   const sources = page.getByTestId("sources");
   for (const s of Object.values(release.manifest.sources)) {
     await expect(sources).toContainText(s.name);
@@ -80,7 +82,7 @@ test("offers the groups as a table: name or no name, size, and the terms behind 
   page,
 }) => {
   await openAtlas(page);
-  await page.getByText(/groups, as a table/).click();
+  await page.getByText(/^([\d,]+) protein groups$/).click();
   const rows = page.getByTestId("groups").locator("tbody tr");
   await expect(rows).toHaveCount(release.groups.length);
   const unnamed = release.groups.filter((g) => g.label === null).length;
@@ -92,4 +94,39 @@ test("keeps the page small: no row per protein in the document", async ({ page }
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
   const nodes = await page.evaluate(() => document.getElementsByTagName("*").length);
   expect(nodes).toBeLessThan(800);
+});
+
+test.describe("narrow atlas", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+  test("keeps the map and search available while a selected protein opens its evidence", async ({
+    page,
+  }) => {
+    const canvas = await openAtlas(page);
+    const notes = page.getByRole("button", { name: "Protein roles & map notes" });
+    await expect(notes).toHaveAttribute("aria-expanded", "false");
+    const initialMap = await canvas.boundingBox();
+    expect(initialMap?.height).toBeGreaterThan(812 / 2);
+    const search = page.getByRole("combobox", { name: "Find a protein" });
+    await search.fill("TP53");
+    await page.getByRole("option").first().tap();
+    await expect(page).toHaveURL(/focus=P04637/);
+    const selected = page.getByRole("button", { name: "Protein details · TP53" });
+    await expect(selected).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("heading", { name: "TP53" })).toBeInViewport();
+    await expect(search).toBeInViewport();
+    await selected.tap();
+    await expect(page.getByTestId("focused")).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "TP53" })).toBeInViewport();
+    await page.goBack();
+    await expect(notes).toHaveAttribute("aria-expanded", "false");
+    await notes.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("Method and limits", { exact: true }).click();
+    const methods = page.getByTestId("trust");
+    for (const sentence of release.manifest.limits) {
+      await expect(methods.getByText(sentence, { exact: true })).toBeVisible();
+    }
+    await expect(search).toBeInViewport();
+  });
 });

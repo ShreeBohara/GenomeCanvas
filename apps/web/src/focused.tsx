@@ -1,6 +1,6 @@
 import type { Rejection } from "@genomecanvas/protocol";
 import { type AtlasMap, type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { formatCount, shortName } from "./format.js";
 import { rejectionText } from "./messages.js";
 
@@ -13,13 +13,13 @@ interface FocusedProps {
 
 /** What kind of thing a value is, in words (plan section 4.10). Phase 4 gives the kinds a look. */
 function Kind({ children }: { children: string }) {
-  return <span className="block text-muted text-xs italic">{children}</span>;
+  return <span className="fact-source">{children}</span>;
 }
 
 function Fact({ term, children, kind }: { term: string; children: ReactNode; kind: string }) {
   return (
-    <div className="py-1">
-      <dt className="text-muted text-xs">{term}</dt>
+    <div className="protein-fact">
+      <dt>{term}</dt>
       <dd>
         {children}
         <Kind>{kind}</Kind>
@@ -32,6 +32,10 @@ const CURATED = "Curated: recorded by UniProt's curators.";
 
 /** The focused protein, every value with its kind. */
 export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (row >= 0) heading.current?.focus({ preventScroll: true });
+  }, [row]);
   const protein = details.proteins[row];
   if (protein === undefined) return null;
   const category = map.manifest.categories[protein.category];
@@ -39,18 +43,17 @@ export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
   const unplaced = details.unplacedByRow.get(row);
 
   return (
-    <section
-      aria-labelledby="focused-title"
-      data-testid="focused"
-      className="rounded-sm border border-line p-2"
-    >
-      <h2 id="focused-title" className="font-mono font-semibold text-base">
+    <section aria-labelledby="focused-title" data-testid="focused" className="protein-record">
+      <span className="mini-title">Selected protein</span>
+      <h2 id="focused-title" ref={heading} tabIndex={-1}>
         {protein.geneSymbol ?? "No gene symbol recorded"}
       </h2>
       <p className="text-sm">{protein.name ?? "No recommended name recorded"}</p>
-      <Kind>{CURATED}</Kind>
-      <dl className="mt-1 text-sm">
-        <Fact term="UniProt accession" kind="The entry's identifier at UniProt.">
+      <span className="evidence-tag curated" title={CURATED}>
+        Curated by UniProt
+      </span>
+      <dl className="protein-facts">
+        <Fact term="UniProt accession" kind="Curated UniProt entry.">
           <a
             className="font-mono underline"
             href={`https://www.uniprot.org/uniprotkb/${protein.accession}/entry`}
@@ -71,7 +74,7 @@ export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
         </Fact>
         <Fact
           term="UniProt annotation score"
-          kind="How much is recorded about this protein, not how reliable it is."
+          kind="Curated by UniProt. How much is recorded about this protein, not how reliable it is."
         >
           {protein.annotationScore === null ? "Not recorded" : `${protein.annotationScore} of 5`}
         </Fact>
@@ -99,7 +102,7 @@ export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
             </Fact>
           </>
         ) : (
-          <div className="py-1" data-testid="not-on-map">
+          <div className="protein-fact" data-testid="not-on-map">
             <dt className="text-muted text-xs">Place on the map</dt>
             <dd>
               <p className="font-semibold">Not on the map.</p>

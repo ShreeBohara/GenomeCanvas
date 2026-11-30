@@ -20,19 +20,16 @@ export function UnplacedList({ map, details, onFocusAccession }: UnplacedListPro
   const missing = map.manifest.rowCount - map.manifest.placedCount;
   if (missing === 0) return null;
   return (
-    <section data-testid="unplaced">
+    <section className="note" data-testid="unplaced">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        className="w-full rounded-sm border border-line px-2 py-1.5 text-left text-sm hover:bg-canvas"
+        className="unplaced-toggle"
         onClick={() => setOpen((o) => !o)}
       >
         <span className="font-semibold">
           {formatCount(missing)} {missing === 1 ? "protein is" : "proteins are"} not on the map
-        </span>
-        <span className="block text-muted text-xs">
-          They have no embedding, so they have no place. {open ? "Hide the list." : "Show why."}
         </span>
       </button>
       <div id={id} hidden={!open}>

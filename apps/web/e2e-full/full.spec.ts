@@ -55,7 +55,7 @@ test("shows a q-value stored as 0 as below 1e-300, never as 0", async ({ page })
   expect(full().groups.some((g) => g.terms.some((t) => t.q_value === 0))).toBe(true);
   await openAtlas(page);
   await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 30_000 });
-  await page.getByText(/groups, as a table/).click();
+  await page.getByText(/^([\d,]+) protein groups$/).click();
   const table = page.getByTestId("groups");
   await expect(table).toContainText("q below 1e-300");
   await expect(table).not.toContainText(/q 0(\)|;|$)/);

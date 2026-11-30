@@ -34,15 +34,15 @@
   --gc-duration-slow: 360ms;
 
   /* Light theme. */
-  --gc-bg: #f6f7f9;
-  --gc-surface: #ffffff;
-  --gc-text: #15181d;
-  --gc-text-muted: #4a5260;
-  --gc-border: #d5d9e0;
-  --gc-accent: #2155c9;
-  --gc-focus: #2155c9;
-  --gc-point-outline: #15181d;
-  --gc-point-highlight: #15181d;
+  --gc-bg: #f6f6f1;
+  --gc-surface: #fffefa;
+  --gc-text: #252923;
+  --gc-text-muted: #565e54;
+  --gc-border: #d9dcd2;
+  --gc-accent: #235d54;
+  --gc-focus: #235d54;
+  --gc-point-outline: #252923;
+  --gc-point-highlight: #252923;
 
   /*
    * Colour classes, one token per class id in a release's `categories`. Eight
@@ -51,30 +51,30 @@
    * Chosen by a computed search, starting from Paul Tol's muted scheme, for the
    * largest CIEDE2000 distance between the closest two classes under normal
    * vision and simulated protanopia, deuteranopia and tritanopia (Machado et
-   * al. 2009); colour-vision.test.ts holds the palette to it. Phase 4 refines it.
+   * al. 2009). Both themes also require 3:1 against the map and the legend.
    */
-  --gc-class-signalling_molecule: #968d0a; /* olive */
-  --gc-class-channel_transporter: #067017; /* green */
-  --gc-class-receptor: #d7b92f; /* gold */
-  --gc-class-immune: #ba6b68; /* rose */
-  --gc-class-gene_regulation: #b22263; /* crimson */
-  --gc-class-enzyme: #3192d0; /* blue */
-  --gc-class-rna_translation: #14d495; /* mint */
-  --gc-class-structural: #5852bd; /* indigo */
-  --gc-class-other: #7e8085; /* grey */
-  --gc-class-not_classified: #bfc1c5; /* pale grey: recedes into the page */
+  --gc-class-signalling_molecule: #6d6e0e; /* olive */
+  --gc-class-channel_transporter: #11561d; /* green */
+  --gc-class-receptor: #aa8912; /* gold */
+  --gc-class-immune: #c95551; /* rose */
+  --gc-class-gene_regulation: #a22951; /* crimson */
+  --gc-class-enzyme: #298df1; /* blue */
+  --gc-class-rna_translation: #349771; /* mint */
+  --gc-class-structural: #5857b4; /* indigo */
+  --gc-class-other: #676f6d; /* grey */
+  --gc-class-not_classified: #898d93; /* the lighter neutral */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --gc-bg: #0f1115;
-    --gc-surface: #181b21;
-    --gc-text: #e8eaee;
-    --gc-text-muted: #a3abb8;
-    --gc-border: #2c313a;
-    --gc-accent: #7aa2ff;
-    --gc-focus: #7aa2ff;
-    --gc-point-outline: #0f1115;
+    --gc-bg: #101312;
+    --gc-surface: #181b1a;
+    --gc-text: #eaece7;
+    --gc-text-muted: #aab3ab;
+    --gc-border: #333934;
+    --gc-accent: #9bd8c8;
+    --gc-focus: #9bd8c8;
+    --gc-point-outline: #101312;
     --gc-point-highlight: #ffffff;
 
     /* The same hue family per class as the light theme, lighter for a dark page. */

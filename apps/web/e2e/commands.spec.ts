@@ -23,6 +23,9 @@ test("finds TP53 from the keyboard: focused, in the address, restored on reload,
   await expect(page).toHaveURL(new RegExp(`[?&]focus=${TP53}`));
   const focused = page.getByTestId("focused");
   await expect(focused.getByRole("heading")).toHaveText("TP53");
+  await expect(focused.getByRole("heading")).toBeFocused();
+  await expect(page.getByTestId("focus-pin")).toBeVisible();
+  await expect(page.getByTestId("focus-pin")).toHaveText("TP53");
   await expect(focused.getByRole("link", { name: TP53 })).toHaveAttribute(
     "href",
     `https://www.uniprot.org/uniprotkb/${TP53}/entry`,
@@ -56,6 +59,7 @@ test("finds titin: it is not on the map, the release says why, and the camera st
   const note = page.getByTestId("not-on-map");
   await expect(note).toContainText("Not on the map.");
   await expect(note).toContainText(reason);
+  await expect(page.getByTestId("focus-pin")).toBeHidden();
   await page.waitForTimeout(500);
   expect(await canvas.getAttribute("data-camera")).toBe(before);
 });
@@ -144,4 +148,29 @@ test.describe("without reduced motion", () => {
     // Where it was, at least one position on the way, and where it ends.
     expect((await recordedCameras(page)).length).toBeGreaterThanOrEqual(3);
   });
+});
+
+test("scrolls the active keyboard search result into the list's visible area", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openAtlas(page);
+  const search = page.getByRole("combobox");
+  await expect(search).toBeEnabled();
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await search.fill("a");
+  const last = page.getByRole("option").last();
+  const results = page.getByRole("listbox");
+  const box = await results.boundingBox();
+  if (!box) throw new Error("No search results");
+  const bottom = box.y + box.height;
+  expect((await last.boundingBox())?.y).toBeGreaterThanOrEqual(bottom);
+  for (let i = 1; i < (await page.getByRole("option").count()); i++)
+    await search.press("ArrowDown");
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(async () => {
+      const option = await last.boundingBox();
+      return option ? Math.round(option.y + option.height) : Infinity;
+    })
+    .toBeLessThanOrEqual(Math.ceil(bottom));
 });

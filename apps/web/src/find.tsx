@@ -1,5 +1,5 @@
 import { createProteinSearch, type ReleaseDetails } from "@genomecanvas/query";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatCount, shortName } from "./format.js";
 
 interface FindProps {
@@ -18,6 +18,28 @@ const LIMIT = 8;
  */
 export function Find({ details, categoryLabels, onChoose }: FindProps) {
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const find = (event: KeyboardEvent) => {
+      if (
+        event.key === "/" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !(
+          event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.matches("input, textarea, select"))
+        )
+      ) {
+        if (!field.current || field.current.disabled) return;
+        event.preventDefault();
+        field.current.focus();
+        field.current.select();
+      }
+    };
+    document.addEventListener("keydown", find);
+    return () => document.removeEventListener("keydown", find);
+  }, []);
   const listId = `${id}-results`;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -32,8 +54,14 @@ export function Find({ details, categoryLabels, onChoose }: FindProps) {
   );
   const showing = open && query.trim() !== "";
 
+  useEffect(() => {
+    if (showing)
+      document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [showing, listId, active]);
+
   const choose = (row: number) => {
     onChoose(row);
+    setQuery("");
     setOpen(false);
   };
 
@@ -46,12 +74,14 @@ export function Find({ details, categoryLabels, onChoose }: FindProps) {
         : `${formatCount(result.total)} ${result.total === 1 ? "protein matches" : "proteins match"}.`;
 
   return (
-    <div className="relative">
-      <label htmlFor={`${id}-input`} className="font-semibold text-sm">
+    <div className="protein-search">
+      <span className="search-glyph" aria-hidden="true" />
+      <label htmlFor={`${id}-input`} className="sr-only">
         Find a protein
       </label>
       <input
         id={`${id}-input`}
+        ref={field}
         type="search"
         role="combobox"
         aria-expanded={showing && result.rows.length > 0}
@@ -65,8 +95,10 @@ export function Find({ details, categoryLabels, onChoose }: FindProps) {
         spellCheck={false}
         disabled={details === null}
         value={query}
-        placeholder={details === null ? "" : "Gene, protein name or UniProt accession"}
-        className="mt-1 w-full rounded-sm border border-line bg-canvas px-2 py-1.5 text-sm disabled:opacity-60"
+        placeholder={
+          details === null ? "Waiting for protein names…" : "Find a gene, protein or accession"
+        }
+        className="search-input"
         onChange={(event) => {
           setQuery(event.target.value);
           setActive(0);
@@ -93,6 +125,7 @@ export function Find({ details, categoryLabels, onChoose }: FindProps) {
           }
         }}
       />
+      <kbd className="search-shortcut">/</kbd>
       <p id={`${id}-hint`} className="sr-only">
         {details === null
           ? "Available once the protein names have arrived."
@@ -101,13 +134,11 @@ export function Find({ details, categoryLabels, onChoose }: FindProps) {
       <p aria-live="polite" className="sr-only" data-testid="find-announcement">
         {announcement}
       </p>
+      {showing && result.rows.length === 0 ? (
+        <p className="search-empty">No protein matches.</p>
+      ) : null}
       {showing && result.rows.length > 0 ? (
-        <div
-          id={listId}
-          role="listbox"
-          aria-label="Matching proteins"
-          className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-sm border border-line bg-surface shadow-md"
-        >
+        <div id={listId} role="listbox" aria-label="Matching proteins" className="search-results">
           {result.rows.map((row, i) => {
             const p = details?.proteins[row];
             if (p === undefined) return null;
@@ -119,7 +150,7 @@ export function Find({ details, categoryLabels, onChoose }: FindProps) {
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={i === active}
-                className={`cursor-pointer px-2 py-1.5 text-sm ${i === active ? "bg-canvas" : ""}`}
+                className="search-result"
                 // Keep focus in the input, so a click chooses before the list closes on blur.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(row)}

@@ -17,8 +17,6 @@ interface AtlasViewProps {
   readonly onProblem: (problem: Problem) => void;
   /** The first frame with the map on it has been drawn. */
   readonly onPainted: () => void;
-  /** The panel floating over the map; the map fits and focuses around it. */
-  readonly panel: HTMLElement | null;
 }
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -27,19 +25,6 @@ const LABEL_FONT = "600 12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-
 const LABEL_HEIGHT = 18;
 // A press that moves further than this is a drag of the map, not a click on a protein.
 const CLICK_SLOP = 4;
-// Space kept between the panel and the map's content.
-const PANEL_GAP = 8;
-
-/** What the panel covers: a column on the left on wide screens, a band across the top on narrow ones. */
-function insetsFor(canvas: DOMRect, panel: DOMRect | null) {
-  const none = { left: 0, top: 0, right: 0, bottom: 0 };
-  if (panel === null || panel.width === 0) return none;
-  if (panel.width < canvas.width * 0.6) {
-    return { ...none, left: Math.max(0, panel.right - canvas.left + PANEL_GAP) };
-  }
-  return { ...none, top: Math.max(0, panel.bottom - canvas.top + PANEL_GAP) };
-}
-
 // Started as soon as this module loads, so the engine chunk downloads while the
 // release is still arriving.
 const enginePromise = import("@genomecanvas/engine");
@@ -82,11 +67,11 @@ export function AtlasView({
   onChoose,
   onProblem,
   onPainted,
-  panel,
 }: AtlasViewProps) {
   const search = useSearch({ from: "/" });
   const surfaceRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pinRef = useRef<HTMLSpanElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const groupLayerRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<Atlas | null>(null);
@@ -160,7 +145,22 @@ export function AtlasView({
       focus === null
         ? []
         : [{ left: focus.x - 12, top: focus.y - 12, right: focus.x + 12, bottom: focus.y + 12 }];
-    const placed = new Map(engine.placeLabels(candidates, area, reserved).map((p) => [p.key, p]));
+    const pin = pinRef.current;
+    if (pin !== null) {
+      pin.hidden =
+        focus === null || focus.x < 0 || focus.y < 0 || focus.x > width || focus.y > height;
+      if (!pin.hidden && focus !== null) {
+        const flip = focus.x + 14 + pin.offsetWidth > width;
+        const left = focus.x + (flip ? -14 - pin.offsetWidth : 14);
+        const top = focus.y - pin.offsetHeight / 2;
+        pin.dataset.flip = String(flip);
+        pin.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+        reserved.push({ left, top, right: left + pin.offsetWidth, bottom: top + pin.offsetHeight });
+      }
+    }
+    const placed = new Map(
+      engine.placeLabels(candidates, area, reserved, width < 600 ? 27 : 43).map((p) => [p.key, p]),
+    );
     const children = layer.children;
     for (let i = 0; i < children.length; i++) {
       const element = children[i] as HTMLElement;
@@ -223,14 +223,12 @@ export function AtlasView({
 
         const resize = () => {
           const rect = canvas.getBoundingClientRect();
-          atlas.setInsets(insetsFor(rect, panel?.getBoundingClientRect() ?? null));
           atlas.resize(rect.width, rect.height, window.devicePixelRatio || 1);
         };
         resize();
         atlas.setPoints(points);
         const observer = new ResizeObserver(resize);
         observer.observe(canvas);
-        if (panel !== null) observer.observe(panel);
         cleanups.push(() => observer.disconnect());
 
         const reducedMotion = window.matchMedia(REDUCED_MOTION);
@@ -261,7 +259,7 @@ export function AtlasView({
       disposed = true;
       for (const cleanup of cleanups.reverse()) cleanup();
     };
-  }, [points, map, onProblem, onPainted, placeHoverLabel, placeGroupLabels, search.measure, panel]);
+  }, [points, map, onProblem, onPainted, placeHoverLabel, placeGroupLabels, search.measure]);
 
   // The camera follows the focus. The engine decides how; under reduced motion it jumps.
   useEffect(() => {
@@ -289,6 +287,7 @@ export function AtlasView({
 
   const hoveredProtein = hovered >= 0 || keyboard ? proteinAt(active) : undefined;
   const categories = map.manifest.categories;
+  const focusedProtein = proteinAt(focusedRow);
   const centredProtein = keyboard ? proteinAt(centred) : undefined;
 
   const local = (event: { clientX: number; clientY: number }) => {
@@ -346,16 +345,15 @@ export function AtlasView({
         className="pointer-events-none absolute inset-0 overflow-hidden"
       >
         {specs.map((spec) => (
-          <span
-            key={spec.group.group}
-            hidden
-            data-testid="group-label"
-            className="absolute top-0 left-0 whitespace-nowrap rounded-sm bg-surface/80 px-1 font-semibold text-[12px] text-ink leading-[18px]"
-          >
+          <span key={spec.group.group} hidden data-testid="group-label" className="group-label">
             {spec.group.label}
           </span>
         ))}
       </div>
+
+      <span className="focus-pin" data-testid="focus-pin" ref={pinRef} aria-hidden="true" hidden>
+        {focusedProtein ? shortName(focusedProtein) : ""}
+      </span>
 
       {keyboard ? (
         <div
@@ -378,7 +376,7 @@ export function AtlasView({
         ) : null}
       </div>
 
-      <div className="absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-md border border-line bg-surface sm:right-4 sm:bottom-4">
+      <div className="map-tools">
         <MapButton label="Zoom in" onClick={() => atlasRef.current?.zoomBy(1.25)}>
           +
         </MapButton>
@@ -403,13 +401,7 @@ function MapButton({
   children: string;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="grid h-9 w-9 place-items-center border-line text-lg not-last:border-b hover:bg-canvas"
-    >
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="map-tool">
       <span aria-hidden="true">{children}</span>
     </button>
   );

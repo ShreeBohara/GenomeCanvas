@@ -37,7 +37,7 @@ test("the counts on the page are the release's", async ({ page }) => {
   for (const [i, n] of altered.classCounts.entries()) {
     await expect(items.nth(i)).toHaveText(`${real.manifest.categories[i]?.label}${count(n)}`);
   }
-  await page.getByText(/groups, as a table/).click();
+  await page.getByText(/^([\d,]+) protein groups$/).click();
   await expect(page.getByTestId("groups").locator("tbody tr")).toHaveCount(altered.groupCount);
 });
 
@@ -45,6 +45,7 @@ test("the measured share, the method, the limits and the notice are the release'
   page,
 }) => {
   await openAtlas(page);
+  await page.getByText("Method and limits", { exact: true }).click();
   const trust = page.getByTestId("trust");
   await expect(trust).toContainText(altered.share);
   await expect(trust).not.toContainText("53%");
@@ -56,6 +57,7 @@ test("the measured share, the method, the limits and the notice are the release'
 
 test("each source's name, version and licence are the release's", async ({ page }) => {
   await openAtlas(page);
+  await page.getByText("Sources and licences", { exact: true }).click();
   const sources = page.getByTestId("sources");
   for (const s of altered.sources) {
     await expect(sources).toContainText(`${s.name}, version ${s.version}.`);

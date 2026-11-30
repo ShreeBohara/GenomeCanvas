@@ -1,9 +1,10 @@
 import { classesWithoutColour } from "@genomecanvas/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Legend, Sources, Trust, WhatThisIs } from "./about.js";
 import { AtlasView } from "./atlas-view.js";
 import { Find } from "./find.js";
 import { Focused, Refused } from "./focused.js";
+import { shortName } from "./format.js";
 import { GroupsTable } from "./groups-table.js";
 import { DETAILS_UNAVAILABLE, type Problem, problemText } from "./messages.js";
 import { UnplacedList } from "./unplaced-list.js";
@@ -13,8 +14,10 @@ import { useView } from "./use-view.js";
 export function AtlasPage() {
   const { state, startDetails, retryDetails } = useRelease();
   const [drawProblem, setDrawProblem] = useState<Problem | null>(null);
-  // A callback ref, so the map learns of the panel once it exists.
-  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [disclosure, setDisclosure] = useState<{ accession: string | null; open: boolean } | null>(
+    null,
+  );
+  const notesBody = useRef<HTMLDivElement>(null);
   const details =
     state.status === "ready" && state.details.status === "ready" ? state.details.details : null;
   const view = useView(details);
@@ -47,7 +50,12 @@ export function AtlasPage() {
   const { issue } = view;
 
   const focusAccession = useCallback(
-    (accession: string) => issue({ type: "focus", entity: accession }),
+    (accession: string) => {
+      if (issue({ type: "focus", entity: accession })?.ok) {
+        setDisclosure({ accession, open: true });
+        notesBody.current?.scrollTo(0, 0);
+      }
+    },
     [issue],
   );
   const focusRow = useCallback(
@@ -59,136 +67,137 @@ export function AtlasPage() {
     [details, focusAccession],
   );
 
-  if (state.status === "loading") {
-    return (
-      <main className="relative h-full w-full bg-canvas text-ink">
-        <Centred>Loading the protein map…</Centred>
-      </main>
-    );
-  }
-  if (state.status === "failed") {
-    return (
-      <main className="relative h-full w-full bg-canvas text-ink">
-        <Failure problem={state.problem} />
-      </main>
-    );
-  }
+  const selected = details?.proteins[view.focusedRow];
+  const accession = selected?.accession ?? null;
+  const notesOpen = disclosure?.accession === accession ? disclosure.open : selected !== undefined;
+  useEffect(() => {
+    if (selected) notesBody.current?.scrollTo(0, 0);
+  }, [selected]);
 
-  const { map } = state;
-  const problem: Problem | null = uncolourable ? "unknown_classes" : drawProblem;
-  const categoryLabels = map.manifest.categories.map((c) => c.label);
+  const map = state.status === "ready" ? state.map : null;
+  const problem: Problem | null =
+    state.status === "failed" ? state.problem : uncolourable ? "unknown_classes" : drawProblem;
 
   return (
-    <main className="relative h-full w-full overflow-hidden bg-canvas text-ink">
-      {problem === null ? (
-        <AtlasView
-          map={map}
-          details={details}
-          focusedRow={view.focusedRow}
-          onChoose={focusRow}
-          onProblem={onProblem}
-          onPainted={startDetails}
-          panel={panel}
-        />
-      ) : null}
-
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex max-h-[48%] flex-col sm:inset-x-auto sm:top-4 sm:bottom-4 sm:left-4 sm:max-h-none sm:w-80">
-        <div
-          ref={setPanel}
-          className="pointer-events-auto flex min-h-0 flex-col gap-3 overflow-y-auto rounded-md border border-line bg-surface p-3"
-        >
-          <header>
-            <h1 className="font-semibold text-base leading-tight">GenomeCanvas</h1>
-            <WhatThisIs map={map} />
-          </header>
-
-          {map.manifest.sampleNotice ? (
-            <p
-              data-testid="sample-notice"
-              className="rounded-sm border border-line bg-canvas px-2 py-1 text-xs"
-            >
-              {map.manifest.sampleNotice}
-            </p>
-          ) : null}
-
-          {state.details.status === "unavailable" ? (
-            <div
-              role="alert"
-              className="rounded-sm border border-line p-2 text-sm"
-              data-testid="details-unavailable"
-            >
-              <p>{DETAILS_UNAVAILABLE}</p>
-              <button
-                type="button"
-                className="mt-2 rounded-sm border border-line px-3 py-1 text-sm hover:bg-canvas"
-                onClick={retryDetails}
-              >
-                Try again
-              </button>
-            </div>
-          ) : null}
-          {state.details.status === "loading" ? (
-            <p role="status" className="text-muted text-xs">
-              Loading protein names…
-            </p>
-          ) : null}
-
-          <Find details={details} categoryLabels={categoryLabels} onChoose={focusRow} />
-
-          {view.rejection !== null ? <Refused rejection={view.rejection} /> : null}
-          {details !== null && view.focusedRow >= 0 ? (
-            <Focused
-              map={map}
-              details={details}
-              row={view.focusedRow}
-              onFocusAccession={focusAccession}
-            />
-          ) : null}
-
-          <UnplacedList map={map} details={details} onFocusAccession={focusAccession} />
-          <Trust map={map} />
-          <Legend map={map} />
-          {details !== null ? <GroupsTable details={details} /> : null}
-          <Sources map={map} />
+    <main className="atlas-shell">
+      <header className="masthead">
+        <div className="wordmark">
+          <span className="brand-mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          GenomeCanvas
         </div>
-      </div>
-
-      {problem !== null ? <Failure problem={problem} /> : null}
+        <Find
+          details={details}
+          categoryLabels={map?.manifest.categories.map((c) => c.label) ?? []}
+          onChoose={focusRow}
+        />
+      </header>
+      {map === null ? (
+        <div className="atlas-status">
+          {problem === null ? (
+            <p role="status">Loading the protein map…</p>
+          ) : (
+            <Failure problem={problem} />
+          )}
+        </div>
+      ) : (
+        <div className="atlas-workspace">
+          <section className="map-column" aria-labelledby="map-title">
+            <div className="map-heading">
+              <p className="mini-title">
+                <i lang="la">Homo sapiens</i>
+              </p>
+              <h1 id="map-title">Human proteome</h1>
+              <WhatThisIs map={map} />
+              {map.manifest.sampleNotice ? (
+                <p data-testid="sample-notice" className="sample-notice">
+                  {map.manifest.sampleNotice}
+                </p>
+              ) : null}
+            </div>
+            {view.rejection !== null ? <Refused rejection={view.rejection} /> : null}
+            {state.status === "ready" && state.details.status === "unavailable" ? (
+              <div role="alert" className="release-warning" data-testid="details-unavailable">
+                <p>{DETAILS_UNAVAILABLE}</p>
+                <button type="button" className="underline" onClick={retryDetails}>
+                  Try again
+                </button>
+              </div>
+            ) : null}
+            <div className="map-field">
+              {problem === null ? (
+                <AtlasView
+                  map={map}
+                  details={details}
+                  focusedRow={view.focusedRow}
+                  onChoose={focusRow}
+                  onProblem={onProblem}
+                  onPainted={startDetails}
+                />
+              ) : (
+                <Failure problem={problem} />
+              )}
+            </div>
+            <div className="map-caption">
+              <span className="evidence-tag predicted">Predicted positions</span>
+              <span className="map-operation">Select a protein to see its evidence</span>
+            </div>
+          </section>
+          <aside
+            className="atlas-notes"
+            data-open={notesOpen}
+            aria-label="Protein roles and map notes"
+          >
+            <button
+              type="button"
+              className="notes-handle"
+              aria-expanded={notesOpen}
+              aria-controls="atlas-notes-body"
+              onClick={() => setDisclosure({ accession, open: !notesOpen })}
+            >
+              {selected ? `Protein details · ${shortName(selected)}` : "Protein roles & map notes"}
+            </button>
+            <div id="atlas-notes-body" className="notes-body" ref={notesBody}>
+              {details !== null && view.focusedRow >= 0 ? (
+                <Focused
+                  map={map}
+                  details={details}
+                  row={view.focusedRow}
+                  onFocusAccession={focusAccession}
+                />
+              ) : null}
+              <Legend map={map} />
+              <div className="notes-section">
+                <h2 className="rail-title">Map notes</h2>
+                <Trust map={map} />
+                <UnplacedList map={map} details={details} onFocusAccession={focusAccession} />
+                {details !== null ? <GroupsTable details={details} /> : null}
+                <Sources map={map} />
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </main>
-  );
-}
-
-function Centred({ children }: { children: string }) {
-  return (
-    <div role="status" className="absolute inset-0 grid place-items-center p-6 text-muted text-sm">
-      {children}
-    </div>
   );
 }
 
 function Failure({ problem }: { problem: Problem }) {
   const { title, body } = problemText(problem);
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
-      <section
-        role="alert"
-        aria-labelledby="failure-title"
-        className="pointer-events-auto max-w-md rounded-md border border-line bg-surface p-6"
-      >
-        <h2 id="failure-title" className="font-semibold text-lg">
-          {title}
-        </h2>
-        <p className="mt-2 text-muted text-sm">{body}</p>
-        {problem === "unreachable" || problem === "damaged" ? (
-          <button
-            type="button"
-            className="mt-4 rounded-sm border border-line px-3 py-1.5 text-sm hover:bg-canvas"
-            onClick={() => window.location.reload()}
-          >
-            Try again
-          </button>
-        ) : null}
-      </section>
-    </div>
+    <section role="alert" aria-labelledby="failure-title" className="atlas-failure">
+      <h2 id="failure-title" className="rail-title">
+        {title}
+      </h2>
+      <p>{body}</p>
+      {problem === "unreachable" || problem === "damaged" ? (
+        <button className="underline" type="button" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      ) : null}
+    </section>
   );
 }

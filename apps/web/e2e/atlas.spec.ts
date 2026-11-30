@@ -129,7 +129,9 @@ test("passes an automated accessibility audit, with every panel open", async ({ 
   );
   await expect(page.getByTestId("focused")).toBeVisible();
   await page.getByRole("button", { name: /not on the map/ }).click();
-  await page.getByText(/groups, as a table/).click();
+  await page.getByText(/^([\d,]+) protein groups$/).click();
+  await page.getByText("Method and limits", { exact: true }).click();
+  await page.getByText("Sources and licences", { exact: true }).click();
   await page.getByLabel("Find a protein").fill("a");
   expect(await axeViolations(page)).toEqual([]);
 });
@@ -140,7 +142,7 @@ test("answers the health check", async ({ request }) => {
   expect(await response.json()).toEqual({ status: "ok" });
 });
 
-test("fits every placed protein beside the panel again after the window is resized", async ({
+test("fits every placed protein within the map again after the window is resized", async ({
   page,
 }) => {
   const canvas = await openAtlas(page);
@@ -151,21 +153,17 @@ test("fits every placed protein beside the panel again after the window is resiz
     .not.toBe(before[2]);
   const [cx, cy, zoom] = cameraOf(await canvas.getAttribute("data-camera"));
   const box = await canvas.boundingBox();
-  const panel = await page
-    .getByRole("heading", { name: "GenomeCanvas" })
-    .locator("../..")
-    .boundingBox();
-  if (box === null || panel === null) throw new Error("no box");
+  const notes = await page.getByRole("button", { name: "Protein roles & map notes" }).boundingBox();
+  if (box === null || notes === null) throw new Error("no box");
   expect(box.width).toBe(360);
-  // On a narrow screen the panel is a band across the top; the map fits below it.
-  const top = panel.y + panel.height - box.y;
+  expect(box.y + box.height).toBeLessThanOrEqual(notes.y);
   for (let i = 0; i < release.rowCount; i++) {
     if (!isPlacedRow(release, i)) continue;
     const sx = ((release.x[i] as number) - cx) * zoom + box.width / 2;
     const sy = box.height / 2 - ((release.y[i] as number) - cy) * zoom;
     expect(sx).toBeGreaterThan(0);
     expect(sx).toBeLessThan(box.width);
-    expect(sy).toBeGreaterThan(top);
+    expect(sy).toBeGreaterThan(0);
     expect(sy).toBeLessThan(box.height);
   }
 });
