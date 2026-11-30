@@ -4,6 +4,14 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### Lead takeover, 2026-11-30
+
+- Verified local and remote `v2` at `9dfcaa9`. Repeated `corepack pnpm check:all`. All 344 TypeScript, 220 Python and 45 browser tests passed. The offline sample passed 57 data checks. First-load JS was 107.9 KB gzip.
+- Rebuilt the full release from the locked downloads with an empty stage cache. The build printed 57 checks passed and 0 failed in 59.8 seconds. Recursive byte comparisons matched both the earlier table output and all six atlas files. An independent binary decode and JSON join confirmed 20,429 rows, 20,324 placed, exactly 105 missing rows with the right accession and a reason, 135 groups, 127 named. All five data-file hashes and sizes matched the manifest.
+- Ran the full app through the local Worker. At 1440 × 900 and 375 × 812, in light and dark, the canvas drew 20,324 instances in one call. The phone started with 14 simultaneous group names and a panel covering nearly half the height. Desktop started with 61 group labels. TP53 search, focus, reload and Back worked on both sizes. These are local observations.
+- Work orders under `docs/build/briefs/` cover the map marks (GPT-6.2 Sol, medium), the reading layout (GPT-6.2 Astra, high), and an independent direction review (GPT-6.2 Sol, medium). Each worker used a separate v2 clone. Decision 14 moves a local sourced walkthrough ahead of broader data and renderer work.
+
+
 ### 2E, verified 2026-11-29
 
 Run by the orchestrator in a fresh clone of `v2`, first at `3c9f8d1` and again at `98ca675` after the fixes below, separately from the build session's own runs.

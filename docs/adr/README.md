@@ -18,3 +18,4 @@ A decision changes by adding a new record that supersedes the old one.
 | [11](0011-tooling.md) | pnpm, Biome, Vitest, Playwright, uv, ruff, mypy, pytest | Accepted |
 | [12](0012-pinned-derived-artifacts.md) | Derived results that cannot be reproduced bit for bit are pinned | Accepted |
 | [13](0013-the-first-command.md) | The first command: `focus`, validated against the release, carried in the address | Accepted |
+| [14](0014-test-a-sourced-trail-early.md) | Readable atlas, then one sourced walkthrough and an early reader test | Accepted |

@@ -2,7 +2,7 @@
 
 **This is the single source of truth.** Whoever picks the project up, person or agent, of any make, starts here. It says what the project is, what the owner wants, where it stands, what comes next and what is still open. It is short on purpose and points to the detail.
 
-Last brought up to date on **2026-11-29** by the outgoing lead (a Claude session), which then stopped and handed the project to a new lead in the owner's Codex app. If you are that lead, this file is now yours to keep current. If this file and the code disagree, the code is right and this file is stale: fix it.
+Updated **2026-11-30** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
 
 ## 1. What this is
 
@@ -10,7 +10,7 @@ GenomeCanvas is a free, open atlas of the human proteome: all 20,429 reviewed hu
 
 Version 1 (54 proteins, Next.js and FastAPI) is frozen on branch `legacy`. Version 2 is a rebuild from scratch on branch `v2`. Its architecture in one line: **compute offline, serve immutable files, query in the browser, keep one small Worker.** There is no database and no backend server.
 
-Why this shape: a review in November 2026 found that "a protein universe with an AI guide" had been overtaken by funded teams. What was still open ground was the walkthrough: an answer as a typed, replayable script of interface actions with its evidence attached. That is the product. The reasoning is in sections 1 and 2 of the plan and in `reports/`.
+The working product today is the map. The hypothesis to test is whether following a short path through it and checking the evidence helps someone explain a protein to another person. Interactive molecular stories already exist. [Decision 14](docs/adr/0014-test-a-sourced-trail-early.md) explains our next test.
 
 ## 2. What the owner wants
 
@@ -25,16 +25,14 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**Handed over on 2026-11-29.** The previous lead stopped everything it had running; section 11 says what was stopped and what is saved where. What follows is the state it left.
+The incoming lead verified the handoff at `9dfcaa9` on 2026-11-30. The local full check passed with 344 TypeScript, 220 Python and 45 browser tests. The full map rendered 20,324 proteins in one draw call in all four phone/desktop and light/dark views. A separate read of the release matched every missing row and its reason, all five file hashes, 135 groups and 127 labels. Searching for TP53, reloading its link and using Back worked. The interface milestone below is in progress.
 
-Phase 1 (foundations) is built. Phase 2 (real data) is about half done. **Nothing is deployed**, because the owner has not yet created the Cloudflare account. All work is on branch `v2`, pushed, with a draft pull request into `main` (number 5) that must not be merged without the owner.
+Work is on `v2`. The project has a working local app and a draft pull request into `main` (number 5). The first public deployment needs the owner’s approval and Cloudflare setup.
 
-What exists, each part checked independently by the lead after it was built:
-
-- **The app** (`apps/web`, `packages/*`) draws the real proteome: 20,324 of the 20,429 proteins on a similarity map, in one draw call, with group names from the data. A reader can find a protein by gene, name or accession and focus it; the focus is in the address, so any state is a link. A panel says what the map is, how far to trust it, and why 105 proteins are not on it. React 19, Vite, TanStack Router, Tailwind 4, three.js on WebGL 2, one Cloudflare Worker (Hono) serving the app and the data route.
+- **The app** (`apps/web`, `packages/*`) draws the real proteome: 20,324 of the 20,429 proteins on a similarity map, in one draw call, with group names from the data. A reader can find a protein by gene, name or accession and focus it; a focus is in the address, so a link restores the selected protein. A panel says what the map is, how far to trust it, and why 105 proteins are not on it. React 19, Vite, TanStack Router, Tailwind 4, three.js on WebGL 2, one Cloudflare Worker (Hono) serving the app and the data route.
 - **The pipeline** (`forge/`, Python) builds 21 checked tables for every reviewed human protein from UniProt and HGNC, and the atlas release the app reads: positions, colour classes, 135 groups (127 named by a statistical test), search vectors, and the unplaced list with reasons. A full build takes about a minute and is byte-identical on macOS and on GitHub's Linux runner. 57 data checks run in every build.
 - **Delivery.** CI on every push (lint, types, tests, browser tests, Lighthouse, a dry-run deploy); deploy and preview workflows that wait only for two repository secrets; cloud resources described in OpenTofu.
-- **By the numbers** at the last verified commit: 344 TypeScript tests, 220 Python tests, 45 browser tests; first-load JavaScript 107.9 KB gzipped against a 150 KB budget; the whole map painted about 0.1 s after navigation when served locally; 5 to 7 ms to draw a frame of 20,324 points on an Apple M3 Pro.
+- **Performance at the 2E handoff** (timings from the previous lead on local hardware): 344 TypeScript tests, 220 Python tests, 45 browser tests; first-load JavaScript 107.9 KB gzipped against a 150 KB budget; the whole map painted about 0.1 s after navigation when served locally; 5 to 7 ms to draw a frame of 20,324 points on an Apple M3 Pro.
 
 | Step | What | State |
 |---|---|---|
@@ -52,28 +50,24 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 
 ## 4. What comes next
 
-This is the outgoing lead's recommendation. The incoming lead decides, and says why if it differs.
+1. **Make the atlas readable.** Deliver a responsive search, map and protein inspector with clear evidence and less crowding at whole-map zoom. Gate it on the full local suite, release-based assertions, a fresh checkout, and four rendered views of the real atlas. The reading layout and the map renderer have separate work orders.
+2. **Build one sourced walkthrough locally.** Use the existing focus command and real fields from a pinned release. Start with “Why is p53 on this map while titin is missing?” Both records and titin’s explanation are in the shipped sample. Include the source for each claim, Previous and Next, a text reading path and a link that restores the step. Open it in a second browser context and reject a missing or mismatched release. Give the owner a working example before adding an editor or a model.
+3. **Try it with people.** The owner arranges the conversations in section 9. Observe whether a reader can follow the example, find the evidence and explain the result. Record where they get stuck and whether anyone wants to reuse it. Use the original plan’s demand test and stop rule before a broad launch. Decide on a first public address with the owner when the example is worth sharing.
+4. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
 
-1. **Check this file against reality.** Clone or pull, install, run `corepack pnpm check:all`, run the app and look at it. Read section 7 and form your own view before committing to the list below.
-2. **An interface step, pulled forward from Phase 4.** A design system and a proper shell on the real map: type, spacing, colour, components, the panel and inspector, a command bar, how points look at every zoom, a phone layout, the loading, empty and error states. It is the owner's priority, the map is now real so design can be judged on real data, and it needs nothing but this repository: no large download, no account. It touches only `apps/` and `packages/`, so it does not collide with data work in `forge/`.
-3. **Step 2B, structures.** Resume from the paused note or start again from its design; the note records every fact and decision so far. Needs the 5.2 GB archive (section 11).
-4. **The first deployment**, when the owner has the account (`docs/runbooks/first-deploy.md`), then a small step that publishes the full atlas to the bucket. A live address matters more for a resume project than any further feature, so encourage it early.
-5. **Step 2C, the knowledge graph**, then **2F**, one assembled release with the fields the app needs so that it types no claims of its own.
-6. **Phase 3**, the engine that draws proteins as their real backbones, then the rest of Phase 4 (a page and a structure view for each protein), then **Phase 5**: Trails, the first stories, a soft launch, and the test of whether anyone wants walkthroughs.
-
-Small follow-ups found along the way are listed, with the step each belongs to, in `docs/build/STATUS.md`.
+[Decision and alternatives](docs/adr/0014-test-a-sourced-trail-early.md) · [Verification ledger](docs/build/STATUS.md)
 
 ## 5. The ten phases
 
-The full plan, with each phase's build list, exit criteria and cut line, is `Documents/genomecanvas-2.0-plan.md` (section 5). It estimated 30 to 38 focused weeks. Phases 5 and 6 are both honest places to stop.
+The original long-range plan, with each phase’s build list, exit criteria and cut line, is `Documents/genomecanvas-2.0-plan.md` (section 5). It estimated 30 to 38 focused weeks. Phases 5 and 6 are both honest places to stop.
 
 | # | Phase | Ships | State |
 |---|---|---|---|
 | 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built; not live until the owner's account exists |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Half done: proteins, map and the app's release exist; structures, graph and publishing remain |
 | 3 | The Atlas engine | 20,429 real backbones at 60 frames a second | Not started; today the map draws points |
-| 4 | Product and design | The interface people actually use | Not started; recommended to begin now (section 6) |
-| 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | Not started; the first command (`focus`) exists |
+| 4 | Product and design | The interface people actually use | Atlas reading layout in progress (section 6) |
+| 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | A first local walkthrough is next after the atlas reading layout; `focus` exists |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
 | 7 | Lenses | Variant effect, model features, structure comparison | Not started |
 | 8 | Machine learning | Three predictive features, honestly evaluated | Not started |
@@ -107,7 +101,7 @@ The full plan, with each phase's build list, exit criteria and cut line, is `Doc
 
 The plan is a proposal by the previous lead, not a contract. The fixed points are section 2, the hard rules in `AGENTS.md`, and what has been verified. The rest is open, and the owner wants it questioned.
 
-Before starting a phase, spend a bounded effort, an hour and not a day, on what has changed: tools, libraries, models, and projects like this one. The last survey is in `reports/`, dated 2026-11-25. Things worth a fresh look now:
+Before starting a phase, spend a bounded effort, an hour and not a day, on what has changed: tools, libraries, models, and projects like this one. The broad survey is in `reports/`, dated 2026-11-25. Decision 14 revisits the interface and delivery order. Reopen the other choices when their work starts:
 
 - **The order of work.** Interface before more data, as section 4 suggests? Or finish the data first?
 - **The component layer.** Everything in the interface is hand-rolled on Tailwind tokens. Would accessible primitives and a small motion library be better, and what do they cost in bytes?
@@ -118,7 +112,7 @@ Before starting a phase, spend a bounded effort, an hour and not a day, on what 
 - **The Guide.** The plan assumed one vendor's model. Choose the model when Phase 6 starts, behind an interface that does not care which; keep the rule that code, not the model, checks every sentence against its evidence.
 - **Demand.** Nobody has yet asked for walkthroughs. The owner has not yet had the five conversations with possible users that the plan asks for. Phase 5's test and its stop rule exist for this; do not skip them.
 
-**To change course:** write a decision record in `docs/adr/` that supersedes the old one, update this file, and tell the owner in a few lines what changed and why. Thirteen records exist; `docs/adr/README.md` lists them. A change to a fixed point needs the owner.
+**To change course:** write a decision record in `docs/adr/` that supersedes the old one, update this file, and tell the owner in a few lines what changed and why. `docs/adr/README.md` lists them. A change to a fixed point needs the owner.
 
 ## 8. How the work is run
 
@@ -191,4 +185,4 @@ Move a task up when a worker comes back partial or fails verification twice, and
 - **Only on the owner's machine,** in the ignored `build/` folder: the pipeline's download cache (about 250 MB, fetched again automatically from `forge/downloads.lock.json`) and the AlphaFold DB archive for step 2B, `build/forge-cache/incoming/afdb-human-v6/UP000005640_9606_HUMAN_v6.tar`. The download finished at the pause: 5,177,506,304 bytes, as the server reports; SHA-256 `1de6f3d7df0373be7d49e61cb4a9eb501b0a2216aeec262471812fac9faeeaa6`, computed once; the tar lists cleanly to its end with 47,172 members, a model in mmCIF and in PDB for each of 23,586 predictions, which is the count AlphaFold DB publishes. By file name alone, 20,288 of the 20,429 reviewed proteins have a model in it and 141 do not; 215 proteins come as fragments. No model has been opened or compared with its protein's sequence yet. It is not yet pinned in the lock. An agent working elsewhere fetches it from `https://ftp.ebi.ac.uk/pub/databases/alphafold/latest/UP000005640_9606_HUMAN_v6.tar`; expect an hour or more.
 - Also only there: two local backup refs, `refs/backup/pause-2026-11-25` and `refs/backup/pause-2026-11-29`, holding the working tree at each pause. And Docker Desktop, which an earlier step started for OpenTofu and which is still running with no containers; quit it if it is not wanted.
 
-**To resume:** a lead agent is started with the prompt in [`docs/build/prompts/lead.md`](docs/build/prompts/lead.md), and begins at section 4.
+This is a historical handoff. Section 4 now carries the active plan.
