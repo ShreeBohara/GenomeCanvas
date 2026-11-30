@@ -4,8 +4,9 @@ import type { ProteinRecord } from "./proteins.js";
  * Find proteins by gene symbol, accession or recommended name. Deliberately
  * simple: full search over synonyms, functions and diseases is Phase 4's.
  *
- * Ranking, best first: the accession or gene symbol exactly; a gene symbol that
- * starts with the query; a word of the name that starts with it; the name
+ * Ranking, best first: the accession or gene symbol exactly; the whole
+ * recommended name exactly ("insulin" is INS); a gene symbol that starts with
+ * the query; a word of the name that starts with it; the name
  * containing it anywhere. Ties keep the release's row order, so results are
  * the same on every run.
  */
@@ -21,10 +22,11 @@ export interface SearchResult {
 }
 
 const EXACT = 0;
-const SYMBOL_PREFIX = 1;
-const WORD_PREFIX = 2;
-const CONTAINS = 3;
-const NO_MATCH = 4;
+const EXACT_NAME = 1;
+const SYMBOL_PREFIX = 2;
+const WORD_PREFIX = 3;
+const CONTAINS = 4;
+const NO_MATCH = 5;
 const MAX_QUERY = 128;
 
 /** Lower case with accents removed, so "Rhodopsin" and "rhodopsin" meet. */
@@ -46,11 +48,12 @@ export function createProteinSearch(proteins: readonly ProteinRecord[]): Protein
       const q = normalise(query).slice(0, MAX_QUERY);
       if (q === "") return { rows: [], total: 0 };
       const word = ` ${q.replace(/[^a-z0-9]+/g, " ").trim()}`;
-      const buckets: number[][] = [[], [], [], []];
+      const buckets: number[][] = [[], [], [], [], []];
       for (let i = 0; i < proteins.length; i++) {
         const symbol = symbols[i] as string;
         let rank = NO_MATCH;
         if (accessions[i] === q || symbol === q) rank = EXACT;
+        else if (rawNames[i] === q) rank = EXACT_NAME;
         else if (symbol !== "" && symbol.startsWith(q)) rank = SYMBOL_PREFIX;
         else if (word.length > 1 && (names[i] as string).includes(word)) rank = WORD_PREFIX;
         else if ((rawNames[i] as string).includes(q)) rank = CONTAINS;

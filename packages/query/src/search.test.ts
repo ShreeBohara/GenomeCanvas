@@ -23,6 +23,9 @@ const PROTEINS = [
   protein("Q12888", "TP53BP1", "TP53-binding protein 1"),
   protein("Q8WZ42", "TTN", "Titin"),
   protein("Q9XXX1", null, "Protein with no gene symbol"),
+  protein("P01344", "IGF2", "Insulin-like growth factor II"),
+  protein("Q9XXX2", "INSIG1", "Insulin-induced gene 1 protein"),
+  protein("P01308", "INS", "Insulin"),
 ];
 
 describe("createProteinSearch", () => {
@@ -44,6 +47,14 @@ describe("createProteinSearch", () => {
     expect(symbols("p53")).toEqual(["TP53", "TP53BP1"]);
   });
 
+  it("puts a protein whose whole name is the query right after an exact symbol", () => {
+    // INS is last in row order and still first: its whole name is the query.
+    expect(symbols("insulin")).toEqual(["INS", "IGF2", "INSIG1"]);
+    expect(symbols("Titin")).toEqual(["TTN"]);
+    // An exact symbol still comes first: "ins" is no protein's whole name here.
+    expect(symbols("ins")[0]).toBe("INS");
+  });
+
   it("finds proteins that have no gene symbol by name", () => {
     expect(search.find("no gene symbol").rows).toEqual([5]);
   });
@@ -52,7 +63,7 @@ describe("createProteinSearch", () => {
     expect(search.find("   ")).toEqual({ rows: [], total: 0 });
     const limited = search.find("protein", 2);
     expect(limited.rows).toHaveLength(2);
-    expect(limited.total).toBe(4);
+    expect(limited.total).toBe(5);
   });
 });
 
