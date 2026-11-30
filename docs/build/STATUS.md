@@ -4,6 +4,15 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### Reader search, 2026-11-30
+
+The original full release returned 18 matches for “p53” and selected O14683 (TP53I11) on Enter. The sample happened to select P04637 (TP53). The lead independently read the pinned UniProt XML entry for P04637 and confirmed P53 is its curated gene synonym. Only that biologically verified alias was added. Exact accessions, primary symbols, whole names and the other 17 results retain their order. [Implementation](reports/reader-search.md) · [Independent review](reports/reader-search-review.md)
+
+- On the real full atlas the lead used Enter to open TP53, ArrowDown and Enter to open TP53I11, and touch to open titin. Hovering the other option preserved the keyboard choice. The four phone and desktop views in light and dark showed the identity and selected row without horizontal overflow or page errors. [Phone](visuals/reader-search/phone.webp) · [Desktop](visuals/reader-search/desktop.webp)
+- The peer review found two further selection errors. An input method’s Enter chose a result prematurely, and a very short phone viewport hid the selected symbol. The new regressions failed against the original and passed after correction. The lead separately dispatched a composing Enter, confirmed the query and prior protein stayed in place, then used an ordinary Enter successfully. With a simulated 160 px visual viewport the active symbol and accession stayed inside the list. [Edge-case checks](reports/reader-search-edge-cases.md)
+- The complete local gate passed 370 TypeScript tests, 220 Python tests, 74 sample browser tests and 57 sample data checks. First-load JavaScript measured 111.0 KB gzip. GitHub passed both the branch and pull-request CI for the preceding walkthrough milestone. [Branch run](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/46461816174) · [Pull-request run](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/46461830926)
+- The full-atlas suite initially passed eight cases. Its slow-4G case received a truncated protein index with HTTP 200 and Chromium reported `ERR_CONTENT_LENGTH_MISMATCH`. The isolated slow case passed in 24.9 s. A subsequent run of all nine passed in 30.2 s with no threshold or retry-policy changes.
+
 ### First sourced walkthrough, 2026-11-30
 
 The lead compared the exact sample and full manifest bytes and all ten referenced files against their SHA-256 values. An independent scan reconciled every absent coordinate pair against the unplaced rows. The pinned sample UniProt XML identifies P53 as a gene synonym for TP53. The [build report](reports/first-trail.md), [independent review](reports/first-trail-review.md) and [reader-readiness report](reports/reader-readiness-review.md) give the underlying checks.

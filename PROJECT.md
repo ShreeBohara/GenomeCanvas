@@ -25,11 +25,11 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**The first sourced walkthrough is built on `v2`.** Open the atlas and choose **Follow p53 and titin**. The two steps explain why p53 has a predicted position and why titin has a reviewed sequence but no dot. Each step shows its evidence and opens by link in a fresh browser. The text also works without graphics. See both steps [on a phone](docs/build/visuals/first-trail/phone.webp) and [on desktop](docs/build/visuals/first-trail/desktop.webp).
+**The first sourced walkthrough and the full-atlas search correction are built on `v2`.** Choose **Follow p53 and titin** to see why only p53 has a dot. Typing “p53” and pressing Enter now opens TP53, including in the full atlas. Each result shows its symbol, accession and full protein name. See the [phone search](docs/build/visuals/reader-search/phone.webp), [desktop search](docs/build/visuals/reader-search/desktop.webp) and [two-step walkthrough](docs/build/visuals/first-trail/phone.webp).
 
 - **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The pipeline rebuilt its 21 tables and all six atlas files byte-for-byte from the existing inputs. The lead checked the map coordinates, the missing rows, the 135 groups and the five file hashes independently.
-- **Checks.** The walkthrough passed 367 TypeScript tests, 220 Python tests, 68 sample browser tests, eight full-atlas browser tests and all 57 sample data checks. The lead also opened the full walkthrough at phone and desktop sizes in both themes, and opened a fresh sample link in Firefox and WebKit. See the [walkthrough verification](docs/build/STATUS.md#first-sourced-walkthrough-2026-11-30).
-- **Speed.** First-load JavaScript is 110.7 KB gzipped against a 150 KB budget. On simulated slow 4G a cold sample step took about six seconds to show its verified answer. The earlier full-atlas trace took 23.5 seconds to deliver searchable names. Improving those waits is in section 4.
+- **Checks.** The search milestone passed 370 TypeScript tests, 220 Python tests, 74 sample browser tests, nine full-atlas browser tests and 57 sample data checks. One earlier slow-network run received a truncated index from the local server. The isolated repeat and subsequent complete run passed. The lead also checked both themes and screen sizes. [Search verification](docs/build/STATUS.md#reader-search-2026-11-30) · [Walkthrough verification](docs/build/STATUS.md#first-sourced-walkthrough-2026-11-30)
+- **Speed.** First-load JavaScript is 111.0 KB gzipped against a 150 KB budget. On simulated slow 4G a cold sample step took about six seconds to show its verified answer. The earlier full-atlas trace took 23.5 seconds to deliver searchable names. Improving those waits is in section 4.
 - **Delivery.** Local and GitHub checks exercise the app. The draft pull request into `main` is number 5. Hosting still awaits the owner’s decision. Try the sample with `corepack pnpm dev` or the full release with `corepack pnpm dev:full`.
 
 | Step | What | State |
@@ -44,6 +44,7 @@ These are the fixed points. Everything else is the lead's to decide.
 | — | First deployment; then publish the full atlas to it | Waits on the owner's Cloudflare account |
 | Atlas reading layout | Responsive map, search and evidence inspector (first slice of Phase 4) | Built and verified, 2026-11-30 |
 | First sourced Trail | Two reviewed proteins, step links, text reading path and release evidence | Built and verified locally on the sample and full atlas, 2026-11-30 |
+| Reader search | Open the intended protein, keep similar results distinguishable, and preserve keyboard or touch selection | Built and verified, 2026-11-30 |
 
 Each step's work order is in `docs/build/briefs/`, its report in `docs/build/reports/`, and the lead's own verification of it in `docs/build/STATUS.md`.
 
@@ -51,7 +52,7 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 
 1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
 2. **Build one sourced walkthrough locally.** Complete. The p53 and titin example reads its evidence from the exact sample or full atlas and works as text. Following Next to titin and opening its link directly now restore the same map view.
-3. **Make the first reader tasks work.** In the full atlas, typing “p53” currently selects the wrong protein on Enter. Correct that ranking using the pinned UniProt synonym. Improve keyboard and touch selection of similar names. Follow with faster cold loading of a shared step; the sample answer took about six seconds on simulated slow 4G. Verify that today's step links can still reach their evidence after an atlas update.
+3. **Make the first reader tasks work.** Search selection is complete. The pinned UniProt synonym puts TP53 first for “p53”, followed by the similarly named TP53I11. The remaining work is to show a verified step sooner on a slow connection and keep it readable after the atlas updates. Check both together, since an old link must load its own exact evidence.
 4. **Try it with people.** The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
 5. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
 

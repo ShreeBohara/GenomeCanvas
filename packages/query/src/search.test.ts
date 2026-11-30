@@ -47,6 +47,35 @@ describe("createProteinSearch", () => {
     expect(symbols("p53")).toEqual(["TP53", "TP53BP1"]);
   });
 
+  it("finds p53 before an inducible protein with an earlier accession", () => {
+    const records = [
+      protein("O14683", "TP53I11", "Tumor protein p53-inducible protein 11"),
+      protein("P04637", "TP53", "Cellular tumor antigen p53"),
+      protein("Q12888", "TP53BP1", "TP53-binding protein 1"),
+    ];
+    const find = createProteinSearch(records).find;
+    expect(find("p53")).toEqual({ rows: [1, 0, 2], total: 3 });
+    expect(find("TP53I11")).toEqual({ rows: [0], total: 1 });
+    expect(find("p04637")).toEqual({ rows: [1], total: 1 });
+  });
+
+  it("requires the verified accession and primary gene symbol for the p53 alias", () => {
+    const records = [
+      protein("O14683", "TP53I11", "Tumor protein p53-inducible protein 11"),
+      protein("P04637", "TEST", "Protein with a changed gene symbol"),
+      protein("Q12888", "TP53", "Protein with the same gene symbol"),
+    ];
+    expect(createProteinSearch(records).find("p53")).toEqual({ rows: [0], total: 1 });
+  });
+
+  it("ranks an exact primary gene symbol before an exact alias", () => {
+    const records = [
+      protein("P04637", "TP53", "Cellular tumor antigen p53"),
+      protein("Q12888", "P53", "A protein with an exact primary symbol"),
+    ];
+    expect(createProteinSearch(records).find("p53")).toEqual({ rows: [1, 0], total: 2 });
+  });
+
   it("puts a protein whose whole name is the query right after an exact symbol", () => {
     // INS is last in row order and still first: its whole name is the query.
     expect(symbols("insulin")).toEqual(["INS", "IGF2", "INSIG1"]);

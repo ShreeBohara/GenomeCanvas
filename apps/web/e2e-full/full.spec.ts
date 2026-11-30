@@ -28,6 +28,32 @@ test("finds TP53 and focuses it through the address", async ({ page }) => {
   await expect(page.getByTestId("focused")).toHaveCount(0);
 });
 
+test("opens p53 from the keyboard even when an inducible protein also matches", async ({
+  page,
+}) => {
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled({ timeout: 30_000 });
+
+  await search.fill("p53");
+  const results = page.getByRole("listbox", { name: "Matching proteins" });
+  await expect(results.getByRole("option").filter({ hasText: "O14683" })).toBeVisible();
+  await search.press("Enter");
+  await expect(page).toHaveURL(/[?&]focus=P04637/);
+  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+
+  for (const [query, accession] of [
+    ["TP53", "P04637"],
+    ["P04637", "P04637"],
+    ["titin", "Q8WZ42"],
+  ] as const) {
+    await search.fill(query);
+    await expect(results.getByRole("option", { selected: true })).toContainText(accession);
+    await search.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`[?&]focus=${accession}`));
+  }
+});
+
 test("says titin is not on the map, with the release's reason", async ({ page }) => {
   const canvas = await openAtlas(page, "/?focus=Q8WZ42");
   const before = await canvas.getAttribute("data-camera");
