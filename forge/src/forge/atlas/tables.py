@@ -241,8 +241,8 @@ GROUP_TERMS: Final = TableSchema(
         Column(
             "rank",
             "int32",
-            "Rank among the group's significant terms, from 1, the label being 1. Null when "
-            "not significant.",
+            "Rank among the terms that can label the group (significant and carried by at "
+            "least a fifth of its members), from 1, the label being 1. Null otherwise.",
             "pipeline",
             nullable=True,
         ),

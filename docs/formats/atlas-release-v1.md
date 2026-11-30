@@ -86,9 +86,10 @@ Changes from `protein-index/0`: adds `annotation_score`, `length` and `group`;
 - `centre` is the mean position of the members, for placing a label.
 - `label` is null when no annotation passes the test in `rule`: q at most 0.01
   (Benjamini–Hochberg over every test in the release), at least twice as common
-  as on the whole map, and at least three members. A null label is shown as no
-  label, never replaced by a guess.
-- `terms` lists up to five passing terms, best first; `source` is `family`
+  as on the whole map, and at least three members; and it must be carried by at
+  least a fifth of the group's members (`coverage_min`). A null label is shown as
+  no label, never replaced by a guess.
+- `terms` lists up to five terms that pass all four rules, best first; `source` is `family`
   (UniProt sequence similarity), `keyword` (UniProt keyword) or `go` (a GO term
   asserted by a curator). `p_value` can be 0.0 when it is below the smallest
   double; `q_value` likewise.

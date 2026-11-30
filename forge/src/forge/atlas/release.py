@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Final
 
 from forge.atlas import classes
-from forge.atlas.groups import COUNT_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
+from forge.atlas.groups import COUNT_MIN, COVERAGE_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
 from forge.atlas.projection import COMPONENTS
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.stage import MAP_ID
@@ -250,12 +250,14 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
         ],
         "rule": {
             "count_min": COUNT_MIN,
+            "coverage_min": COVERAGE_MIN,
             "fold_min": FOLD_MIN,
             "q_max": Q_MAX,
             "test": (
                 "One-sided hypergeometric test of each annotation in each group against all "
                 "placed proteins, Benjamini-Hochberg over every test in the release. A group is "
-                "labelled by its most significant passing term and otherwise has no label."
+                "labelled by its most significant passing term that at least a fifth of its "
+                "members carry, and otherwise has no label."
             ),
         },
     }

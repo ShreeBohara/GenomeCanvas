@@ -624,7 +624,7 @@ def _labels_follow_the_test(context: CheckContext) -> CheckOutcome:
         "or (g.label is not null and (g.label_term_id <> t.term_id or g.label <> t.term)) "
         'union all select "group" from t '
         "where significant <> (q_value <= 0.01 and fold >= 2 and count >= 3) "
-        "or (rank is null) = significant "
+        "or (rank is null) = (significant and count >= 0.2 * group_size) "
         "order by 1 limit 5",
     )
     if found:
@@ -632,7 +632,7 @@ def _labels_follow_the_test(context: CheckContext) -> CheckOutcome:
     labelled = sql.count(tables, "select count(*) from g where label is not null")
     return passing(
         f"{labelled} of {context.table('groups').num_rows} groups labelled, each by its rank-1 "
-        "significant term; the rest have no label"
+        "term that is significant and shared by a fifth of its members; the rest have no label"
     )
 
 

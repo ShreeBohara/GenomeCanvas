@@ -8,7 +8,12 @@ all three of:
 
 - q-value at most 0.01 (Benjamini-Hochberg over every test in the release);
 - at least twice as common in the group as on the whole map;
-- carried by at least three members.
+- carried by at least three members;
+
+and, to be a label rather than only a significant finding, carried by at least
+a fifth of the group's members. Without that last rule a large group of poorly
+characterised proteins was named after a small family that happened to sit in
+it (528 proteins labelled "humanin family" from 13 of them).
 
 The label is the passing term with the smallest p-value (equal ones compared exactly);
 ties go to the term more members carry, then to families before keywords
@@ -28,6 +33,7 @@ from forge.atlas.terms import SOURCE_ORDER, Term
 Q_MAX: Final = 0.01
 FOLD_MIN: Final = 2.0
 COUNT_MIN: Final = 3
+COVERAGE_MIN: Final = 0.2
 TERMS_KEPT: Final = 5
 
 
@@ -49,6 +55,11 @@ class TermTest:
     @property
     def significant(self) -> bool:
         return self.q_value <= Q_MAX and self.fold >= FOLD_MIN and self.count >= COUNT_MIN
+
+    @property
+    def can_label(self) -> bool:
+        """Significant, and shared by at least a fifth of the group."""
+        return self.significant and self.count >= COVERAGE_MIN * self.group_size
 
 
 def term_tests(membership: Mapping[str, int], terms: Mapping[str, set[Term]]) -> list[TermTest]:
@@ -85,10 +96,10 @@ def term_tests(membership: Mapping[str, int], terms: Mapping[str, set[Term]]) ->
 
 
 def ranked_significant(tests: Sequence[TermTest]) -> dict[int, list[TermTest]]:
-    """Each group's passing terms, best first, by the rule in the module docstring."""
+    """Each group's terms that can label it, best first, by the rule in the module docstring."""
     by_group: dict[int, list[TermTest]] = {}
     for test in tests:
-        if test.significant:
+        if test.can_label:
             by_group.setdefault(test.group, []).append(test)
     for group, passing in by_group.items():
         # Within a group every test shares the population and the group size, so

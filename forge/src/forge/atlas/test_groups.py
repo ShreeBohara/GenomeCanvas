@@ -60,3 +60,14 @@ def test_family_levels_are_read_from_uniprot_similarity_text() -> None:
         "GART family"
     ]
     assert family_levels("Belongs to the TMA7 family.") == ["TMA7 family"]
+
+
+def test_a_significant_term_shared_by_under_a_fifth_of_the_group_is_not_its_label() -> None:
+    membership, terms = _world()
+    for i in range(7, 30):
+        terms[f"P{i:05d}"].discard(KINASE)  # 7 of the group's 40 keep it: 17.5%
+    tests = term_tests(membership, terms)
+    kinase = next(t for t in tests if t.group == 0 and t.term == KINASE)
+    assert kinase.significant
+    assert not kinase.can_label
+    assert 0 not in ranked_significant(tests)

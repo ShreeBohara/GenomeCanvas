@@ -399,7 +399,7 @@ Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fing
 | `p_value` | float64 | no | pipeline | One-sided hypergeometric p-value of at least this many carriers. |
 | `q_value` | float64 | no | pipeline | Benjamini-Hochberg q-value over every test in the release. |
 | `significant` | bool | no | pipeline | True when q is at most 0.01, fold at least 2 and count at least 3. |
-| `rank` | int32 | yes | pipeline | Rank among the group's significant terms, from 1, the label being 1. Null when not significant. |
+| `rank` | int32 | yes | pipeline | Rank among the terms that can label the group (significant and carried by at least a fifth of its members), from 1, the label being 1. Null otherwise. |
 
 ## Gaps recorded in `proteins.gaps`
 
