@@ -49,7 +49,7 @@ def _digests(files: dict[str, bytes]) -> dict[str, str]:
 
 def test_every_check_passes_on_the_sample(sample: BuildResult) -> None:
     assert [c.name for c in sample.checks if not c.passed] == []
-    assert len(sample.checks) >= 20
+    assert len(sample.checks) >= 55
 
 
 def test_two_builds_from_empty_caches_are_byte_identical(
@@ -98,6 +98,8 @@ def _mutated_root(tmp_path: Path, mutate: object) -> tuple[Path, Lock]:
     """A copy of forge/ whose sample XML is mutated and re-pinned, as if upstream shipped it."""
     root = tmp_path / "forge"
     shutil.copytree(FORGE_ROOT / "snapshots", root / "snapshots")
+    shutil.copytree(FORGE_ROOT / "derived", root / "derived")
+    shutil.copy(FORGE_ROOT / "derived.lock.json", root / "derived.lock.json")
     lock = read_lock()
     artifact = lock.artifact("uniprot_human_xml")
     path = root / str(artifact.variant("sample").path)
