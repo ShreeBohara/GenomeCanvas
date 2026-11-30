@@ -140,7 +140,9 @@ One lead, many workers. It has worked for six steps, and the reason is the fourt
 | Mechanical work: renames, keeping documents in step, dependency updates, running the checks and summarising, regenerating fixtures | The smallest |
 | A second opinion on a risky change | A different model from the one that wrote it |
 
-Move a task up when a worker comes back partial or fails verification twice, and down when a step turns out to be routine. Note the model each step used in the ledger, so the next choice is better informed. Until now the lead ran on Claude Fable 5.2 and every worker on Claude Opus 5.5. The owner's next tool offers models named Astra, Sol, Terra and Luna; the outgoing lead could not confirm their ranking from the vendor's own pages (reports put Astra and Sol at the top, Terra in the middle, Luna smallest), so check your tool's own list.
+Move a task up when a worker comes back partial or fails verification twice, and down when a step turns out to be routine. Note the model each step used in the ledger, so the next choice is better informed. Until 2026-11-29 the lead ran on Claude Fable 5.2 and every worker on Claude Opus 5.5. The owner's Codex app then listed, in its own words: GPT-6.2 Astra, "our most capable model for complex coding and professional work"; GPT-6.2 Sol, "fast, go-to model for coding and everyday work"; GPT-6.1 Terra, "efficient model that excels at visual understanding and computer use"; and GPT-6 Luna, "fast and affordable model for easier tasks". Check your tool's current list; it will have moved on.
+
+**Where the tool has subagents, they are the workers.** In Codex a subagent inherits the lead's model and reasoning level unless told otherwise, so name both when delegating, or the routine work runs at the lead's price.
 
 **Two sessions never write to one checkout at once.** Run steps one after another, or in parallel only in separate worktrees or clones on files that do not overlap.
 
@@ -167,7 +169,7 @@ Move a task up when a worker comes back partial or fails verification twice, and
 
 | Path | What |
 |---|---|
-| `PROJECT.md`, `AGENTS.md` | This file; the rules and the commands |
+| `PROJECT.md`, `AGENTS.md`, `docs/commands.md` | This file; the rules; every command |
 | `Documents/genomecanvas-2.0-plan.md` | The plan: verdict, product, architecture, the ten phases, risks |
 | `reports/`, `research_notes/` | The research behind the plan, November 2026 |
 | `docs/build/STATUS.md` | The ledger: how each step was verified, what was measured, follow-ups, the log |
