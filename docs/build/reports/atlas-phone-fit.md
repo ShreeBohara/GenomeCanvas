@@ -1,0 +1,8 @@
+STATUS: DONE
+Exit criteria: 3 of 3 passed
+
+1. Reproduced the CI sample failure at 375 × 812. The default local font left a 430.05 CSS pixel canvas. Verdana and Courier New each left exactly 379.671875, the value in both CI logs. Each wider font added a line to the overview, sample notice and footer, costing 50.38 pixels in total. Holding the protein names until after the measurement and then releasing them produced identical dimensions. The trace confirms that CI displayed the full sample notice. It does not identify CI's exact font.
+2. Moved the scientific name to the masthead and shortened the distance caveat and selection hint. The entire verbatim sample notice stays on screen at its original type size. The new wide-font browser test failed before the fix with “Expected: > 406 / Received: 379.671875”. After rebuilding, it passed with a 431.83 pixel canvas before and after names arrived. The default local sample measured 447.50 pixels. All 48 sample browser tests passed, including the original height, touch, keyboard, reload, Back and error-path assertions. Both suites used the repository's Playwright settings with an isolated local preview on port 4183.
+3. Inspected the full release at 1440 × 900 and 375 × 812 in both themes and selected TP53 at each size. The initial full-release phone canvas measured 522.66 pixels, with six visible group labels. Search, the named map marker and the protein record remained visible when focused. All eight full-release browser tests passed. `corepack pnpm check` passed across the shell checkout, including 345 TypeScript tests and a first-load JavaScript budget result of 108.1 KB gzip. The lead verifies the integrated renderer and remote browser jobs.
+
+Fix commit: `ffa5274` on the isolated `v2` branch.

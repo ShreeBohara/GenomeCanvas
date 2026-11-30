@@ -98,6 +98,34 @@ test("keeps the page small: no row per protein in the document", async ({ page }
 
 test.describe("narrow atlas", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+  test("keeps the sample notice and half the map visible with wide text while names load", async ({
+    page,
+  }) => {
+    let sendNames = () => {};
+    const held = new Promise<void>((resolve) => {
+      sendNames = resolve;
+    });
+    await page.route("**/proteins.*.json", async (route) => {
+      await held;
+      await route.continue();
+    });
+    const canvas = await openAtlas(page);
+    await page.addStyleTag({
+      content: ':root { --gc-font-sans: "Courier New", "Liberation Mono", monospace; }',
+    });
+    const search = page.getByRole("combobox");
+    await expect(search).toBeDisabled();
+    const notice = page.getByTestId("sample-notice");
+    try {
+      await expect(notice).toHaveText(release.manifest.sample_notice ?? "");
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      expect((await canvas.boundingBox())?.height).toBeGreaterThan(812 / 2);
+    } finally {
+      sendNames();
+    }
+    await expect(search).toBeEnabled();
+    expect((await canvas.boundingBox())?.height).toBeGreaterThan(812 / 2);
+  });
   test("keeps the map and search available while a selected protein opens its evidence", async ({
     page,
   }) => {

@@ -88,6 +88,11 @@ export function AtlasPage() {
             <i />
           </span>
           GenomeCanvas
+          {map !== null ? (
+            <i className="taxon" lang="la">
+              Homo sapiens
+            </i>
+          ) : null}
         </div>
         <Find
           details={details}
@@ -107,9 +112,6 @@ export function AtlasPage() {
         <div className="atlas-workspace">
           <section className="map-column" aria-labelledby="map-title">
             <div className="map-heading">
-              <p className="mini-title">
-                <i lang="la">Homo sapiens</i>
-              </p>
               <h1 id="map-title">Human proteome</h1>
               <WhatThisIs map={map} />
               {map.manifest.sampleNotice ? (
@@ -143,7 +145,7 @@ export function AtlasPage() {
             </div>
             <div className="map-caption">
               <span className="evidence-tag predicted">Predicted positions</span>
-              <span className="map-operation">Select a protein to see its evidence</span>
+              <span className="map-operation">Select a protein</span>
             </div>
           </section>
           <aside

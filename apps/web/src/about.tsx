@@ -9,8 +9,7 @@ export function WhatThisIs({ map }: { map: AtlasMap }) {
   return (
     <p className="map-overview" data-testid="what-this-is">
       {formatCount(placedCount)} of the {formatCount(rowCount)} reviewed human proteins are mapped.
-      Nearby points suggest similar sequences. Distances between far-apart groups have no biological
-      meaning.
+      Nearby points suggest similar sequences. Ignore long-range distances.
     </p>
   );
 }

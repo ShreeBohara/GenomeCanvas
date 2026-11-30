@@ -1,0 +1,5 @@
+# Work order · Phone map height across platforms
+
+Read PROJECT.md then AGENTS.md. Both GitHub CI browser jobs for the atlas reading milestone measured a 379.671875 px canvas in the 375 × 812 sample view. The regression requires more than 406 px. Local macOS passed. Keep that assertion and the readable, verbatim sample notice. Diagnose the conditions that change the height, including font metrics, the long sample notice, cold loading, and any asynchronous updates. Preserve access to evidence, search and errors. Make the smallest robust layout correction that gives the map at least half the phone on the shipped sample without clipping necessary copy or shrinking it to illegibility.
+
+Done when (1) the same failure or size pressure is observed locally, (2) a fix passes the unchanged or stronger assertion with a less favourable font or delayed details, in addition to the normal local sample, and (3) focus, full release and the four views are preserved. This is a follow-up to atlas-shell. Use your isolated v2 clone. Write only the necessary app/test changes and docs/build/reports/atlas-phone-fit.md. The lead checks the integrated result and both CI runs. No push.
