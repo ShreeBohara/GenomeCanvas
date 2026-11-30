@@ -91,3 +91,57 @@ describe("fitting", () => {
     expect(fitted.cx).toBe(1);
   });
 });
+
+describe("moving the camera to a focused point", () => {
+  it("interpolates position linearly and zoom in its logarithm", async () => {
+    const { interpolateCamera, easeInOut } = await import("./camera.js");
+    const a = { cx: 0, cy: 0, zoom: 1 };
+    const b = { cx: 10, cy: -4, zoom: 16 };
+    expect(interpolateCamera(a, b, 0)).toEqual(a);
+    expect(interpolateCamera(a, b, 1)).toEqual(b);
+    const half = interpolateCamera(a, b, 0.5);
+    expect(half.cx).toBe(5);
+    expect(half.zoom).toBeCloseTo(4, 10);
+    expect(easeInOut(0)).toBe(0);
+    expect(easeInOut(1)).toBe(1);
+    expect(easeInOut(0.5)).toBe(0.5);
+  });
+
+  it("centres on the point and never zooms out to do it", async () => {
+    const { cameraOnPoint } = await import("./camera.js");
+    const limits = { min: 0.1, max: 100 };
+    expect(cameraOnPoint({ cx: 0, cy: 0, zoom: 2 }, 3, 4, 12, limits)).toEqual({
+      cx: 3,
+      cy: 4,
+      zoom: 12,
+    });
+    expect(cameraOnPoint({ cx: 0, cy: 0, zoom: 50 }, 3, 4, 12, limits).zoom).toBe(50);
+    expect(cameraOnPoint({ cx: 0, cy: 0, zoom: 2 }, 3, 4, 500, limits).zoom).toBe(100);
+  });
+});
+
+describe("fitting around a panel", () => {
+  it("fits the bounds into the uncovered part and centres them there", async () => {
+    const { fitBoundsInside, worldToScreen } = await import("./camera.js");
+    const viewport = { width: 1000, height: 500 };
+    const insets = { left: 400, top: 0, right: 0, bottom: 0 };
+    const camera = fitBoundsInside({ minX: -1, minY: -1, maxX: 1, maxY: 1 }, viewport, 0, insets);
+    expect(camera.zoom).toBe(250);
+    const [sx, sy] = worldToScreen(camera, viewport, 0, 0);
+    expect(sx).toBeCloseTo(700, 9);
+    expect(sy).toBeCloseTo(250, 9);
+    const [left] = worldToScreen(camera, viewport, -1, 0);
+    expect(left).toBeCloseTo(450, 9);
+  });
+
+  it("moves content down for a panel across the top", async () => {
+    const { fitBoundsInside, worldToScreen } = await import("./camera.js");
+    const camera = fitBoundsInside(
+      { minX: -1, minY: -1, maxX: 1, maxY: 1 },
+      { width: 400, height: 800 },
+      0,
+      { left: 0, top: 400, right: 0, bottom: 0 },
+    );
+    expect(worldToScreen(camera, { width: 400, height: 800 }, 0, 0)[1]).toBeCloseTo(600, 9);
+  });
+});

@@ -12,7 +12,13 @@ import {
 import {
   boundsOf,
   type Camera,
-  fitBounds,
+  cameraOnPoint,
+  easeInOut,
+  fitBoundsInside,
+  type Insets,
+  interpolateCamera,
+  NO_INSETS,
+  offsetForInsets,
   panByPixels,
   type Viewport,
   worldToScreen,
@@ -22,12 +28,19 @@ import {
 import { parseHexColour } from "./colour.js";
 import { type GlCounter, instrumentDrawCalls } from "./gl-counter.js";
 import { nearestPointOnScreen } from "./picking.js";
+import { compactPlaced, type PlacedInstances } from "./placed.js";
 
+/** One entry per release row. A row whose x and y are NaN has no position and is not drawn. */
 export interface AtlasPoints {
   readonly x: Float32Array;
   readonly y: Float32Array;
-  /** An index into the palette, per point. */
+  /** An index into the palette, per row. */
   readonly category: Uint8Array;
+}
+
+export interface FocusOptions {
+  /** Jump instead of moving, when the system asks for reduced motion. */
+  readonly reducedMotion: boolean;
 }
 
 export interface AtlasStyle {
@@ -70,14 +83,24 @@ export interface FrameMeasurement {
 export interface Atlas {
   setPoints(points: AtlasPoints): void;
   setStyle(style: AtlasStyle): void;
-  /** Highlight one point, or none with -1. */
-  setHighlight(index: number): void;
+  /** Highlight one row, or none with -1. A row without a position highlights nothing. */
+  setHighlight(row: number): void;
   /** Size in CSS pixels, and the device pixel ratio. */
   resize(width: number, height: number, pixelRatio: number): void;
-  /** The point within `maxPixels` of a screen position, or -1. */
+  /** Parts of the canvas covered by panels: fitting and focusing aim at the rest. */
+  setInsets(insets: Insets): void;
+  insets(): Insets;
+  /** The placed row within `maxPixels` of a screen position, or -1. Never a row without a position. */
   pick(sx: number, sy: number, maxPixels?: number): number;
-  /** Where a point is drawn, in CSS pixels from the canvas's top left. */
-  project(index: number): { x: number; y: number } | null;
+  /** Where a row is drawn, in CSS pixels from the canvas's top left; null if it has no position. */
+  project(row: number): { x: number; y: number } | null;
+  /** Where a world position is drawn, in CSS pixels. */
+  projectWorld(wx: number, wy: number): { x: number; y: number };
+  /**
+   * Bring a row into view: the engine decides how. Returns false, and leaves
+   * the camera where it is, for a row without a position.
+   */
+  focusRow(row: number, options: FocusOptions): boolean;
   camera(): Camera;
   viewport(): Viewport;
   setCamera(camera: Camera): void;
@@ -100,6 +123,10 @@ export class AtlasUnavailableError extends Error {
 const MAX_PALETTE = 16;
 const POINT_RADIUS = 5;
 const FIT_PADDING = 48;
+// Motion explains and stays under 400 ms (plan section 3.6, rule 6).
+const FOCUS_MS = 360;
+// Close enough to a focused protein to see its neighbourhood, from the whole-map zoom.
+const FOCUS_ZOOM_FACTOR = 6;
 
 const VERTEX_SHADER = /* glsl */ `
 precision highp float;
@@ -218,11 +245,14 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   mesh.frustumCulled = false;
   scene.add(mesh);
 
-  let points: AtlasPoints = {
-    x: new Float32Array(),
-    y: new Float32Array(),
-    category: new Uint8Array(),
-  };
+  let placed: PlacedInstances = compactPlaced(
+    new Float32Array(),
+    new Float32Array(),
+    new Uint8Array(),
+  );
+  let fitted: Camera = { cx: 0, cy: 0, zoom: 1 };
+  let insets: Insets = NO_INSETS;
+  let flight = 0;
   let viewport: Viewport = { width: 1, height: 1 };
   let camera: Camera = { cx: 0, cy: 0, zoom: 1 };
   let limits: ZoomLimits = { min: 1e-6, max: 1e6 };
@@ -263,27 +293,32 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     requestRender();
   }
 
+  function stopFlight(): void {
+    if (flight !== 0) cancelAnimationFrame(flight);
+    flight = 0;
+  }
+
+  // Only placed rows are in `placed`, so a row without a position cannot move the fit.
   function fitAll(): void {
-    const bounds = boundsOf(points.x, points.y);
-    if (bounds) place(fitBounds(bounds, viewport, FIT_PADDING));
+    const bounds = boundsOf(placed.x, placed.y);
+    if (bounds) place(fitBoundsInside(bounds, viewport, FIT_PADDING, insets));
   }
 
   function updateLimits(): void {
-    const bounds = boundsOf(points.x, points.y);
-    const fitted = bounds ? fitBounds(bounds, viewport, FIT_PADDING) : camera;
+    const bounds = boundsOf(placed.x, placed.y);
+    fitted = bounds ? fitBoundsInside(bounds, viewport, FIT_PADDING, insets) : camera;
     limits = { min: fitted.zoom / 8, max: fitted.zoom * 64 };
   }
 
   const atlas: Atlas = {
     setPoints(next) {
-      if (next.x.length !== next.y.length || next.x.length !== next.category.length) {
-        throw new Error("x, y and category must have one entry per point");
-      }
-      points = next;
-      geometry.setAttribute("aX", new InstancedBufferAttribute(next.x, 1));
-      geometry.setAttribute("aY", new InstancedBufferAttribute(next.y, 1));
-      geometry.setAttribute("aCategory", new InstancedBufferAttribute(next.category, 1));
-      geometry.instanceCount = next.x.length;
+      stopFlight();
+      placed = compactPlaced(next.x, next.y, next.category);
+      geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x, 1));
+      geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y, 1));
+      geometry.setAttribute("aCategory", new InstancedBufferAttribute(placed.category, 1));
+      geometry.instanceCount = placed.x.length;
+      uniforms.uHighlight.value = -1;
       updateLimits();
       atlas.fit();
     },
@@ -295,9 +330,10 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       uniforms.uRing.value = colourOrThrow(style.highlight);
       requestRender();
     },
-    setHighlight(index) {
-      if (uniforms.uHighlight.value === index) return;
-      uniforms.uHighlight.value = index;
+    setHighlight(row) {
+      const instance = row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
+      if (uniforms.uHighlight.value === instance) return;
+      uniforms.uHighlight.value = instance;
       requestRender();
     },
     resize(width, height, pixelRatio) {
@@ -308,22 +344,74 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       if (moved) requestRender();
       else fitAll();
     },
-    pick(sx, sy, maxPixels = POINT_RADIUS * 3) {
-      return nearestPointOnScreen(camera, viewport, points.x, points.y, sx, sy, maxPixels);
+    setInsets(next) {
+      if (
+        next.left === insets.left &&
+        next.top === insets.top &&
+        next.right === insets.right &&
+        next.bottom === insets.bottom
+      )
+        return;
+      insets = next;
+      updateLimits();
+      if (moved) requestRender();
+      else fitAll();
     },
-    project(index) {
-      if (index < 0 || index >= points.x.length) return null;
-      const [x, y] = worldToScreen(
+    insets: () => insets,
+    pick(sx, sy, maxPixels = POINT_RADIUS * 3) {
+      const instance = nearestPointOnScreen(
         camera,
         viewport,
-        points.x[index] as number,
-        points.y[index] as number,
+        placed.x,
+        placed.y,
+        sx,
+        sy,
+        maxPixels,
       );
+      return instance < 0 ? -1 : (placed.rowOfInstance[instance] as number);
+    },
+    project(row) {
+      const instance = row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
+      if (instance < 0) return null;
+      return atlas.projectWorld(placed.x[instance] as number, placed.y[instance] as number);
+    },
+    projectWorld(wx, wy) {
+      const [x, y] = worldToScreen(camera, viewport, wx, wy);
       return { x, y };
+    },
+    focusRow(row, { reducedMotion }) {
+      const instance = row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
+      if (instance < 0) return false;
+      stopFlight();
+      moved = true;
+      const from = camera;
+      const to = offsetForInsets(
+        cameraOnPoint(
+          from,
+          placed.x[instance] as number,
+          placed.y[instance] as number,
+          fitted.zoom * FOCUS_ZOOM_FACTOR,
+          limits,
+        ),
+        insets,
+      );
+      if (reducedMotion) {
+        place(to);
+        return true;
+      }
+      const started = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / FOCUS_MS);
+        place(interpolateCamera(from, to, easeInOut(t)));
+        flight = t < 1 && !disposed ? requestAnimationFrame(step) : 0;
+      };
+      flight = requestAnimationFrame(step);
+      return true;
     },
     camera: () => camera,
     viewport: () => viewport,
     setCamera(next) {
+      stopFlight();
       moved = true;
       place(next);
     },
@@ -334,6 +422,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       atlas.setCamera(zoomAt(camera, viewport, factor, sx, sy, limits));
     },
     fit() {
+      stopFlight();
       moved = false;
       fitAll();
     },
@@ -368,6 +457,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     },
     dispose() {
       disposed = true;
+      stopFlight();
       if (pending !== 0) cancelAnimationFrame(pending);
       glCounter.restore();
       geometry.dispose();

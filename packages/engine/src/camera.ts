@@ -108,3 +108,74 @@ export function fitBounds(bounds: Bounds, viewport: Viewport, padding: number): 
     zoom: Math.min(usableW / spanX, usableH / spanY),
   };
 }
+
+/** Ease in and out, from 0 to 1: the camera starts and stops gently. */
+export function easeInOut(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - (-2 * c + 2) ** 3 / 2;
+}
+
+/**
+ * The camera a share `t` of the way from `a` to `b`. Zoom is interpolated in
+ * its logarithm, so a zoom of eight times feels like three equal doublings.
+ */
+export function interpolateCamera(a: Camera, b: Camera, t: number): Camera {
+  const c = Math.min(1, Math.max(0, t));
+  // Land exactly on the target: the logarithm's round trip can miss it in the last bit.
+  if (c === 1) return b;
+  return {
+    cx: a.cx + (b.cx - a.cx) * c,
+    cy: a.cy + (b.cy - a.cy) * c,
+    zoom: Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * c),
+  };
+}
+
+/**
+ * Where the camera goes to show one point: centred on it, and close enough to
+ * see its neighbours, never further out than it already is.
+ */
+export function cameraOnPoint(
+  current: Camera,
+  wx: number,
+  wy: number,
+  closeZoom: number,
+  limits: ZoomLimits,
+): Camera {
+  return { cx: wx, cy: wy, zoom: clampZoom(Math.max(current.zoom, closeZoom), limits) };
+}
+
+/** CSS pixels of the viewport covered by panels, which the map's content should avoid. */
+export interface Insets {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export const NO_INSETS: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/**
+ * Shift a camera so that what it would show at the viewport's centre appears
+ * at the centre of the part the insets leave uncovered.
+ */
+export function offsetForInsets(camera: Camera, insets: Insets): Camera {
+  return {
+    cx: camera.cx - (insets.left - insets.right) / 2 / camera.zoom,
+    cy: camera.cy + (insets.top - insets.bottom) / 2 / camera.zoom,
+    zoom: camera.zoom,
+  };
+}
+
+/** The camera that shows all of `bounds` inside the uncovered part of the viewport. */
+export function fitBoundsInside(
+  bounds: Bounds,
+  viewport: Viewport,
+  padding: number,
+  insets: Insets,
+): Camera {
+  const inner = {
+    width: Math.max(1, viewport.width - insets.left - insets.right),
+    height: Math.max(1, viewport.height - insets.top - insets.bottom),
+  };
+  return offsetForInsets(fitBounds(bounds, inner, padding), insets);
+}

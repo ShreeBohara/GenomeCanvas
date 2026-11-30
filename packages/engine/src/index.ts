@@ -7,13 +7,21 @@ export {
   type Counters,
   createAtlas,
   type FrameInfo,
+  type FocusOptions,
   type FrameMeasurement,
 } from "./atlas.js";
 export {
   type Bounds,
   boundsOf,
   type Camera,
+  cameraOnPoint,
+  easeInOut,
   fitBounds,
+  fitBoundsInside,
+  type Insets,
+  interpolateCamera,
+  NO_INSETS,
+  offsetForInsets,
   panByPixels,
   screenToWorld,
   type Viewport,
@@ -22,4 +30,6 @@ export {
 } from "./camera.js";
 export { attachControls, type ControlsOptions } from "./controls.js";
 export { actionForKey, glideSpeed, type MapAction } from "./keys.js";
+export { type LabelArea, type LabelCandidate, type PlacedLabel, placeLabels } from "./labels.js";
 export { nearestPoint, nearestPointOnScreen } from "./picking.js";
+export { compactPlaced, type PlacedInstances } from "./placed.js";
