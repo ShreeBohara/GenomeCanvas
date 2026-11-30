@@ -1,5 +1,10 @@
 # Points format, version 0
 
+> **Retired in step 2E.** Nothing was ever published in this format. The app
+> reads only version 1 ([`points-v1.md`](points-v1.md)) inside an atlas release
+> (`release/1`), and the writer of version 0 and the builder that used it
+> (`forge.skeleton`) were removed. This page stays as a record.
+
 One position and one category for every protein on the flat map, for first paint.
 Written by `forge.points` (Python) and read by `decodePoints` in
 `packages/query` (TypeScript). Both are tested against the worked example below.

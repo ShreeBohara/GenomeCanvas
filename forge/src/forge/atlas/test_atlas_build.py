@@ -23,6 +23,7 @@ from forge.pipeline.arrow import build_table, encode_parquet, read_parquet
 from forge.pipeline.derived import DerivedLock, format_derived, read_derived
 from forge.pipeline.lock import FORGE_ROOT, Lock, read_lock
 from forge.pipeline.runner import BuildError, BuildResult, run_build
+from forge.release_names import is_content_hashed, is_servable
 from forge.stages import STAGES
 
 TODAY = date(2026, 11, 25)
@@ -79,6 +80,14 @@ def test_the_manifest_names_every_file_with_its_hash(atlas: dict[str, bytes]) ->
     assert manifest["map"]["layout"]["chosen"]
     assert manifest["map"]["function_transfer"]["aspects"]
     assert manifest["sources"]["uniprot"]["licence"] == "CC-BY-4.0"
+
+
+def test_every_file_is_servable_and_every_data_file_is_hashed(atlas: dict[str, bytes]) -> None:
+    # Moved here from the retired skeleton's test when step 2E removed it.
+    assert "manifest.json" in atlas
+    for name in atlas:
+        assert is_servable(name), name
+        assert is_content_hashed(name) is (name != "manifest.json"), name
 
 
 def test_unplaced_rows_are_nan_in_the_points_and_absent_in_the_vectors(

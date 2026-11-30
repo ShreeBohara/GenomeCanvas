@@ -64,9 +64,8 @@
   in_use: false
   status: unverified
   note: >-
-    The plan names CC BY 4.0; the licence page has not been read. The backbone
-    traces in forge/fixtures/v1 come from this source, so verify this row before
-    anything derived from them is served publicly.
+    The plan names CC BY 4.0; the licence page has not been read. Verify this
+    row before anything derived from this source is served publicly (step 2B).
 
 - id: alphamissense
   name: AlphaMissense predictions
