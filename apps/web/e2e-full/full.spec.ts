@@ -1,8 +1,15 @@
 // The whole proteome on this machine. Skipped when atlas-full has not been built.
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { cameraOf, openAtlas } from "../e2e/helpers.js";
-import { type BuiltRelease, readBuiltRelease, releaseFolder } from "../e2e/release.js";
+import { expectPhoneMapFit } from "../e2e/phone-map-fit.js";
+import {
+  type BuiltRelease,
+  readBuiltFile,
+  readBuiltRelease,
+  releaseFolder,
+} from "../e2e/release.js";
 
 const BUILT = existsSync(new URL("manifest.json", releaseFolder("atlas-full")));
 test.skip(!BUILT, "atlas-full has not been built: corepack pnpm forge:full");
@@ -14,6 +21,17 @@ test("draws every placed protein of the proteome in at most two draw calls", asy
   await expect(canvas).toHaveAttribute("data-instances", String(full().placedCount));
   expect(full().placedCount).toBe(20_324);
   expect(Number(await canvas.getAttribute("data-draw-calls"))).toBeLessThanOrEqual(2);
+});
+
+test("fits the full map on a phone when the titin step has no position", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const digest = createHash("sha256")
+    .update(readBuiltFile("manifest.json", "atlas-full"))
+    .digest("hex");
+  const canvas = await openAtlas(page, `/?trail=p53-titin&step=titin&release=${digest}`);
+  await expect(page.getByRole("heading", { name: "Why titin has no position" })).toBeVisible();
+  await expectPhoneMapFit(page, canvas, full());
+  await expect(page.getByTestId("focus-pin")).toBeHidden();
 });
 
 test("finds TP53 and focuses it through the address", async ({ page }) => {

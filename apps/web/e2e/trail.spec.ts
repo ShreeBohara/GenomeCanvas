@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { axeViolations, openAtlas, recordedCameras, startRecordingCameras } from "./helpers.js";
-import { readBuiltFile } from "./release.js";
+import { expectPhoneMapFit } from "./phone-map-fit.js";
+import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 const manifestBytes = readBuiltFile("manifest.json");
 const digest = createHash("sha256").update(manifestBytes).digest("hex");
@@ -319,6 +320,7 @@ test.describe("phone with dark theme and reduced motion", () => {
   test("shows the same overview on a direct titin link and after p53", async ({ page }) => {
     const canvas = await openAtlas(page, stepPath("titin"));
     await expectStep(page, "titin");
+    await expectPhoneMapFit(page, canvas, readBuiltRelease());
     const overview = await canvas.getAttribute("data-camera");
     if (overview === null) throw new Error("The atlas has not reported its camera");
     const trail = trailOf(page);
@@ -329,6 +331,33 @@ test.describe("phone with dark theme and reduced motion", () => {
     await expectStep(page, "titin");
     await expect(canvas).toHaveAttribute("data-camera", overview);
     await expect(page.getByTestId("focus-pin")).toBeHidden();
+  });
+
+  test("keeps the sample map and step navigation usable on a shorter phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const canvas = await openAtlas(page, stepPath("titin"));
+    await expectStep(page, "titin");
+    await expectPhoneMapFit(page, canvas, readBuiltRelease());
+    const trail = trailOf(page);
+    const previous = trail.getByRole("button", { name: "Previous" });
+    await expect(previous).toBeInViewport({ ratio: 1 });
+    await expect(trail.getByRole("button", { name: "Next" })).toBeInViewport({ ratio: 1 });
+    const heading = await trail.getByRole("heading", { name: titinTitle }).boundingBox();
+    const navigation = await previous.locator("..").boundingBox();
+    if (!heading || !navigation) throw new Error("The step heading and navigation must be visible");
+    expect(heading.y + heading.height).toBeLessThanOrEqual(navigation.y);
+
+    const overview = await canvas.getAttribute("data-camera");
+    if (overview === null) throw new Error("The atlas has not reported its camera");
+    const map = page.getByRole("application", { name: /^Map of/ });
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(canvas).not.toHaveAttribute("data-camera", overview);
+    await map.press("0");
+    await expect(canvas).toHaveAttribute("data-camera", overview);
+    await map.press("+");
+    await expect(canvas).not.toHaveAttribute("data-camera", overview);
+    await page.getByRole("button", { name: "Show every protein" }).click();
+    await expect(canvas).toHaveAttribute("data-camera", overview);
   });
 
   test("reads and navigates steps by keyboard with an immediate map focus", async ({ page }) => {

@@ -3,6 +3,7 @@ import {
   boundsOf,
   type Camera,
   fitBounds,
+  fitBoundsInside,
   panByPixels,
   screenToWorld,
   type Viewport,
@@ -121,6 +122,20 @@ describe("moving the camera to a focused point", () => {
 });
 
 describe("fitting around a panel", () => {
+  it("keeps the full fit margin on a desktop canvas", () => {
+    const fitted = fitBounds({ minX: -1, minY: -1, maxX: 1, maxY: 1 }, viewport, 48);
+    expect(fitted).toEqual({ cx: 0, cy: 0, zoom: 252 });
+    expect(worldToScreen(fitted, viewport, 0, 1)[1]).toBe(48);
+  });
+
+  it("leaves most of a short canvas available after insets and margins", () => {
+    const short = { width: 375, height: 66 };
+    const insets = { left: 40, top: 3, right: 20, bottom: 3 };
+    const fitted = fitBoundsInside({ minX: -1, minY: -1, maxX: 1, maxY: 1 }, short, 48, insets);
+    expect(worldToScreen(fitted, short, -1, 1)).toEqual([175, 10.5]);
+    expect(worldToScreen(fitted, short, 1, -1)).toEqual([220, 55.5]);
+  });
+
   it("fits the bounds into the uncovered part and centres them there", async () => {
     const { fitBoundsInside, worldToScreen } = await import("./camera.js");
     const viewport = { width: 1000, height: 500 };

@@ -305,83 +305,85 @@ export function AtlasView({
 
   return (
     <>
-      {/* The focusable, labelled map; the canvas inside it is only pixels. */}
-      <div
-        ref={surfaceRef}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: an application region takes keyboard input by design; the arrow keys move the map
-        tabIndex={0}
-        role="application"
-        aria-roledescription="map"
-        aria-label={`Map of ${formatCount(map.manifest.placedCount)} proteins, coloured by broad role`}
-        aria-describedby="atlas-keys"
-        className="absolute inset-0 touch-none outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-4"
-        onFocus={(event) => setKeyboard(event.currentTarget.matches(":focus-visible"))}
-        onBlur={() => setKeyboard(false)}
-        onPointerDown={(event) => {
-          pressRef.current = local(event);
-        }}
-        onClick={(event) => {
-          const press = pressRef.current;
-          const at = local(event);
-          pressRef.current = null;
-          if (press === null || Math.hypot(at.x - press.x, at.y - press.y) > CLICK_SLOP) return;
-          const row = atlasRef.current?.pick(at.x, at.y) ?? -1;
-          if (row >= 0) onChoose(row % map.points.count);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && centred >= 0) {
-            event.preventDefault();
-            onChoose(centred % map.points.count);
-          }
-        }}
-      >
-        <canvas ref={canvasRef} className="block h-full w-full" />
-      </div>
-      <p id="atlas-keys" className="sr-only">
-        Arrow keys move the map, plus and minus zoom, and zero shows every protein. The protein
-        nearest the centre is read out; Enter focuses it.
-      </p>
-      <p aria-live="polite" className="sr-only" data-testid="centre-announcement">
-        {centredProtein
-          ? `${shortName(centredProtein)}, ${centredProtein.name ?? ""}, ${categories[centredProtein.category]?.label ?? ""}`
-          : ""}
-      </p>
-
-      <div
-        ref={groupLayerRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        {specs.map((spec) => (
-          <span key={spec.group.group} hidden data-testid="group-label" className="group-label">
-            {spec.group.label}
-          </span>
-        ))}
-      </div>
-
-      <span className="focus-pin" data-testid="focus-pin" ref={pinRef} aria-hidden="true" hidden>
-        {focusedProtein ? shortName(focusedProtein) : ""}
-      </span>
-
-      {keyboard ? (
+      <div className="map-drawing">
+        {/* The focusable, labelled map; the canvas inside it is only pixels. */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-focus"
-        />
-      ) : null}
+          ref={surfaceRef}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: an application region takes keyboard input by design; the arrow keys move the map
+          tabIndex={0}
+          role="application"
+          aria-roledescription="map"
+          aria-label={`Map of ${formatCount(map.manifest.placedCount)} proteins, coloured by broad role`}
+          aria-describedby="atlas-keys"
+          className="absolute inset-0 touch-none outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-4"
+          onFocus={(event) => setKeyboard(event.currentTarget.matches(":focus-visible"))}
+          onBlur={() => setKeyboard(false)}
+          onPointerDown={(event) => {
+            pressRef.current = local(event);
+          }}
+          onClick={(event) => {
+            const press = pressRef.current;
+            const at = local(event);
+            pressRef.current = null;
+            if (press === null || Math.hypot(at.x - press.x, at.y - press.y) > CLICK_SLOP) return;
+            const row = atlasRef.current?.pick(at.x, at.y) ?? -1;
+            if (row >= 0) onChoose(row % map.points.count);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && centred >= 0) {
+              event.preventDefault();
+              onChoose(centred % map.points.count);
+            }
+          }}
+        >
+          <canvas ref={canvasRef} className="block h-full w-full" />
+        </div>
+        <p id="atlas-keys" className="sr-only">
+          Arrow keys move the map, plus and minus zoom, and zero shows every protein. The protein
+          nearest the centre is read out; Enter focuses it.
+        </p>
+        <p aria-live="polite" className="sr-only" data-testid="centre-announcement">
+          {centredProtein
+            ? `${shortName(centredProtein)}, ${centredProtein.name ?? ""}, ${categories[centredProtein.category]?.label ?? ""}`
+            : ""}
+        </p>
 
-      <div
-        ref={labelRef}
-        data-testid="protein-label"
-        hidden={hoveredProtein === undefined}
-        className="pointer-events-none absolute top-0 left-0 z-20 max-w-60 rounded-sm border border-line bg-surface px-2 py-1 shadow-sm"
-      >
-        {hoveredProtein ? (
-          <>
-            <p className="font-mono font-semibold text-sm">{shortName(hoveredProtein)}</p>
-            <p className="text-muted text-xs">{hoveredProtein.name ?? ""}</p>
-          </>
+        <div
+          ref={groupLayerRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          {specs.map((spec) => (
+            <span key={spec.group.group} hidden data-testid="group-label" className="group-label">
+              {spec.group.label}
+            </span>
+          ))}
+        </div>
+
+        <span className="focus-pin" data-testid="focus-pin" ref={pinRef} aria-hidden="true" hidden>
+          {focusedProtein ? shortName(focusedProtein) : ""}
+        </span>
+
+        {keyboard ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-focus"
+          />
         ) : null}
+
+        <div
+          ref={labelRef}
+          data-testid="protein-label"
+          hidden={hoveredProtein === undefined}
+          className="pointer-events-none absolute top-0 left-0 z-20 max-w-60 rounded-sm border border-line bg-surface px-2 py-1 shadow-sm"
+        >
+          {hoveredProtein ? (
+            <>
+              <p className="font-mono font-semibold text-sm">{shortName(hoveredProtein)}</p>
+              <p className="text-muted text-xs">{hoveredProtein.name ?? ""}</p>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="map-tools">

@@ -210,6 +210,7 @@
   color: var(--gc-text-muted);
 }
 .map-field { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.map-drawing { position: absolute; inset: 0; }
 .group-label {
   position: absolute;
   top: 0;
@@ -443,6 +444,19 @@
 @media (max-width: 720px) {
   .trail-entry { margin-block: -0.3rem; padding-block: 0.3rem; }
   .trail-panel { max-height: 61%; }
+  /* Reserve map space once the verified step can take over the viewport. */
+  .map-column:has(+ .trail-panel .trail-reader) { min-height: min-content; }
+  .map-column:has(+ .trail-panel .trail-reader) .map-field:has(.map-drawing) {
+    display: flex;
+    min-height: clamp(4rem, 18dvh, 8rem);
+  }
+  .map-column:has(+ .trail-panel .trail-reader) .map-drawing { position: relative; flex: 1; min-width: 0; }
+  .map-column:has(+ .trail-panel .trail-reader) .map-tools {
+    position: static;
+    align-self: flex-end;
+    flex: none;
+    margin: 0 0.75rem 0.55rem;
+  }
   .trail-reader, .trail-notice { padding: 1.1rem 1rem; }
   .trail-question { margin: 0.35rem 0 0.75rem; }
   .trail-progress { margin-bottom: 0.9rem; }
@@ -459,4 +473,10 @@
     border-top: 1px solid var(--gc-border);
     background: var(--gc-surface);
   }
+}
+
+@media (max-width: 720px) and (max-height: 700px) {
+  .trail-reader { padding-top: 0.75rem; }
+  .trail-question { font-size: 1.22rem; margin-bottom: 0.5rem; }
+  .trail-progress { margin-bottom: 0.45rem; }
 }

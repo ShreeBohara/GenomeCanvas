@@ -95,10 +95,11 @@ export function boundsOf(xs: ArrayLike<number>, ys: ArrayLike<number>): Bounds |
   return { minX, minY, maxX, maxY };
 }
 
-/** The camera that shows all of `bounds` with `padding` CSS pixels to spare on every side. */
+/** The camera that shows all of `bounds` with up to `padding` CSS pixels to spare on every side. */
 export function fitBounds(bounds: Bounds, viewport: Viewport, padding: number): Camera {
-  const usableW = Math.max(1, viewport.width - 2 * padding);
-  const usableH = Math.max(1, viewport.height - 2 * padding);
+  // The margin can use at most a quarter of either dimension on a short canvas.
+  const usableW = Math.max(1, viewport.width - 2 * padding, viewport.width * 0.75);
+  const usableH = Math.max(1, viewport.height - 2 * padding, viewport.height * 0.75);
   // A single point, or points on one line, still need a finite zoom.
   const spanX = Math.max(bounds.maxX - bounds.minX, 1e-6);
   const spanY = Math.max(bounds.maxY - bounds.minY, 1e-6);
