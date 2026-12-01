@@ -342,10 +342,17 @@ test.describe("phone with dark theme and reduced motion", () => {
     const previous = trail.getByRole("button", { name: "Previous" });
     await expect(previous).toBeInViewport({ ratio: 1 });
     await expect(trail.getByRole("button", { name: "Next" })).toBeInViewport({ ratio: 1 });
-    const heading = await trail.getByRole("heading", { name: titinTitle }).boundingBox();
-    const navigation = await previous.locator("..").boundingBox();
-    if (!heading || !navigation) throw new Error("The step heading and navigation must be visible");
-    expect(heading.y + heading.height).toBeLessThanOrEqual(navigation.y);
+    const expectTitleAboveNavigation = async () => {
+      const heading = await trail.getByRole("heading", { name: titinTitle }).boundingBox();
+      const navigation = await previous.locator("..").boundingBox();
+      if (!heading || !navigation)
+        throw new Error("The step heading and navigation must be visible");
+      expect(heading.y + heading.height).toBeLessThanOrEqual(navigation.y);
+    };
+    await expectTitleAboveNavigation();
+    // Exercise taller text metrics than the browser’s default fonts give us on this machine.
+    await page.addStyleTag({ content: ".trail-question { line-height: 1.5; }" });
+    await expectTitleAboveNavigation();
 
     const overview = await canvas.getAttribute("data-camera");
     if (overview === null) throw new Error("The atlas has not reported its camera");

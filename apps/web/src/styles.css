@@ -478,5 +478,5 @@
 @media (max-width: 720px) and (max-height: 700px) {
   .trail-reader { padding-top: 0.75rem; }
   .trail-question { font-size: 1.22rem; margin-bottom: 0.5rem; }
-  .trail-progress { margin-bottom: 0.45rem; }
+  .trail-progress { display: none; }
 }
