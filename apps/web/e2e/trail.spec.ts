@@ -350,8 +350,14 @@ test.describe("phone with dark theme and reduced motion", () => {
       expect(heading.y + heading.height).toBeLessThanOrEqual(navigation.y);
     };
     await expectTitleAboveNavigation();
-    // Exercise taller text metrics than the browser’s default fonts give us on this machine.
-    await page.addStyleTag({ content: ".trail-question { line-height: 1.5; }" });
+    // Check width and height separately because the platform fonts can change either one.
+    const typography = await page.addStyleTag({
+      content: ".trail-question { line-height: 1.5; }",
+    });
+    await expectTitleAboveNavigation();
+    await typography.evaluate((style) => {
+      style.textContent = ":root { --gc-font-sans: Verdana, sans-serif; }";
+    });
     await expectTitleAboveNavigation();
 
     const overview = await canvas.getAttribute("data-camera");

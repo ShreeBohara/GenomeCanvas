@@ -28,3 +28,11 @@ The 195 sample and 20,324 full positions all fit clear of the controls, with no 
 - Web TypeScript type checks and Biome lint and formatting checks passed.
 
 The change and its tests were committed in an isolated `v2` clone. The lead runs verification on the integrated build.
+
+## Linux CI follow-up
+
+At 360 × 640 on `6f439bc`, both Linux CI runs reported that the sample’s step title reached y=591.30 while the sticky navigation began at y=583.81. A wider font wrapped the sample notice onto a fifth line. On local Chromium the same guard failed with Verdana and with a taller question line height. The taller question put the bottom of the title at y=589.28.
+
+The compact layout now hides the decorative progress strip at 720 pixels wide and 700 pixels high or smaller. The active step title and Previous and Next buttons give the reader their place. The regression checks the original title and navigation geometry at standard typography, then repeats it with a 1.5 question line height and with Verdana.
+
+A separate measurement on the corrected 360 × 640 sample view found 39.33 pixels between the title and controls at default type, 25.67 with the taller question, and 23.66 with Verdana or wider sample notice letter spacing. Both themes matched. The full edition had at least 111.02 pixels of clearance in the same probe, and both editions retained a 115.19-pixel canvas. The four targeted Chromium cases passed locally, and the web TypeScript and Biome checks passed.
