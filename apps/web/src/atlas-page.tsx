@@ -281,6 +281,7 @@ export function AtlasPage() {
                 <TrailReader
                   key={view.trail.evidence.step}
                   map={map}
+                  details={details}
                   citation={citation ?? map.manifest}
                   evidence={view.trail.evidence}
                   leave={leaveTrail}

@@ -7,6 +7,20 @@ import {
 } from "@genomecanvas/query";
 
 export const TRAIL_ID = "p53-titin";
+export const TRAIL_QUESTION = "Why is p53 on the map while titin is missing?";
+export const TRAIL_STEPS = {
+  p53: {
+    heading: "Why p53 has a position",
+    claim:
+      "UniProt supplies a numerical summary of the p53 sequence, called a ProtT5 embedding. The atlas places p53 near proteins with similar summaries. A shared function or an exact sequence match needs separate evidence.",
+  },
+  titin: {
+    heading: "Why titin has no position",
+    claim:
+      "Titin’s sequence exceeds the length covered by UniProt’s ProtT5 embeddings in this release. The atlas still includes its reviewed protein record.",
+  },
+} as const;
+
 type AtlasProfile = "atlas-sample" | "atlas-full";
 // Append reviewed editions so publishing a new one never retires a cited digest.
 const REVIEWED_EDITIONS = new Map<string, AtlasProfile>([

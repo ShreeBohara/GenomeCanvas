@@ -1,21 +1,33 @@
-import type { AtlasMap } from "@genomecanvas/query";
+import type { AtlasMap, ReleaseDetails } from "@genomecanvas/query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCount } from "./format.js";
-import { type StepEvidence, trailSearch } from "./trail.js";
+import { offlineWalkthrough } from "./offline-walkthrough.js";
+import { TRAIL_QUESTION, TRAIL_STEPS, type StepEvidence, trailSearch } from "./trail.js";
 
 export function TrailReader({
   map,
   evidence,
+  details,
   citation,
   leave,
 }: {
   map: AtlasMap;
+  details: ReleaseDetails | null;
   evidence: StepEvidence;
   citation: AtlasMap["manifest"];
   leave: () => void;
 }) {
   const { step, protein, source } = evidence;
+  const download = useMemo(() => {
+    const copy = offlineWalkthrough(map, details);
+    return (
+      copy && {
+        name: copy.name,
+        href: `data:text/html;charset=utf-8,${encodeURIComponent(copy.html)}`,
+      }
+    );
+  }, [map, details]);
   const first = step === "p53";
   const navigate = useNavigate({ from: "/" });
   const heading = useRef<HTMLHeadingElement>(null);
@@ -49,19 +61,15 @@ export function TrailReader({
   return (
     <section className="trail-reader" aria-label="p53 and titin walkthrough">
       <p className="mini-title">Linked edition · {edition}</p>
-      <p className="trail-question">Why is p53 on the map while titin is missing?</p>
+      <p className="trail-question">{TRAIL_QUESTION}</p>
       <div className="trail-progress" aria-hidden="true">
         <span className={first ? "current" : ""}>p53</span>
         <span className={first ? "" : "current"}>Titin</span>
       </div>
       <h2 className="rail-title" ref={heading} tabIndex={-1}>
-        {first ? "Why p53 has a position" : "Why titin has no position"}
+        {TRAIL_STEPS[step].heading}
       </h2>
-      <p className="trail-claim">
-        {first
-          ? "UniProt supplies a numerical summary of the p53 sequence, called a ProtT5 embedding. The atlas places p53 near proteins with similar summaries. A shared function or an exact sequence match needs separate evidence."
-          : "Titin’s sequence exceeds the length covered by UniProt’s ProtT5 embeddings in this release. The atlas still includes its reviewed protein record."}
-      </p>
+      <p className="trail-claim">{TRAIL_STEPS[step].claim}</p>
       <TrailFacts evidence={evidence} />
       <details className="note trail-sources">
         <summary>Evidence and sources</summary>
@@ -139,7 +147,17 @@ export function TrailReader({
         >
           Open step link
         </Link>
+        {download && (
+          <a href={download.href} download={download.name}>
+            Save walkthrough for offline reading
+          </a>
+        )}
       </div>
+      {!download && (
+        <p className="trail-feedback">
+          Both protein records must be verified to save this walkthrough.
+        </p>
+      )}
       <p role="status" className="trail-feedback">
         {feedback}
       </p>

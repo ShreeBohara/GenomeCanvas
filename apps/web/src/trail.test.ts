@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { fakeFetch, fakeRelease } from "../../../packages/query/src/test-utils.js";
+import { offlineWalkthrough } from "./offline-walkthrough.js";
 import { parseAtlasSearch, readSearch, writeSearch } from "./atlas-search.js";
 import {
   editionFolder,
@@ -121,6 +122,63 @@ describe("the p53 and titin evidence", () => {
     }
     map.points.y[gap.row] = 0;
     expect(resolveTrail(address("titin"), map, d).kind).toBe("refused");
+  });
+});
+
+describe("the offline walkthrough", () => {
+  it("withholds the pair if either step alone fails", async () => {
+    const map = await fixture();
+    for (const step of ["p53", "titin"] as const) {
+      const broken = step === "p53" ? "P04637" : "Q8WZ42";
+      const proteins = map.details.proteins.map((p) =>
+        p.accession === broken ? { ...p, geneSymbol: null } : p,
+      );
+      const details = { ...map.details, proteins };
+      expect(resolveTrail(address(step === "p53" ? "titin" : "p53"), map, details).kind).toBe(
+        "ready",
+      );
+      expect(offlineWalkthrough(map, details)).toBeNull();
+    }
+    expect(offlineWalkthrough(map, null)).toBeNull();
+    expect(
+      offlineWalkthrough(
+        { ...map, manifest: { ...map.manifest, sha256: "a".repeat(64) } },
+        map.details,
+      ),
+    ).toBeNull();
+  });
+
+  it("cites the checked fields, rows, source credit and file digests as text", async () => {
+    const map = await fixture();
+    const sources = map.manifest.sources.map((s) => ({
+      ...s,
+      attribution: "Swiss-Prot & <sample>",
+    }));
+    const credited = { ...map, manifest: { ...map.manifest, sources } };
+    const proteins = map.details.proteins.map((p) => ({ ...p, length: p.length + 17 }));
+    const details = { ...map.details, proteins };
+    const copy = offlineWalkthrough(credited, details);
+    if (!copy) throw new Error("expected offline reading copy");
+    expect(copy.name).toBe(`genomecanvas-p53-titin-atlas-sample-${sample}.html`);
+    expect(copy.html).toContain("410 amino acids");
+    expect(copy.html).toContain("34,367 amino acids");
+    expect(copy.html).toContain("zero-based row 0");
+    expect(copy.html).toContain("zero-based row 2");
+    expect(copy.html).toContain("x 1.500, y -2.000");
+    expect(copy.html).toContain(longReason);
+    expect(copy.html).toContain("Swiss-Prot &amp; &lt;sample&gt;");
+    expect(copy.html).toContain(sample);
+    for (const file of [
+      map.manifest.files.proteins,
+      map.manifest.files.points,
+      map.manifest.files.unplaced,
+    ]) {
+      expect(copy.html).toContain(file.path);
+      expect(copy.html).toContain(file.sha256);
+    }
+    expect(
+      offlineWalkthrough({ ...credited, folder: new URL("https://elsewhere.example/") }, details),
+    ).toEqual(copy);
   });
 });
 
