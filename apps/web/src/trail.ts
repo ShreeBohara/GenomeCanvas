@@ -7,7 +7,7 @@ import {
 } from "@genomecanvas/query";
 
 export const TRAIL_ID = "p53-titin";
-export const TRAIL_QUESTION = "Why is p53 on the map while titin is missing?";
+export const TRAIL_QUESTION = "Why does p53 have a map position while titin has none?";
 export const TRAIL_STEPS = {
   p53: {
     heading: "Why p53 has a position",
