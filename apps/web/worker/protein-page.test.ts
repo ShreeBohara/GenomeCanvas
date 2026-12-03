@@ -73,6 +73,10 @@ describe("protein page HTTP response", () => {
     expect(html).toContain(
       "<title>α &amp; β &quot;λ&quot; &lt;$&amp;&gt; · P04637 · Full atlas · GenomeCanvas</title>",
     );
+    const socialTitle = "Full atlas · α &amp; β &quot;λ&quot; &lt;$&amp;&gt; (P04637)";
+    expect(html).toContain(`property="og:title" content="${socialTitle}"`);
+    expect(html).toContain(`name="twitter:title" content="${socialTitle}"`);
+    expect(html).toContain('property="og:site_name" content="GenomeCanvas"');
     expect(html).toContain(
       "Saved full atlas edition afafafafafaf. Curated protein record from UniProt source &quot;&lt;v&gt;&amp;.",
     );

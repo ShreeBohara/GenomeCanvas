@@ -11,7 +11,7 @@ The local staging and production packaging command `corepack pnpm deploy:dry-run
 
 ## Identity, edition and HTTP behavior
 
-For the current sample p53 URL, `curl -I` returned HTTP 200, a length of 1,882 bytes and `Cache-Control: no-store` in development. A GET for `Range: bytes=0-1023` returned HTTP 206, a length of 1,024 bytes and `Content-Range: bytes 0-1023/1882`. That prefix contained the protein name, accession, current sample edition b52f02eab451, UniProt 2026_04, Open Graph image and Twitter summary card.
+For the current sample p53 URL, `curl -I` returned HTTP 200, a length of 1,886 bytes and `Cache-Control: no-store` in development. A GET for `Range: bytes=0-1023` returned HTTP 206, a length of 1,024 bytes and `Content-Range: bytes 0-1023/1886`. That prefix contained the protein name, accession, current sample edition b52f02eab451, UniProt 2026_04, Open Graph image and Twitter summary card. Both social titles read “Sample atlas · Cellular tumor antigen p53 (P04637)”. The browser tab starts with the name.
 
 On the built full atlas the current edition read 0db0aa8867bd. An explicit sample pin on the same host returned “Saved sample atlas edition b52f02eab451”, UniProt 2026_04 and the entire sample pin in both absolute record URLs.
 
