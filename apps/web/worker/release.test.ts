@@ -214,7 +214,10 @@ describe("keyForPath", () => {
 });
 
 describe("the Worker's entry point", () => {
-  const env = { RELEASES: bucket() };
+  const env = {
+    RELEASES: bucket(),
+    ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+  };
 
   it("sends /release/ paths to the release route", async () => {
     const response = await worker.fetch(get("/release/sample/manifest.json"), env);

@@ -1,3 +1,4 @@
+import { proteinPageTitle } from "../src/protein-page-title.js";
 import { configuredReleaseUrl } from "../src/release-base-url.js";
 import type { ReleaseBucket } from "./bucket.js";
 import { type ProteinPreview, readProteinPreview } from "./protein-preview-data.js";
@@ -19,7 +20,7 @@ function recordHead(preview: ProteinPreview, url: URL): string {
   if (preview.status === "unavailable") {
     return '<title>Protein record unavailable · GenomeCanvas</title>\n<meta name="description" content="This protein record could not be verified in the requested atlas edition.">';
   }
-  const title = escapeHtml(`${preview.name} · ${preview.accession} · GenomeCanvas`);
+  const title = escapeHtml(proteinPageTitle(preview.name, preview.accession, preview.sample));
   const edition = `${url.searchParams.has("release") ? "Saved" : "Current"} ${preview.sample ? "sample" : "full"} atlas edition ${preview.sha256.slice(0, 12)}`;
   const description = escapeHtml(
     `${edition}. Curated protein record from UniProt ${preview.version}.`,

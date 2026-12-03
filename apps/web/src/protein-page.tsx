@@ -1,5 +1,7 @@
 import { useLocation, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { shortName } from "./format.js";
+import { proteinPageTitle } from "./protein-page-title.js";
 import { proteinPageHref } from "./atlas-search.js";
 import { ProteinPageReading } from "./protein-page-reading.js";
 import { type ProteinRecordResult, readProteinRecord } from "./protein-record.js";
@@ -34,9 +36,14 @@ function RecordAtAddress({ accession, query }: { accession: string; query: strin
 
   useEffect(() => {
     const previous = document.title;
+    const protein = result?.status === "ready" ? result.details.proteins[result.row] : undefined;
     document.title =
-      result?.status === "ready"
-        ? `${result.details.proteins[result.row]?.name ?? "Protein record"} · ${accession} · GenomeCanvas`
+      protein && result?.status === "ready"
+        ? proteinPageTitle(
+            protein.name ?? shortName(protein),
+            accession,
+            result.map.manifest.sample,
+          )
         : `${result === null ? "Protein record" : "Protein record unavailable"} · GenomeCanvas`;
     if (result?.status === "refused") heading.current?.focus();
     return () => {
