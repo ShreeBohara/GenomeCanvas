@@ -29,11 +29,13 @@ export { type ProteinRecord, parseProteinIndex } from "./proteins.js";
 export {
   type AtlasMap,
   checkDetails,
+  fetchEditionManifest,
   fetchManifest,
   fetchReleaseFile,
   type LoadOptions,
   loadDetails,
   loadMap,
+  loadProteinIndex,
   loadRelease,
   type Release,
   type ReleaseDetails,

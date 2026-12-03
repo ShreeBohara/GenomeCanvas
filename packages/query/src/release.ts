@@ -166,8 +166,11 @@ function decodeJson(data: ArrayBuffer, file: ReleaseFile, code: ReleaseErrorCode
   }
 }
 
-/** Stage one: the manifest and the points. */
-export async function loadMap(baseUrl: string | URL, options: LoadOptions = {}): Promise<AtlasMap> {
+/** Resolve the pinned edition, including copies retained under a configured mirror. */
+export async function fetchEditionManifest(
+  baseUrl: string | URL,
+  options: LoadOptions = {},
+): Promise<Pick<AtlasMap, "folder" | "manifest">> {
   let folder = releaseFolder(baseUrl);
   let manifest: AtlasMap["manifest"];
   try {
@@ -185,6 +188,12 @@ export async function loadMap(baseUrl: string | URL, options: LoadOptions = {}):
     folder = releaseFolder(options.alternateFolder);
     manifest = await fetchManifest(folder, options);
   }
+  return { folder, manifest };
+}
+
+/** Stage one: the manifest and the points. */
+export async function loadMap(baseUrl: string | URL, options: LoadOptions = {}): Promise<AtlasMap> {
+  const { folder, manifest } = await fetchEditionManifest(baseUrl, options);
   const data = await fetchReleaseFile(folder, manifest.files.points, options);
   const points = decodePoints(data, {
     rowCount: manifest.rowCount,
@@ -282,19 +291,29 @@ export function rowOfAccession(
   return isUniProtAccession(accession) ? details.rowOf.get(accession) : undefined;
 }
 
+/** Verify and parse the identity evidence without loading the map or group annotations. */
+export async function loadProteinIndex(
+  folder: URL,
+  manifest: Manifest,
+  options: LoadOptions = {},
+): Promise<readonly ProteinRecord[]> {
+  const file = manifest.files.proteins;
+  const data = await fetchReleaseFile(folder, file, options);
+  return parseProteinIndex(decodeJson(data, file, "index_invalid"), manifest);
+}
+
 /** Stage two: the index of names, the groups and the unplaced list, checked against the map. */
 export async function loadDetails(
   map: AtlasMap,
   options: LoadOptions = {},
 ): Promise<ReleaseDetails> {
   const { folder, manifest } = map;
-  const { proteins: indexFile, groups: groupsFile, unplaced: unplacedFile } = manifest.files;
-  const [indexData, groupsData, unplacedData] = await Promise.all([
-    fetchReleaseFile(folder, indexFile, options),
+  const { groups: groupsFile, unplaced: unplacedFile } = manifest.files;
+  const [proteins, groupsData, unplacedData] = await Promise.all([
+    loadProteinIndex(folder, manifest, options),
     fetchReleaseFile(folder, groupsFile, options),
     fetchReleaseFile(folder, unplacedFile, options),
   ]);
-  const proteins = parseProteinIndex(decodeJson(indexData, indexFile, "index_invalid"), manifest);
   const groups = parseGroups(decodeJson(groupsData, groupsFile, "groups_invalid"));
   const unplaced = parseUnplaced(decodeJson(unplacedData, unplacedFile, "unplaced_invalid"));
   return checkDetails(map, proteins, groups, unplaced);
