@@ -173,7 +173,7 @@ export function exerciseStructures(edition: EditionName) {
     const { pack } = modelEvidence(edition, accession);
     await page.addInitScript((pack) => {
       const original = window.fetch;
-      window.fetch = function (input, init) {
+      window.fetch = (input, init) => {
         if (String(input).includes(pack) && !document.documentElement.dataset.pendingBackbone) {
           document.documentElement.dataset.pendingBackbone = "yes";
           return new Promise((_resolve, reject) =>
