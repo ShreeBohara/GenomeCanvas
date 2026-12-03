@@ -126,6 +126,8 @@ jobs:
         # artifacts and refuses any network connection; every data check must
         # pass. It writes tables-sample and atlas-sample.
         run: uv run --frozen python -m forge build --profile sample --out ../build/tables/sample --atlas-out ../build/release/atlas-sample
+      - name: Compare every sample file with the macOS build
+        run: uv run --frozen python ../tools/check_release_bytes.py sample
 
   opentofu:
     name: OpenTofu (format and validate)

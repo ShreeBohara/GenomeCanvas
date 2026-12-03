@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   push:
     branches: [v2]
-    paths: [forge/downloads.lock.json, forge/derived.lock.json, .github/workflows/forge-full.yml]
+    paths: [forge/downloads.lock.json, forge/derived.lock.json, forge/checksums/full.json, tools/check_release_bytes.py, .github/workflows/forge-full.yml]
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
   full:
     name: Full build (every reviewed human protein)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: forge
@@ -39,6 +39,19 @@ jobs:
           working-directory: forge
       - name: Install
         run: uv sync --locked
+      - name: Fetch and verify the pinned AlphaFold archive
+        run: |
+          uv run --frozen python - <<'PY'
+          from pathlib import Path
+          from time import monotonic
+          from forge.pipeline.fetch import fetch_pinned
+          from forge.pipeline.lock import read_lock
+
+          source = read_lock().artifact("alphafold_human_structures").variant("full")
+          start = monotonic()
+          fetch_pinned(source, Path("../build/forge-cache/downloads"), "AlphaFold DB v6")
+          print(f"Verified AlphaFold archive: {source.bytes:,} bytes in {monotonic()-start:.1f} s")
+          PY
       - name: Build
         # GNU time prints the peak memory; the build prints its own wall time.
         run: |
@@ -48,8 +61,10 @@ jobs:
           status=$?
           set -e
           grep -E "Maximum resident set size|Elapsed \(wall clock\)" ../build-time.txt
-          echo "Full build took $(( $(date +%s) - started )) seconds, including downloads."
+          echo "Full build took $(( $(date +%s) - started )) seconds after fetching the AlphaFold archive."
           exit $status
+      - name: Compare every full release file with the macOS build
+        run: uv run --frozen python ../tools/check_release_bytes.py full
       - name: Summary
         if: always()
         run: |
