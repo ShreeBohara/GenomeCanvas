@@ -1,8 +1,8 @@
 // Offline visual study. The only DOM modifications live in this disposable Chromium page.
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { chromium } from "@playwright/test";
 import { loadMap, loadProteinIndex, loadStructureRecord } from "@genomecanvas/query";
+import { chromium } from "@playwright/test";
 
 const origin = new URL(process.argv[2] ?? "http://localhost:5173").origin;
 if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname))
