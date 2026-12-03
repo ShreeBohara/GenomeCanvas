@@ -46,8 +46,9 @@ export interface Manifest {
   readonly limits: readonly string[];
   readonly map: MapDescription;
   readonly sources: readonly Source[];
-  /** Checked by the structure reader so a damaged optional model cannot hide its protein record. */
+  /** The lazy reader checks both descriptors against the current points and pack. */
   readonly shapeFiles?: Readonly<Record<string, unknown>>;
+  /** Checked by the structure reader so a damaged optional model cannot hide its protein record. */
   readonly structureFiles?: Readonly<Record<string, unknown>>;
   readonly files: {
     readonly points: ReleaseFile;
