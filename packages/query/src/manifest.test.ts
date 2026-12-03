@@ -65,6 +65,7 @@ describe("parseManifest", () => {
     ["more placed than rows", ["placed_count"], 4, "placed_count"],
     ["no placed count", ["placed_count"], REMOVE, "placed_count"],
     ["a sample with no notice", ["sample_notice"], REMOVE, "sample_notice"],
+    ["a contradictory profile", ["profile"], "full", "profile"],
     ["a missing sample flag", ["sample"], REMOVE, "sample"],
     ["no categories", ["categories"], [], "categories"],
     [

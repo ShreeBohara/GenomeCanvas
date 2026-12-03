@@ -29,7 +29,7 @@ export function releaseBaseUrl(): URL {
   const configured = import.meta.env.VITE_RELEASE_BASE_URL;
   return new URL(
     configured && configured.length > 0 ? configured : "/release/atlas-sample/",
-    window.location.href,
+    window.location.origin,
   );
 }
 

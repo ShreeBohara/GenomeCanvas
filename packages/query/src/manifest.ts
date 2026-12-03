@@ -187,6 +187,8 @@ export function parseManifest(value: unknown): Manifest {
   if (!isObject(value)) invalid("the manifest is not a JSON object");
   if (value.format !== RELEASE_FORMAT) invalid(`format is not ${RELEASE_FORMAT}`);
   if (typeof value.sample !== "boolean") invalid("sample is not true or false");
+  if (value.profile !== undefined && value.profile !== (value.sample ? "sample" : "full"))
+    invalid("profile disagrees with the sample flag");
   const sampleNotice =
     value.sample || value.sample_notice !== undefined
       ? nonEmptyString(value.sample_notice, "sample_notice")

@@ -52,6 +52,14 @@ export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
       <span className="evidence-tag curated" title={CURATED}>
         Curated by UniProt
       </span>
+      <p>
+        <a
+          className="trail-entry"
+          href={`/p/${protein.accession}?edition=${map.manifest.sample ? "atlas-sample" : "atlas-full"}&release=${map.manifest.sha256}`}
+        >
+          Open protein page <span aria-hidden="true">→</span>
+        </a>
+      </p>
       <dl className="protein-facts">
         <Fact term="UniProt accession" kind="Curated UniProt entry.">
           <a
