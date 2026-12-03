@@ -1,0 +1,7 @@
+# Work order · Finding the protein named in a walkthrough
+
+Read PROJECT.md, AGENTS.md and the reader-readiness review. Own the search ranking, search results interaction, its focused tests, and docs/build/reports/reader-search.md. Develop in a separate v2 checkout.
+
+1. Reproduce the real full-atlas case where typing p53 and pressing Enter opens TP53I11. Correct it using the verified UniProt synonym for the right accession and identity. The pinned sample XML is a checkable source for that relationship. Keep exact primary symbols and accessions first. Do not guess synonyms or recast a substring as a biological alias. The existing release files and Trail pins must stay valid. Document the limited alias coverage. Preserve deterministic ties and searching for neighbouring results.
+2. Help readers see which result Enter will open on a phone and desktop, in light and dark. Show enough identifying information to tell similar names apart, respect keyboard/touch and scrolling, verify the active option stays in view after moving through a list, and keep the result list clear of the phone viewport edge. Reuse the existing visual language and avoid extra standing text in the atlas. Keep signatures and CSS changes bounded.
+3. Add a regression that fails against the previous search with the real competing names, a full-release keyboard check, and focused interaction coverage where needed. Report the verification you ran, including source and ranking. Coordinate heavy or browser checks with the lead. Do not push or edit PROJECT.md or the ledger.

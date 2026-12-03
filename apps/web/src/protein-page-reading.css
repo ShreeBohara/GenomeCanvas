@@ -1,0 +1,75 @@
+.pr-page { min-height: 100%; background: var(--gc-surface); color: var(--gc-text); overflow-wrap: anywhere; }
+.pr-container { width: min(100% - clamp(2.25rem, 8vw, 8rem), 74rem); margin-inline: auto; }
+.pr-masthead { border-bottom: 1px solid var(--gc-border); }
+.pr-masthead .pr-container { min-height: 4.45rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.pr-page a { text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; }
+.pr-page a:hover { color: var(--gc-accent); }
+.pr-masthead .pr-atlas-link { font-size: 0.84rem; font-weight: 550; text-decoration: none; padding: 0.65rem 0; }
+.pr-atlas-link span { padding-right: 0.35rem; }
+.pr-identity { padding-bottom: clamp(2rem, 4vw, 3.6rem); }
+.pr-edition { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.3rem 1rem; padding: 1.3rem 0 clamp(1.8rem, 3.8vw, 3.7rem); color: var(--gc-text-muted); font-size: 0.82rem; }
+.pr-edition p:first-child { font-weight: 550; }
+.pr-edition span { padding: 0 0.4rem; color: var(--gc-text-muted); }
+.pr-edition p:last-child { font-family: var(--gc-font-mono); font-size: 0.75rem; }
+.pr-edition-link { display: inline-block; margin-left: 0.7rem; padding-block: 0.2rem; }
+.pr-kicker { font: 600 0.73rem/1.5 var(--gc-font-mono); letter-spacing: 0.075em; text-transform: uppercase; color: var(--gc-text-muted); }
+.pr-identity h1 { max-width: 24ch; margin: 0.5rem 0 1.35rem; font: 400 clamp(2.65rem, 5.65vw, 5.5rem)/1.03 Georgia, serif; letter-spacing: -0.055em; text-wrap: balance; }
+.pr-identity h1:focus { outline: none; }
+.pr-identifiers { display: flex; flex-wrap: wrap; align-items: start; gap: 0.9rem clamp(1.65rem, 4.2vw, 4.35rem); margin-top: 1.1rem; }
+.pr-identifiers dt, .pr-coordinates dt { color: var(--gc-text-muted); font-size: 0.75rem; }
+.pr-identifiers dd { font: 550 1rem/1.6 var(--gc-font-mono); }
+.pr-current { display: inline-block; margin-top: 0.7rem; padding-block: 0.3rem; color: var(--gc-text-muted); font-size: 0.82rem; }
+.pr-observations { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); border-block: 1px solid var(--gc-border); }
+.pr-length, .pr-position { padding: clamp(1.65rem, 3.5vw, 3rem) 0; }
+.pr-length { padding-right: clamp(1.65rem, 4.2vw, 4.35rem); }
+.pr-position { padding-left: clamp(1.65rem, 4.2vw, 4.35rem); border-left: 1px solid var(--gc-border); }
+.pr-page h2 { font: 400 clamp(1.7rem, 2.4vw, 2.25rem)/1.14 Georgia, serif; letter-spacing: -0.04em; }
+.pr-kicker + h2 { margin-top: 0.4rem; }
+.pr-length-value { margin: 0.65rem 0 0.65rem; color: var(--gc-text-muted); font-size: 1rem; }
+.pr-length-value strong { color: var(--gc-text); font: 480 clamp(2rem, 3.25vw, 3rem)/1.2 var(--gc-font-sans); letter-spacing: -0.055em; font-variant-numeric: tabular-nums; }
+.pr-caption { max-width: 58ch; color: var(--gc-text-muted); font-size: 0.9rem; line-height: 1.57; }
+.pr-chart { margin-top: 1.1rem; font-size: 0.81rem; }
+.pr-chart-row { display: grid; align-items: center; grid-template-columns: 6.2rem 1fr; padding-block: 0.23rem; }
+.pr-chart-row dd { display: grid; grid-template-columns: 1fr 4rem; align-items: center; gap: 0.65rem; text-align: right; font: 550 0.84rem/1.5 var(--gc-font-mono); }
+.pr-track { display: block; height: 0.5rem; background: var(--gc-bg); border-bottom: 1px solid var(--gc-border); }
+.pr-track i { display: block; height: 100%; background: var(--gc-accent); }
+.pr-coordinates { display: flex; flex-wrap: wrap; margin: 1.1rem 0; gap: 1rem 2.75rem; }
+.pr-coordinates div { display: flex; gap: 0.5rem; align-items: baseline; }
+.pr-coordinates dt { font: italic 1.15rem Georgia, serif; }
+.pr-coordinates dd { font: 500 1.18rem/1.4 var(--gc-font-mono); }
+.pr-position-status { margin: 1.1rem 0 0.55rem; font-weight: 600; }
+.pr-method, .pr-row-id { margin-top: 1rem; color: var(--gc-text-muted); font-size: 0.8rem; }
+.pr-method strong { display: block; font-weight: 600; color: var(--gc-text); }
+.pr-evidence { display: grid; grid-template-columns: minmax(0, 0.68fr) minmax(0, 1.32fr); gap: clamp(1.65rem, 5vw, 5rem); padding: clamp(2rem, 4vw, 4rem) 0; }
+.pr-evidence-intro .pr-caption { margin-top: 0.7rem; }
+.pr-row-id strong { margin-left: 0.3rem; color: var(--gc-text); font-family: var(--gc-font-mono); }
+.pr-file { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 1rem; align-items: baseline; padding: 0.85rem 0; border-top: 1px solid var(--gc-border); }
+.pr-file > a { justify-self: start; font-size: 0.84rem; font-weight: 600; }
+.pr-file code { font: 0.77rem/1.5 var(--gc-font-mono); }
+.pr-file small { display: block; margin-top: 0.2rem; font-size: 0.72rem; color: var(--gc-text-muted); }
+.pr-file small code { font-size: inherit; }
+.pr-sources { border-top: 1px solid var(--gc-border); }
+.pr-sources li { margin-top: 1rem; font-size: 0.79rem; line-height: 1.55; }
+.pr-sources li p + p { margin-top: 0.25rem; color: var(--gc-text-muted); }
+@media (max-width: 720px) {
+  .pr-masthead .pr-container { min-height: 3.55rem; }
+  .pr-masthead .wordmark { font-size: 1.04rem; }
+  .pr-masthead .pr-atlas-link { font-size: 0.77rem; }
+  .pr-edition { display: grid; padding-top: 1rem; }
+  .pr-observations, .pr-evidence { grid-template-columns: minmax(0, 1fr); }
+  .pr-length { padding-right: 0; }
+  .pr-position { padding-left: 0; border-left: 0; border-top: 1px solid var(--gc-border); }
+  .pr-evidence { gap: 1.3rem; }
+  .pr-file { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
+}
+@media print {
+  .pr-page { --gc-surface: white; --gc-text: black; --gc-text-muted: #444; --gc-border: #aaa; --gc-accent: #333; --gc-bg: #eee; color-scheme: light; background: white; color: black; }
+  .pr-container { width: 100%; }
+  .pr-masthead .pr-atlas-link { display: none; }
+  .pr-edition, .pr-identity, .pr-length, .pr-position, .pr-evidence { padding-block: 0.7rem; }
+  .pr-identity h1 { font-size: 2.4rem; }
+  .pr-observations, .pr-evidence { display: block; }
+  .pr-position { border: 0; padding-left: 0; }
+  .pr-file, .pr-chart, .pr-sources li, .pr-identifiers { break-inside: avoid; }
+  .pr-page h2 { break-after: avoid; }
+}

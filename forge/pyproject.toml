@@ -1,0 +1,90 @@
+[project]
+name = "forge"
+version = "0.1.0"
+description = "The GenomeCanvas data pipeline: open sources in, a versioned and licence-tracked release out."
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb==2.0.1",
+    "h5py==3.16.0",
+    "numpy==2.5.5",
+    "pyarrow==26.0.1",
+    "pyyaml==6.0.4",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-socket==0.8.1",
+    "ruff==0.17.6",
+    "types-pyyaml==6.0.12.20261122",
+]
+# Only for `python -m forge derive`, which computes the pinned derived artifacts
+# (decision record 12). The build and CI never install it: `uv sync --group analysis`.
+analysis = [
+    "networkx==3.7",
+    "scikit-learn==1.9.1",
+    "umap-learn==0.6.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.29,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+required-version = ">=0.11.29"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",  # pycodestyle and pyflakes
+    "I",            # import order
+    "B",            # likely bugs
+    "BLE",          # no blind `except Exception`
+    "UP",           # modern syntax
+    "N",            # naming
+    "S",            # security
+    "SIM",          # simplifications
+    "PT",           # pytest style
+    "ANN",          # every function annotated
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests are made of asserts.
+"**/test_*.py" = ["S101"]
+# Checks and the sample rules build SQL from table names and status words
+# written in the code itself; no outside text reaches these queries.
+"src/forge/uniprot/checks.py" = ["S608"]
+"src/forge/sample.py" = ["S608"]
+"src/forge/atlas/stage.py" = ["S608"]
+"src/forge/atlas/release.py" = ["S608"]
+# Test inputs written as UniProt lays them out, one element per line.
+"src/forge/testdata/*.py" = ["E501"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+warn_unreachable = true
+
+# pyarrow publishes no type information. It is imported in one place,
+# forge.pipeline.arrow, which gives the rest of the code typed functions.
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+
+# h5py ships no type information. The analysis group (umap-learn, scikit-learn,
+# networkx) is not installed in CI, so mypy may not find it there.
+[[tool.mypy.overrides]]
+module = ["h5py", "h5py.*", "umap", "umap.*", "sklearn", "sklearn.*", "networkx", "networkx.*"]
+ignore_missing_imports = true
+# Skipped whether installed or not, so mypy gives the same answer with and without the group.
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["src"]
+addopts = ["--strict-markers", "--strict-config", "--disable-socket"]
