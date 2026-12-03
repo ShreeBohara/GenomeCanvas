@@ -8,7 +8,6 @@ import {
 } from "three";
 import type { MapTrace } from "./map-shapes.js";
 import type { AtlasPoints } from "./atlas.js";
-import { TRACE_SIZE } from "./map-shapes.js";
 
 export function traceBatch(uniforms: {
   uCenter: { value: number[] };
@@ -25,12 +24,12 @@ export function traceBatch(uniforms: {
     depthWrite: false,
     uniforms: { ...uniforms, uActiveRow: highlight },
     vertexShader: `precision highp float;
-in vec3 position; in vec4 aEnds; in vec4 aProtein;
+in vec3 position; in float aSize; in vec4 aEnds; in vec4 aProtein;
 uniform vec2 uCenter,uViewport; uniform float uZoom;
 uniform int uActiveRow; uniform vec3 uPalette[16],uRing;
 out vec2 local; flat out float extent, radius; flat out vec3 colour;
 void main(){
-  vec2 a=aEnds.xy*${TRACE_SIZE / 2}., b=aEnds.zw*${TRACE_SIZE / 2}.;
+  vec2 a=aEnds.xy*(aSize*.5), b=aEnds.zw*(aSize*.5);
   vec2 edge=b-a; extent=length(edge);
   vec2 along=extent>0.?edge/extent:vec2(1.,0.);
   bool selected=int(aProtein.w)==uActiveRow;
@@ -61,8 +60,9 @@ if(alpha<=0.)discard;outColour=vec4(colour,alpha);}`,
     const segments = shapes.reduce((n, s) => n + s.xyz.length / 3 - 1, 0);
     const protein = new Float32Array(4 * segments);
     const ends = new Int8Array(4 * segments);
+    const sizes = new Uint8Array(segments);
     let offset = 0;
-    for (const { row, xyz } of shapes) {
+    for (const { row, xyz, size } of shapes) {
       for (let i = 3; i < xyz.length; i += 3) {
         protein.set(
           [points.x[row] as number, points.y[row] as number, points.category[row] as number, row],
@@ -72,6 +72,7 @@ if(alpha<=0.)discard;outColour=vec4(colour,alpha);}`,
           [xyz[i - 3] as number, xyz[i - 2] as number, xyz[i] as number, xyz[i + 1] as number],
           offset,
         );
+        sizes[offset / 4] = size;
         offset += 4;
       }
     }
@@ -80,9 +81,15 @@ if(alpha<=0.)discard;outColour=vec4(colour,alpha);}`,
     geo.setAttribute("position", new BufferAttribute(corners, 3));
     geo.setIndex(new BufferAttribute(indices, 1));
     geo.setAttribute("aEnds", new InstancedBufferAttribute(ends, 4, true));
+    geo.setAttribute("aSize", new InstancedBufferAttribute(sizes, 1));
     geo.setAttribute("aProtein", new InstancedBufferAttribute(protein, 4));
     geo.instanceCount = segments;
-    bytes = corners.byteLength + indices.byteLength + ends.byteLength + protein.byteLength;
+    bytes =
+      corners.byteLength +
+      indices.byteLength +
+      ends.byteLength +
+      protein.byteLength +
+      sizes.byteLength;
   }
   return {
     mesh,

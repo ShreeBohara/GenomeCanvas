@@ -1,8 +1,11 @@
 import type { Camera, Viewport } from "./camera.js";
 import type { AtlasPoints } from "./atlas.js";
 
-export interface MapTrace {
+export interface TracePlacement {
   readonly row: number;
+  readonly size: 32 | 64;
+}
+export interface MapTrace extends TracePlacement {
   readonly xyz: Int8Array;
 }
 export const TRACE_SIZE = 32;
@@ -15,7 +18,7 @@ export function visibleTraceRows(
   points: AtlasPoints,
   camera: Camera,
   viewport: Viewport,
-): number[] {
+): TracePlacement[] {
   if (camera.zoom < TRACE_MIN_ZOOM) return [];
   type Centre = { row: number; x: number; y: number };
   const cells = new Map<string, Centre[]>();
@@ -24,11 +27,7 @@ export function visibleTraceRows(
   for (let row = 0; row < points.x.length; row++) {
     const x = ((points.x[row] as number) - camera.cx) * camera.zoom;
     const y = ((points.y[row] as number) - camera.cy) * camera.zoom;
-    if (
-      !Number.isFinite(x) ||
-      Math.abs(x) > halfW + TRACE_SIZE / 2 + GAP ||
-      Math.abs(y) > halfH + TRACE_SIZE / 2 + GAP
-    )
+    if (!Number.isFinite(x) || Math.abs(x) > halfW + 32 + 68 || Math.abs(y) > halfH + 32 + 68)
       continue;
     const key = `${Math.floor(x / GAP)},${Math.floor(y / GAP)}`;
     const entry = { row, x, y };
@@ -36,37 +35,46 @@ export function visibleTraceRows(
     if (bucket) bucket.push(entry);
     else cells.set(key, [entry]);
   }
-  const visible: Centre[] = [];
+  const visible: (Centre & TracePlacement)[] = [];
   for (const entries of cells.values()) {
     if (entries.length !== 1) continue;
     const p = entries[0] as Centre;
-    if (Math.abs(p.x) > halfW + TRACE_SIZE / 2 || Math.abs(p.y) > halfH + TRACE_SIZE / 2) continue;
     const col = Math.floor(p.x / GAP),
       line = Math.floor(p.y / GAP);
-    let crowded = false;
-    for (let dx = -1; dx <= 1 && !crowded; dx++)
-      for (let dy = -1; dy <= 1 && !crowded; dy++) {
-        if (dx !== 0 || dy !== 0)
-          crowded =
-            cells
-              .get(`${col + dx},${line + dy}`)
-              ?.some((other) => Math.max(Math.abs(p.x - other.x), Math.abs(p.y - other.y)) < GAP) ??
-            false;
+    let separation = Infinity;
+    for (let dx = -2; dx <= 2 && separation >= GAP; dx++)
+      for (let dy = -2; dy <= 2 && separation >= GAP; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        for (const other of cells.get(`${col + dx},${line + dy}`) ?? []) {
+          separation = Math.min(
+            separation,
+            Math.max(Math.abs(p.x - other.x), Math.abs(p.y - other.y)),
+          );
+          if (separation < GAP) break;
+        }
       }
-    if (!crowded) visible.push(p);
+    if (separation < GAP) continue;
+    const size = separation >= 68 ? 64 : 32;
+    if (Math.abs(p.x) <= halfW + size / 2 && Math.abs(p.y) <= halfH + size / 2)
+      visible.push({ ...p, size });
   }
   return visible
     .sort((a, b) => a.x * a.x + a.y * a.y - (b.x * b.x + b.y * b.y) || a.row - b.row)
-    .map((p) => p.row);
+    .map(({ row, size }) => ({ row, size }));
 }
 /** Distance to the projected trace, in CSS pixels from its centre. */
-export function traceDistance(x: number, y: number, xyz: Int8Array): number {
+export function traceDistance(
+  x: number,
+  y: number,
+  xyz: Int8Array,
+  size: number = TRACE_SIZE,
+): number {
   let best = Infinity;
   for (let i = 3; i < xyz.length; i += 3) {
-    const ax = ((xyz[i - 3] as number) * TRACE_SIZE) / 254,
-      ay = (-(xyz[i - 2] as number) * TRACE_SIZE) / 254;
-    const dx = ((xyz[i] as number) * TRACE_SIZE) / 254 - ax,
-      dy = (-(xyz[i + 1] as number) * TRACE_SIZE) / 254 - ay;
+    const ax = ((xyz[i - 3] as number) * size) / 254,
+      ay = (-(xyz[i - 2] as number) * size) / 254;
+    const dx = ((xyz[i] as number) * size) / 254 - ax,
+      dy = (-(xyz[i + 1] as number) * size) / 254 - ay;
     const d = dx * dx + dy * dy;
     const t = d ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / d)) : 0;
     best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));

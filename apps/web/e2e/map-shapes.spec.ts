@@ -40,7 +40,7 @@ test("only verified visible ranges replace dots and share a bounded geometry dra
   expect(Number(counts.instances)).toBe(points + segments);
   expect(Number(counts.drawCalls)).toBeLessThanOrEqual(2);
   expect(Number(counts.bufferBytes)).toBeLessThanOrEqual(
-    9 * release.placedCount + 20 * 128 * 63 + 120,
+    9 * release.placedCount + 21 * 128 * 63 + 120,
   );
   expect(ranges.every((s) => /^bytes=\d+-\d+$/.test(s))).toBe(true);
   expect(requests.some((url) => url.includes("/backbones."))).toBe(false);
@@ -88,7 +88,7 @@ test("p53 can be picked on its outline beyond the dot's hit radius", async ({ pa
   let found = false;
   for (let i = 0; i < 32 && !found; i++) {
     const angle = (i * Math.PI) / 16;
-    await page.mouse.move(x + Math.cos(angle) * 18.5, y + Math.sin(angle) * 18.5);
+    await page.mouse.move(x + Math.cos(angle) * 33, y + Math.sin(angle) * 33);
     found = (await label.isVisible()) && ((await label.textContent()) ?? "").includes("TP53");
   }
   expect(found).toBe(true);
@@ -114,4 +114,20 @@ test("a zoom out during a range request cannot restore stale outlines", async ({
   await expect(canvas).toHaveAttribute("data-point-count", String(release.placedCount));
   await expect(canvas).toHaveAttribute("data-shape-count", "0");
   await expect(page.getByText(/could not be loaded or checked/)).toHaveCount(0);
+});
+
+test("a repeated comparison restores the same neighbourhood for the selected protein", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const canvas = await openAtlas(page, "/?focus=P04637");
+  const button = page.getByRole("button", { name: "Compare shapes" });
+  await button.click();
+  await expect(page.getByTestId("focus-pin")).toHaveAttribute("data-shape-size", "64");
+  const before = await canvas.getAttribute("data-camera");
+  await page.getByRole("application").press("ArrowRight");
+  await expect.poll(() => canvas.getAttribute("data-camera")).not.toBe(before);
+  await button.click();
+  await expect(canvas).toHaveAttribute("data-camera", before ?? "");
+  await expect(page.getByTestId("focus-pin")).toHaveText("TP53");
 });

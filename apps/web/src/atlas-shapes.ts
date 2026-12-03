@@ -2,6 +2,7 @@ import {
   type Atlas,
   type Camera,
   type MapTrace,
+  type TracePlacement,
   TRACE_LIMIT,
   visibleTraceRows,
   type Viewport,
@@ -11,6 +12,7 @@ import {
   loadMapShapeDirectory,
   loadMapShapeTile,
   type MapShapeDetail,
+  type MapShape,
   type MapShapeDirectory,
 } from "@genomecanvas/query/map-shapes";
 
@@ -26,10 +28,10 @@ interface Job {
 export function streamMapShapes(map: AtlasMap, atlas: Atlas, onUnavailable: () => void) {
   const lifetime = new AbortController();
   const pending = new Map<string, AbortController>();
-  const cache = new Map<string, ReadonlyMap<number, MapTrace>>();
+  const cache = new Map<string, ReadonlyMap<number, MapShape>>();
   const failed = new Set<string>();
   let directory: MapShapeDirectory | null = null;
-  let visible: number[] = [];
+  let visible: TracePlacement[] = [];
   let desired: Job[] = [];
   let lastView = "";
   let directoryStarted = false;
@@ -37,12 +39,12 @@ export function streamMapShapes(map: AtlasMap, atlas: Atlas, onUnavailable: () =
   function publish() {
     const traces: MapTrace[] = [];
     if (directory)
-      for (const row of visible) {
+      for (const { row, size } of visible) {
         const tile = directory.tileByRow[row];
         const shape =
           (fine ? cache.get(`${tile}/64`)?.get(row) : undefined) ??
           cache.get(`${tile}/32`)?.get(row);
-        if (shape && shape.xyz.length >= 6) traces.push(shape);
+        if (shape && shape.xyz.length >= 6) traces.push({ ...shape, size });
       }
     atlas.setShapes(traces.sort((a, b) => a.row - b.row));
   }
@@ -51,14 +53,14 @@ export function streamMapShapes(map: AtlasMap, atlas: Atlas, onUnavailable: () =
     const current = directory;
     const selected = new Set<number>();
     visible = visible
-      .filter((row) => {
+      .filter(({ row }) => {
         const tile = current.tileByRow[row] ?? -1;
         if (tile < 0 || (!selected.has(tile) && selected.size >= TILE_LIMIT)) return false;
         selected.add(tile);
         return true;
       })
       .slice(0, TRACE_LIMIT);
-    const tiles = [...new Set(visible.map((row) => current.tileByRow[row] as number))];
+    const tiles = [...new Set(visible.map(({ row }) => current.tileByRow[row] as number))];
     desired = (fine ? ([32, 64] as const) : ([32] as const)).flatMap((detail) =>
       tiles.map((tile) => ({ tile, detail, key: `${tile}/${detail}` })),
     );

@@ -11,8 +11,9 @@ describe("screen-space protein backbones", () => {
     const rows = (zoom: number) =>
       visibleTraceRows(points, { cx: -48.67607, cy: 47.94766, zoom }, viewport);
     expect(rows(43.37)).toEqual([]);
-    expect(rows(300)).toEqual([0]);
-    expect(rows(360)).toEqual([0, 1, 2]);
+    expect(rows(300)).toEqual([{ row: 0, size: 32 }]);
+    expect(rows(360)).toEqual([0, 1, 2].map((row) => ({ row, size: 32 })));
+    expect(rows(720)).toEqual([0, 1, 2].map((row) => ({ row, size: 64 })));
   });
   it("allows a neighbouring dot just outside the view to suppress a visible outline", () => {
     expect(

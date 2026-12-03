@@ -96,3 +96,25 @@ describe("reduce and dispatch", () => {
     expect(result.state).toEqual({ focus: "Q8WZ42" });
   });
 });
+
+describe("compare-shapes", () => {
+  const catalogue = { ...RELEASE, placedRow: (id: EntityId) => (id === TP53 ? 19 : undefined) };
+  it("resolves the placed row on every invocation, ignoring a supplied row", () => {
+    const request = { type: "compare-shapes", entity: "P04637", row: 800 };
+    for (let i = 0; i < 2; i++)
+      expect(validateCommand(request, catalogue)).toEqual({
+        ok: true,
+        command: { type: "compare-shapes", entity: TP53, row: 19 },
+      });
+  });
+  it("refuses missing accessions and known proteins without a position", () => {
+    expect(validateCommand({ type: "compare-shapes", entity: "P38398" }, catalogue)).toMatchObject({
+      ok: false,
+      rejection: { code: "not_in_release" },
+    });
+    expect(validateCommand({ type: "compare-shapes", entity: "Q8WZ42" }, catalogue)).toMatchObject({
+      ok: false,
+      rejection: { code: "no_map_position" },
+    });
+  });
+});

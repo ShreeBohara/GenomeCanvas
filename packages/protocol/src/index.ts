@@ -1,6 +1,7 @@
 export type {
   Catalogue,
   Command,
+  CompareShapesCommand,
   FocusCommand,
   Rejection,
   Validation,

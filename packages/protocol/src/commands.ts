@@ -11,7 +11,13 @@ export interface FocusCommand {
   readonly entity: EntityId;
 }
 
-export type Command = FocusCommand;
+/** Row is resolved by validation against the current map, never accepted from the caller. */
+export interface CompareShapesCommand {
+  readonly type: "compare-shapes";
+  readonly entity: EntityId;
+  readonly row: number;
+}
+export type Command = FocusCommand | CompareShapesCommand;
 
 /** What the commands so far control. */
 export interface ViewState {
@@ -26,6 +32,7 @@ export const INITIAL_VIEW: ViewState = { focus: null };
  */
 export interface Catalogue {
   has(id: EntityId): boolean;
+  placedRow?(id: EntityId): number | undefined;
 }
 
 /**
@@ -40,6 +47,7 @@ export type Rejection =
       readonly input: string;
       readonly reason: EntityIdError;
     }
+  | { readonly code: "no_map_position"; readonly entity: EntityId }
   | { readonly code: "not_in_release"; readonly entity: EntityId }
   | { readonly code: "several_entities"; readonly count: number };
 
@@ -60,7 +68,7 @@ export function validateCommand(input: unknown, catalogue: Catalogue): Validatio
   if (!isObject(input) || typeof input.type !== "string") {
     return { ok: false, rejection: { code: "not_a_command" } };
   }
-  if (input.type !== "focus") {
+  if (input.type !== "focus" && input.type !== "compare-shapes") {
     return { ok: false, rejection: { code: "unknown_type", type: input.type.slice(0, 64) } };
   }
   const raw = input.entity;
@@ -81,12 +89,19 @@ export function validateCommand(input: unknown, catalogue: Catalogue): Validatio
   if (!catalogue.has(parsed.id)) {
     return { ok: false, rejection: { code: "not_in_release", entity: parsed.id } };
   }
+  if (input.type === "compare-shapes") {
+    const row = catalogue.placedRow?.(parsed.id);
+    if (row === undefined || !Number.isSafeInteger(row) || row < 0)
+      return { ok: false, rejection: { code: "no_map_position", entity: parsed.id } };
+    return { ok: true, command: { type: "compare-shapes", entity: parsed.id, row } };
+  }
   return { ok: true, command: { type: "focus", entity: parsed.id } };
 }
 
 /** Apply a validated command. Pure: no browser, no renderer, no clock. */
 export function reduce(state: ViewState, command: Command): ViewState {
   switch (command.type) {
+    case "compare-shapes":
     case "focus":
       return state.focus === command.entity ? state : { ...state, focus: command.entity };
   }

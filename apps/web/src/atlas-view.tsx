@@ -1,4 +1,5 @@
-import type { Atlas, FrameInfo } from "@genomecanvas/engine";
+import type { Validation } from "@genomecanvas/protocol";
+import type { Atlas, FrameInfo, LabelArea } from "@genomecanvas/engine";
 import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/query";
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
@@ -16,6 +17,7 @@ interface AtlasViewProps {
   /** A replayed step without a position shows the whole map on every visit. */
   readonly fitUnplacedStep: boolean;
   /** A placed row was clicked, or chosen with Enter. The caller turns it into a command. */
+  readonly onCompare: (accession: string) => Validation | null;
   readonly onChoose: (row: number) => void;
   readonly onProblem: (problem: Problem) => void;
   /** The first frame with the map on it has been drawn. */
@@ -64,11 +66,65 @@ function labelSpecs(details: ReleaseDetails | null): LabelSpec[] {
     }));
 }
 
+function outlineBoxes(atlas: Atlas): LabelArea[] {
+  const boxes: LabelArea[] = [];
+  for (const [row, size] of atlas.shapeRows()) {
+    const centre = atlas.project(row);
+    if (!centre) continue;
+    const r = size / 2 + 2;
+    boxes.push({
+      left: centre.x - r,
+      right: centre.x + r,
+      top: centre.y - r,
+      bottom: centre.y + r,
+    });
+  }
+  return boxes;
+}
+
+function labelPosition(
+  at: { x: number; y: number },
+  w: number,
+  h: number,
+  size: number,
+  viewport: { width: number; height: number },
+  reserved: readonly LabelArea[],
+) {
+  const gap = size ? size / 2 + 7 : 14;
+  const right = { left: at.x + gap, top: at.y - h / 2, flip: false };
+  const left = { left: at.x - gap - w, top: at.y - h / 2, flip: true };
+  const preferred = right.left + w <= viewport.width ? [right, left] : [left, right];
+  const spots = [
+    ...preferred,
+    { left: at.x - w / 2, top: at.y - gap - h, flip: false },
+    { left: at.x - w / 2, top: at.y + gap, flip: false },
+  ];
+  return (
+    spots.find(
+      (p) =>
+        p.left >= 0 &&
+        p.top >= 0 &&
+        p.left + w <= viewport.width &&
+        p.top + h <= viewport.height &&
+        !reserved.some(
+          (box) =>
+            p.left < box.right &&
+            p.left + w > box.left &&
+            p.top < box.bottom &&
+            p.top + h > box.top,
+        ),
+    ) ??
+    preferred[0] ??
+    right
+  );
+}
+
 export function AtlasView({
   map,
   details,
   focusedRow,
   fitUnplacedStep,
+  onCompare,
   onChoose,
   onProblem,
   onPainted,
@@ -121,11 +177,21 @@ export function AtlasView({
     if (label === null || atlas === null) return;
     const at = atlas.project(activeRef.current);
     if (at === null) return;
-    const { width } = atlas.viewport();
-    // Keep the label on screen: flip it to the left of the point near the right edge.
-    const offset = atlas.hasShape(activeRef.current) ? 22 : 14;
-    const flip = at.x > width - 260;
-    label.style.transform = `translate(${Math.round(at.x + (flip ? -offset : offset))}px, ${Math.round(at.y - 14)}px) translateX(${flip ? "-100%" : "0"})`;
+    const size = atlas.shapeRows().get(activeRef.current) ?? 0;
+    if (size) {
+      const { left, top } = labelPosition(
+        at,
+        label.offsetWidth,
+        label.offsetHeight,
+        size,
+        atlas.viewport(),
+        outlineBoxes(atlas),
+      );
+      label.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
+    } else {
+      const flip = at.x > atlas.viewport().width - 260;
+      label.style.transform = `translate(${Math.round(at.x + (flip ? -14 : 14))}px,${Math.round(at.y - 14)}px) translateX(${flip ? "-100%" : "0"})`;
+    }
   }, []);
 
   // Group names over the map: re-placed on every frame the camera moves.
@@ -153,15 +219,23 @@ export function AtlasView({
       focus === null
         ? []
         : [{ left: focus.x - 12, top: focus.y - 12, right: focus.x + 12, bottom: focus.y + 12 }];
+    const outlines = outlineBoxes(atlas);
+    reserved.push(...outlines);
     const pin = pinRef.current;
     if (pin !== null) {
       pin.hidden =
         focus === null || focus.x < 0 || focus.y < 0 || focus.x > width || focus.y > height;
       if (!pin.hidden && focus !== null) {
-        const gap = atlas.hasShape(focusedRef.current) ? 23 : 14;
-        const flip = focus.x + gap + pin.offsetWidth > width;
-        const left = focus.x + (flip ? -gap - pin.offsetWidth : gap);
-        const top = focus.y - pin.offsetHeight / 2;
+        const size = atlas.shapeRows().get(focusedRef.current) ?? 0;
+        const { left, top, flip } = labelPosition(
+          focus,
+          pin.offsetWidth,
+          pin.offsetHeight,
+          size,
+          atlas.viewport(),
+          outlines,
+        );
+        pin.dataset.shapeSize = String(size);
         pin.dataset.flip = String(flip);
         pin.dataset.shape = String(atlas.hasShape(focusedRef.current));
         pin.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
@@ -447,11 +521,10 @@ export function AtlasView({
             type="button"
             className="map-tool shape-zoom"
             onClick={() => {
-              const atlas = atlasRef.current;
-              if (!atlas) return;
-              const at = atlas.project(focusedRow);
-              const zoom = engineRef.current?.comparisonZoom(points, focusedRow);
-              if (at && zoom) atlas.zoomBy(Math.max(1, zoom / atlas.camera().zoom), at.x, at.y);
+              if (!focusedProtein) return;
+              const checked = onCompare(focusedProtein.accession);
+              if (checked?.ok && checked.command.type === "compare-shapes")
+                atlasRef.current?.compareRow(checked.command.row);
             }}
           >
             Compare shapes

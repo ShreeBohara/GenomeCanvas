@@ -28,8 +28,19 @@ export interface View {
   readonly issue: (command: unknown) => Validation | null;
 }
 
-export function catalogueOf(details: ReleaseDetails): Catalogue {
-  return proteinCatalogue({ has: (accession) => rowOfAccession(details, accession) !== undefined });
+export function catalogueOf(details: ReleaseDetails, map: AtlasMap | null): Catalogue {
+  return {
+    ...proteinCatalogue({ has: (accession) => rowOfAccession(details, accession) !== undefined }),
+    placedRow(id) {
+      const row = rowOfAccession(details, id);
+      return row !== undefined &&
+        map !== null &&
+        Number.isFinite(map.points.x[row]) &&
+        Number.isFinite(map.points.y[row])
+        ? row
+        : undefined;
+    },
+  };
 }
 
 /**
@@ -56,7 +67,10 @@ export function useView(map: AtlasMap | null, details: ReleaseDetails | null): V
   const [issued, setIssued] = useState<{ rejection: Rejection; at: string } | null>(null);
   // The address's command as one comparable string, repeated keys included.
   const address = JSON.stringify(search);
-  const catalogue = useMemo(() => (details === null ? null : catalogueOf(details)), [details]);
+  const catalogue = useMemo(
+    () => (details === null ? null : catalogueOf(details, map)),
+    [details, map],
+  );
 
   const fromAddress = useMemo(() => {
     if (focusFromAddress === undefined)
@@ -77,6 +91,8 @@ export function useView(map: AtlasMap | null, details: ReleaseDetails | null): V
       const validation = validateCommand(command, catalogue);
       if (validation.ok) {
         setIssued(null);
+        // Comparing the local neighbourhood keeps the current record or walkthrough open.
+        if (validation.command.type === "compare-shapes") return validation;
         if (trail.kind !== "none" || validation.command.entity !== search.focus) {
           void navigate({
             search: (prev) => ({

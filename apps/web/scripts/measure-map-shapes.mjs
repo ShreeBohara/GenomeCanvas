@@ -42,8 +42,8 @@ try {
   const points = await run();
   await page.getByRole("button", { name: "Compare shapes" }).click();
   await page.waitForFunction(
-    () =>
-      Number(document.querySelector(".map-drawing canvas")?.dataset.camera.split(",")[2]) >= 379,
+    (previous) => document.querySelector(".map-drawing canvas")?.dataset.camera !== previous,
+    points.startCamera,
   );
   const nearbyPoints = await run();
   if (nearbyPoints.maxSegments !== 0)

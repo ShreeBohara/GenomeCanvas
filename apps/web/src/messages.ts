@@ -65,6 +65,8 @@ export const DETAILS_UNAVAILABLE =
 /** Why a protein could not be focused, in words about the data. */
 export function rejectionText(rejection: Rejection): string {
   switch (rejection.code) {
+    case "no_map_position":
+      return `Protein ${rejection.entity} has no position in this map.`;
     case "not_in_release":
       return `No protein with the identifier ${rejection.entity} is in this release, so nothing is focused.`;
     case "malformed_identifier":

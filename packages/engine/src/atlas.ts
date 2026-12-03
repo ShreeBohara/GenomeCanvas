@@ -28,7 +28,7 @@ import {
 } from "./camera.js";
 import { parseHexColour } from "./colour.js";
 import { type GlCounter, instrumentDrawCalls } from "./gl-counter.js";
-import { type MapTrace, TRACE_LIMIT, TRACE_SIZE, traceDistance } from "./map-shapes.js";
+import { type MapTrace, TRACE_LIMIT, comparisonZoom, traceDistance } from "./map-shapes.js";
 import { traceBatch } from "./trace-batch.js";
 import { pointRadius } from "./mark-size.js";
 import { nearestPointOnScreen } from "./picking.js";
@@ -100,6 +100,8 @@ export interface Atlas {
   setPoints(points: AtlasPoints): void;
   setShapes(shapes: readonly MapTrace[]): void;
   hasShape(row: number): boolean;
+  shapeRows(): ReadonlyMap<number, number>;
+  compareRow(row: number): void;
   setStyle(style: AtlasStyle): void;
   /** Highlight one row, or none with -1. A row without a position highlights nothing. */
   setHighlight(row: number): void;
@@ -289,7 +291,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     category: new Uint8Array(),
   };
   let activeShapes: readonly MapTrace[] = [];
-  let shapeRows = new Set<number>();
+  let shapeRows = new Map<number, number>();
   let highlight = -1;
   let pointInstance = new Int32Array(0);
   function writePoints() {
@@ -429,20 +431,29 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       atlas.fit();
     },
     setShapes(shapes) {
-      if (shapes.length === activeShapes.length && shapes.every((s, i) => s === activeShapes[i]))
+      if (
+        shapes.length === activeShapes.length &&
+        shapes.every(
+          (s, i) =>
+            s.row === activeShapes[i]?.row &&
+            s.size === activeShapes[i]?.size &&
+            s.xyz === activeShapes[i]?.xyz,
+        )
+      )
         return;
-      const unique = new Set<number>();
-      for (const { row, xyz } of shapes) {
+      const unique = new Map<number, number>();
+      for (const { row, xyz, size } of shapes) {
         if (
           (placed.instanceOfRow[row] ?? -1) < 0 ||
           unique.has(row) ||
+          (size !== 32 && size !== 64) ||
           shapes.length > TRACE_LIMIT ||
           xyz.length < 6 ||
           xyz.length > 192 ||
           xyz.length % 3 !== 0
         )
           throw Error("Invalid map trace");
-        unique.add(row);
+        unique.set(row, size);
       }
       activeShapes = shapes;
       shapeRows = unique;
@@ -451,6 +462,20 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       requestRender();
     },
     hasShape: (row) => shapeRows.has(row),
+    shapeRows: () => shapeRows,
+    compareRow(row) {
+      if ((placed.instanceOfRow[row] ?? -1) < 0) return;
+      atlas.setCamera(
+        offsetForInsets(
+          {
+            cx: points.x[row] as number,
+            cy: points.y[row] as number,
+            zoom: comparisonZoom(points, row),
+          },
+          insets,
+        ),
+      );
+    },
     setStyle(style) {
       if (style.palette.length > MAX_PALETTE) throw new Error(`at most ${MAX_PALETTE} categories`);
       palette.fill(0);
@@ -502,11 +527,11 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         const at = atlas.project(s.row);
         if (
           !at ||
-          Math.abs(sx - at.x) > TRACE_SIZE / 2 + distance ||
-          Math.abs(sy - at.y) > TRACE_SIZE / 2 + distance
+          Math.abs(sx - at.x) > s.size / 2 + distance ||
+          Math.abs(sy - at.y) > s.size / 2 + distance
         )
           continue;
-        const d = traceDistance(sx - at.x, sy - at.y, s.xyz);
+        const d = traceDistance(sx - at.x, sy - at.y, s.xyz, s.size);
         if (d <= distance) {
           best = s.row;
           distance = d;

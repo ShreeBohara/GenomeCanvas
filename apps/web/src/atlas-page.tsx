@@ -253,6 +253,7 @@ export function AtlasPage() {
                   focusedRow={view.focusedRow}
                   fitUnplacedStep={view.trail.kind === "ready"}
                   onChoose={focusRow}
+                  onCompare={(accession) => issue({ type: "compare-shapes", entity: accession })}
                   onProblem={onProblem}
                   onPainted={startDetails}
                 />

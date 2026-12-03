@@ -36,6 +36,7 @@ export { compactPlaced, type PlacedInstances } from "./placed.js";
 
 export {
   type MapTrace,
+  type TracePlacement,
   TRACE_SIZE,
   comparisonZoom,
   TRACE_LIMIT,
