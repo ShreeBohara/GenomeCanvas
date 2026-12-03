@@ -36,16 +36,20 @@ export function BackbonePlate({
       setUnavailable(true);
       return;
     }
+    let paintedWidth = -1,
+      paintedHeight = -1;
     const paint = () => {
       const { width, height } = element.getBoundingClientRect();
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(width * ratio),
         h = Math.round(height * ratio);
+      if (w === paintedWidth && h === paintedHeight) return;
+      paintedWidth = w;
+      paintedHeight = h;
       if (element.width !== w || element.height !== h) {
         element.width = w;
         element.height = h;
       }
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
       drawTrace(context, trace, view, width, height);
     };
     paint();

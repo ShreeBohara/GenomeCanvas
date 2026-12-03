@@ -42,21 +42,41 @@ export function frameTrace(residues: readonly BackboneResidue[]): Trace {
   });
   const frame = bounds(points);
   return {
-    points,
+    points: smoothTrace(points),
     width: frame.max.x - frame.min.x,
     height: frame.max.y - frame.min.y,
     depth: frame.max.z - frame.min.z,
   };
 }
 
-function lit(colour: string, light: number) {
-  const rgb = [1, 3, 5].map((i) =>
-    Math.min(255, Math.round(Number.parseInt(colour.slice(i, i + 2), 16) * light)),
-  );
-  return `rgb(${rgb.join(" ")})`;
+const palette = BANDS.map(({ colour }) =>
+  [1, 3, 5].map((offset) => Number.parseInt(colour.slice(offset, offset + 2), 16)),
+);
+
+/** An interpolating spline passes through each deposited C-alpha point. */
+function midpoint(before: number, a: number, b: number, after: number) {
+  return (-before + 9 * a + 9 * b - after) / 16;
 }
 
-/** Depth-sort projected links between consecutive C-alpha atoms. Light falls from the upper left. */
+function smoothTrace(points: readonly Point[]) {
+  const smooth: Point[] = [];
+  points.forEach((a, i) => {
+    smooth.push(a);
+    const b = points[i + 1];
+    if (!b) return;
+    const before = points[i - 1] ?? a,
+      after = points[i + 2] ?? b;
+    smooth.push({
+      x: midpoint(before.x, a.x, b.x, after.x),
+      y: midpoint(before.y, a.y, b.y, after.y),
+      z: midpoint(before.z, a.z, b.z, after.z),
+      score: a.score,
+    });
+  });
+  return smooth;
+}
+
+/** Lit tube surfaces share a depth buffer so neither the join between links nor their draw order shows. */
 export function drawTrace(
   context: CanvasRenderingContext2D,
   trace: Trace,
@@ -64,12 +84,17 @@ export function drawTrace(
   width: number,
   height: number,
 ) {
-  context.clearRect(0, 0, width, height);
+  const w = context.canvas.width,
+    h = context.canvas.height;
+  if (!w || !h || !width || !height) return;
+  const ratio = w / width;
   const scale =
     Math.min(
       (width * 0.82) / Math.max(trace.width, 5),
       (height * 0.8) / Math.max(trace.height, 5),
-    ) * view.zoom;
+    ) *
+    view.zoom *
+    ratio;
   const cy = Math.cos(view.yaw),
     sy = Math.sin(view.yaw),
     cp = Math.cos(view.pitch),
@@ -78,36 +103,62 @@ export function drawTrace(
     const x = p.x * cy + p.z * sy,
       z = p.z * cy - p.x * sy;
     return {
-      x: width / 2 + x * scale,
-      y: height / 2 - (p.y * cp - z * sp) * scale,
-      z: p.y * sp + z * cp,
+      x: w / 2 + x * scale,
+      y: h / 2 - (p.y * cp - z * sp) * scale,
+      z: (p.y * sp + z * cp) * scale,
       score: p.score,
     };
   });
-  const links = points
-    .map((p, i) => ({ a: points[i - 1] ?? p, b: p, z: (p.z + (points[i - 1]?.z ?? p.z)) / 2 }))
-    .sort((a, b) => a.z - b.z);
-  const depth = Math.max(trace.width, trace.height, trace.depth, 1);
-  const diameter = Math.min(13 * view.zoom, Math.max(2.6 * view.zoom, scale * 1.35));
-  context.lineCap = "round";
-  for (const { a, b, z } of links) {
-    const light = Math.max(0.52, Math.min(1.1, 0.84 + (z / depth) * 0.67));
-    const colour = BANDS[confidenceBand(b.score)].colour;
-    const radius = diameter * (0.95 + (0.12 * z) / depth);
-    // A broad dark rim and a narrow reflected edge give the overlapping trace a readable surface.
-    for (const [stroke, thickness, shift] of [
-      [lit(colour, light * 0.47), radius + 1.3, 0],
-      [lit(colour, light), radius, 0],
-      [lit(colour, light * 1.2), radius * 0.3, -radius * 0.18],
-    ] as const) {
-      context.beginPath();
-      context.strokeStyle = stroke;
-      context.lineWidth = thickness;
-      context.moveTo(a.x + shift, a.y + shift);
-      context.lineTo(b.x + shift + (a === b ? 0.01 : 0), b.y + shift);
-      context.stroke();
-    }
+  const depth = Math.max(trace.width, trace.height, trace.depth, 1) * scale;
+  const pixels = context.createImageData(w, h);
+  const depths = new Float32Array(w * h).fill(-Infinity);
+  const radius = Math.min(7 * ratio * view.zoom, Math.max(1.5 * ratio * view.zoom, scale * 0.88));
+  for (const [i, b] of points.entries()) {
+    const a = points[i - 1] ?? b;
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      length = dx * dx + dy * dy;
+    const minX = Math.max(0, Math.floor(Math.min(a.x, b.x) - radius - 1)),
+      maxX = Math.min(w - 1, Math.ceil(Math.max(a.x, b.x) + radius + 1));
+    const minY = Math.max(0, Math.floor(Math.min(a.y, b.y) - radius - 1)),
+      maxY = Math.min(h - 1, Math.ceil(Math.max(a.y, b.y) + radius + 1));
+    const [red = 0, green = 0, blue = 0] = palette[confidenceBand(b.score)] ?? [];
+    for (let y = minY; y <= maxY; y++)
+      for (let x = minX; x <= maxX; x++) {
+        const t = length
+          ? Math.max(0, Math.min(1, ((x + 0.5 - a.x) * dx + (y + 0.5 - a.y) * dy) / length))
+          : 0;
+        const sx = x + 0.5 - (a.x + t * dx),
+          sy = y + 0.5 - (a.y + t * dy);
+        const distance = Math.sqrt(sx * sx + sy * sy);
+        const coverage = radius + 0.5 - distance;
+        if (coverage <= 0) continue;
+        const front = Math.sqrt(Math.max(0, radius * radius - distance * distance));
+        const z = a.z + t * (b.z - a.z) + front;
+        const at = y * w + x;
+        const pixel = at * 4;
+        const prior = (pixels.data[pixel + 3] ?? 0) / 255;
+        const behind = z <= (depths[at] ?? -Infinity);
+        if (behind && prior === 1) continue;
+        if (!behind) depths[at] = z;
+        const diffuse = Math.max(0, (-0.45 * sx - 0.55 * sy + 0.7 * front) / radius);
+        const light =
+          (0.62 + 0.54 * diffuse) * Math.max(0.65, Math.min(1.12, 0.94 + (0.42 * z) / depth));
+        // A subpixel edge can cover another link. Composite them instead of punching a transparent seam into the tube.
+        const alpha = Math.min(1, coverage);
+        const incoming = behind ? alpha * (1 - prior) : alpha;
+        const previous = behind ? prior : prior * (1 - alpha);
+        const combined = incoming + previous;
+        pixels.data[pixel] =
+          (red * light * incoming + (pixels.data[pixel] ?? 0) * previous) / combined;
+        pixels.data[pixel + 1] =
+          (green * light * incoming + (pixels.data[pixel + 1] ?? 0) * previous) / combined;
+        pixels.data[pixel + 2] =
+          (blue * light * incoming + (pixels.data[pixel + 2] ?? 0) * previous) / combined;
+        pixels.data[pixel + 3] = combined * 255;
+      }
   }
+  context.putImageData(pixels, 0, 0);
 }
 
 /** Each coloured interval covers the exact residues in that run of confidence scores. */
