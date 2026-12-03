@@ -9,6 +9,7 @@ differs from the lock), so checking for a new release costs a few requests.
 from __future__ import annotations
 
 import json
+import lzma
 import re
 import sys
 import urllib.parse
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Final
 
 from forge.pipeline import fetch
+from forge.pipeline.derived import read_derived, resolve_derived
 from forge.pipeline.lock import (
     DEFAULT_LOCK,
     FORGE_ROOT,
@@ -28,6 +30,8 @@ from forge.pipeline.lock import (
     read_lock,
     verify_file,
 )
+from forge.sample import parse_accession_list
+from forge.structures.inputs import verify_selection
 
 UNIPROT_DIVISION: Final = "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/taxonomic_divisions/"
 UNIPROT_XML_URL: Final = UNIPROT_DIVISION + "uniprot_sprot_human.xml.gz"
@@ -95,6 +99,17 @@ def verify() -> int:
         except (LockError, OSError) as error:
             problems += 1
             print(f"MISMATCH {artifact.id}: {error}", file=sys.stderr)
+    try:
+        selected = set(
+            parse_accession_list((FORGE_ROOT / "snapshots/sample-accessions.tsv").read_text())
+        )
+        archive = lock.artifact("alphafold_human_structures").variant("sample")
+        verify_selection(FORGE_ROOT / str(archive.path), selected)
+        supplement = read_derived().artifact("alphafold_v6_supplement")
+        verify_selection(resolve_derived(supplement, "sample"), selected)
+    except (ValueError, OSError, EOFError, lzma.LZMAError) as error:
+        problems += 1
+        print(f"MISMATCH structure sample selection: {error}", file=sys.stderr)
     return 1 if problems else 0
 
 

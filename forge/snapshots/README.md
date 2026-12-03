@@ -36,3 +36,13 @@ The tabular sources keep the selected entries or rows and use gzip with no times
   Nomenclature Committee, [www.genenames.org](https://www.genenames.org),
   released under [CC0](https://www.genenames.org/about/license/). Attribution is
   not required; HGNC asks for it.
+
+The ordinary `python -m forge sample cut` also selects all v6 structure
+fragments from the pinned human archive in the download cache and any matching
+records from the verified full supplemental snapshot. Both sample files carry
+the SHA-256 of the sorted accession list (one accession per line, final
+newline, ASCII), including entries without a prediction. The digest follows
+the eight-byte `GCAFDB6` plus version-2 magic inside the XZ stream. Version 1
+identifies a file without a selection digest. The per-model encoding is the
+same for either version. Changing a selection requires a fresh cut. Sample
+lock verification checks the digest in each file against the list.

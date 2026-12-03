@@ -499,9 +499,9 @@
         }
       },
       "sample": {
-        "bytes": 1800,
+        "bytes": 1832,
         "path": "derived/alphafold_v6_supplement.sample.bin.xz",
-        "sha256": "d397e6c871e961f5bc653c706eeb50d19b00c623912cc4a497976d92af22943f"
+        "sha256": "2069a18b043d964ca65861086b8625e49f5a9852f6ff828f242b9f938702c1b3"
       }
     },
     "projection": {

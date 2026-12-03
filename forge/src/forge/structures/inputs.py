@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import lzma
 import re
 import struct
@@ -20,6 +21,7 @@ from .mmcif import SourceModel as SourceModel
 from .mmcif import parse_model
 
 MAGIC = b"GCAFDB6\x01"
+SAMPLE_MAGIC = b"GCAFDB6\x02"
 # accession length, piece, first residue, count, global confidence
 HEADER = struct.Struct("<BHIHH")
 END = b"\x00"
@@ -91,13 +93,28 @@ def _record(model: SourceModel) -> bytes:
     )
 
 
-def write_snapshot(path: Path, models: Iterable[SourceModel], *, preset: int = 6) -> int:
+def _selection_digest(accessions: set[str]) -> bytes:
+    return hashlib.sha256(("\n".join(sorted(accessions)) + "\n").encode("ascii")).digest()
+
+
+def write_snapshot(
+    path: Path,
+    models: Iterable[SourceModel],
+    *,
+    preset: int = 6,
+    selected_accessions: set[str] | None = None,
+) -> int:
     count = 0
     with TemporaryDirectory(dir=path.parent) as temporary:
         partial = Path(temporary) / "snapshot.xz"
         with lzma.open(partial, "wb", preset=preset) as stream:
-            stream.write(MAGIC)
+            if selected_accessions is None:
+                stream.write(MAGIC)
+            else:
+                stream.write(SAMPLE_MAGIC + _selection_digest(selected_accessions))
             for model in models:
+                if selected_accessions is not None and model.accession not in selected_accessions:
+                    raise ValueError(f"{model.accession} is outside the sample selection")
                 stream.write(_record(model))
                 count += 1
             stream.write(END)
@@ -113,10 +130,26 @@ def _exact(stream: lzma.LZMAFile, size: int) -> bytes:
     return data
 
 
-def _snapshot_models(path: Path) -> Iterator[SourceModel]:
+def _read_header(stream: lzma.LZMAFile, expected_accessions: set[str] | None) -> None:
+    magic = _exact(stream, len(MAGIC))
+    if magic == SAMPLE_MAGIC:
+        digest = _exact(stream, 32)
+        if expected_accessions is not None and digest != _selection_digest(expected_accessions):
+            raise ValueError("structure snapshot was cut for a different sample selection")
+    elif magic != MAGIC:
+        raise ValueError("unknown AlphaFold snapshot format")
+    elif expected_accessions is not None:
+        raise ValueError("structure snapshot lacks the sample selection digest")
+
+
+def verify_selection(path: Path, accessions: set[str]) -> None:
     with lzma.open(path, "rb") as stream:
-        if _exact(stream, len(MAGIC)) != MAGIC:
-            raise ValueError("unknown AlphaFold snapshot format")
+        _read_header(stream, accessions)
+
+
+def _snapshot_models(path: Path, expected_accessions: set[str] | None) -> Iterator[SourceModel]:
+    with lzma.open(path, "rb") as stream:
+        _read_header(stream, expected_accessions)
         while (prefix := _exact(stream, 1)) != END:
             k, fragment, start, n, mean = HEADER.unpack(prefix + _exact(stream, HEADER.size - 1))
             if not 6 <= k <= 10 or not fragment or not start or not 0 < n <= 2700 or mean > 10000:
@@ -131,7 +164,8 @@ def _snapshot_models(path: Path) -> Iterator[SourceModel]:
             )
             conf = np.frombuffer(_exact(stream, 2 * n), dtype="<u2").astype(np.int32)
             if (
-                not re.fullmatch("[A-Z0-9]{6,10}", acc)
+                (expected_accessions is not None and acc not in expected_accessions)
+                or not re.fullmatch("[A-Z0-9]{6,10}", acc)
                 or not re.fullmatch("[A-Z]+", seq)
                 or not set(ss) <= {"H", "E", "C"}
                 or date.fromisoformat(version).isoformat() != version
@@ -146,5 +180,7 @@ def _snapshot_models(path: Path) -> Iterator[SourceModel]:
             raise ValueError("trailing AlphaFold snapshot records")
 
 
-def read_snapshot(path: Path) -> Iterator[SourceModel]:
-    yield from _verified_sequences(_snapshot_models(path))
+def read_snapshot(
+    path: Path, *, expected_accessions: set[str] | None = None
+) -> Iterator[SourceModel]:
+    yield from _verified_sequences(_snapshot_models(path, expected_accessions))

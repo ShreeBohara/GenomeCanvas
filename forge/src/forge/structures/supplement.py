@@ -55,7 +55,9 @@ def main() -> None:
             pin = artifact.variant(profile)
             generated = Path(tmp) / Path(pin.path).name
             count = write_snapshot(
-                generated, (m for m in models if profile == "full" or m.accession in sample)
+                generated,
+                (m for m in models if profile == "full" or m.accession in sample),
+                selected_accessions=None if profile == "full" else sample,
             )
             verify_file(
                 generated, Variant(pin.bytes, pin.sha256, None, pin.path, None, None), pin.path

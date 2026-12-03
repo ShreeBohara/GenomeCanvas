@@ -26,6 +26,7 @@ def main() -> None:
         output,
         read_archive(args.archive, None if args.all else selected),
         preset=1 if args.all else 6,
+        selected_accessions=None if args.all else selected,
     )
     print(f"{count} models, {output.stat().st_size} bytes")
 

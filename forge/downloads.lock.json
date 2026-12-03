@@ -11,9 +11,9 @@
       },
       "release": "v6",
       "sample": {
-        "bytes": 6304752,
+        "bytes": 6288144,
         "path": "snapshots/alphafold_v6.sample.bin.xz",
-        "sha256": "8f35adf9cb368fdc0a41c1c308ba63eab002e37071847e9527a090e7532eed8f"
+        "sha256": "07110fa6998dbaae08eae8f6b88e523f6ad467fb7e4d418a4776497e7edf5ad6"
       },
       "source": "alphafold-db"
     },
