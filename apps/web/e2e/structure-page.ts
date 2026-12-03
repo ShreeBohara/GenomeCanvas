@@ -122,7 +122,7 @@ export function exerciseStructures(edition: EditionName) {
     await expect(select.locator("option")).toHaveCount(record.models.length);
     await expect(region.getByRole("img")).toBeVisible();
     await select.focus();
-    await select.press("ArrowDown");
+    await select.selectOption(String(second.fragment));
     await expect(region.getByText(second.mean_plddt.toFixed(1), { exact: true })).toBeVisible();
     await expect(region.getByRole("img")).toHaveAccessibleName(
       new RegExp(
@@ -167,6 +167,35 @@ export function exerciseStructures(edition: EditionName) {
         375,
       );
     });
+  });
+
+  test("navigating away aborts an unfinished coordinate read", async ({ page }) => {
+    const { pack } = modelEvidence(edition, accession);
+    await page.addInitScript((pack) => {
+      const original = window.fetch;
+      window.fetch = function (input, init) {
+        if (String(input).includes(pack) && !document.documentElement.dataset.pendingBackbone) {
+          document.documentElement.dataset.pendingBackbone = "yes";
+          return new Promise((_resolve, reject) =>
+            init?.signal?.addEventListener(
+              "abort",
+              () => {
+                document.documentElement.dataset.abortedBackbone = "yes";
+                reject(new DOMException("Navigated to another protein", "AbortError"));
+              },
+              { once: true },
+            ),
+          );
+        }
+        return original(input, init);
+      };
+    }, pack);
+    await page.goto(`/p/${accession}`);
+    await expect(page.locator("html")).toHaveAttribute("data-pending-backbone", "yes");
+    await page.evaluate(() => history.pushState(history.state, "", "/p/Q8WZ42"));
+    await expect(page.locator("html")).toHaveAttribute("data-aborted-backbone", "yes");
+    await expect(page.getByRole("combobox", { name: "Model fragment" })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Predicted alpha-carbon trace/ })).toBeVisible();
   });
 
   test("a graphic-free record retains residue counts and the model sequence comparison", async ({

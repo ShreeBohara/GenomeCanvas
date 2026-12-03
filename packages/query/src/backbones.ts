@@ -99,7 +99,11 @@ function modelFrom(item: unknown, pack: ReleaseFile, protein: ProteinRecord): Ba
 
 function descriptor(raw: unknown, key: string, format: string): ReleaseFile {
   const file = parseFile(raw, key, format);
-  if (!isContentHashed(file.path) || file.path.split(".").at(-2) !== file.sha256.slice(0, 16))
+  if (
+    !file.path.endsWith(format === "backbones/1" ? ".bin" : ".json") ||
+    !isContentHashed(file.path) ||
+    file.path.split(".").at(-2) !== file.sha256.slice(0, 16)
+  )
     invalid("Structure filename does not identify its bytes");
   return file;
 }
