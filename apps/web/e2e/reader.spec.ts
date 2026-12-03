@@ -69,9 +69,9 @@ test("credits each source with its name, version and licence", async ({ page }) 
   await page.getByText("Sources and licences", { exact: true }).click();
   const sources = page.getByTestId("sources");
   for (const s of Object.values(release.manifest.sources)) {
-    await expect(sources).toContainText(s.name);
-    await expect(sources).toContainText(`version ${s.version}`);
-    await expect(sources.getByRole("link", { name: `Licence: ${s.licence}` })).toHaveAttribute(
+    const credit = sources.getByRole("listitem").filter({ hasText: s.name });
+    await expect(credit).toContainText(`version ${s.version}`);
+    await expect(credit.getByRole("link", { name: `Licence: ${s.licence}` })).toHaveAttribute(
       "href",
       s.licence_url,
     );
