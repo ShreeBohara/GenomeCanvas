@@ -56,6 +56,10 @@ export async function expectProteinPreview(
 
   const expectedUrl = new URL(path, page.url()).href;
   expect(await previewMeta(page, "property", "og:url")).toBe(expectedUrl);
+  expect(await previewMeta(page, "property", "og:type")).toBe("website");
+  const canonical = page.locator('head link[rel="canonical"]');
+  await expect(canonical).toHaveCount(1);
+  await expect(canonical).toHaveAttribute("href", expectedUrl);
   expect(page.url()).toBe(expectedUrl);
   expect(await previewMeta(page, "name", "twitter:card")).toBe("summary");
   const imageUrl = new URL("/protein-preview-mark.png", expectedUrl).href;
@@ -104,6 +108,7 @@ export function exerciseProteinPreviews(name: EditionName) {
         record,
       );
     });
+
     test("missing records and invalid addresses keep the interactive shell", async ({ page }) => {
       const edition = readProteinEdition(name);
       const missingAccession = "A0A000";
@@ -133,21 +138,17 @@ export function exerciseProteinPreviews(name: EditionName) {
       const shellTag = shell.headers().etag;
       if (shellTag !== undefined) expect(headers.etag).not.toBe(shellTag);
 
-      const lastByte = 4095;
+      const lastByte = 1535;
       const ranged = await request.get(recordPath, {
         headers: { Range: `bytes=0-${lastByte}` },
         maxRedirects: 0,
       });
       const rangeBody = await ranged.body();
-      if (ranged.status() === 206) {
-        const end = Math.min(lastByte, complete.length - 1);
-        expect(ranged.headers()["content-range"]).toBe(`bytes 0-${end}/${complete.length}`);
-        expect(rangeBody).toEqual(complete.subarray(0, end + 1));
-      } else {
-        expect(ranged.status()).toBe(200);
-        expect(rangeBody).toEqual(complete);
-      }
-      const firstBytes = rangeBody.subarray(0, lastByte + 1).toString("utf8");
+      expect(ranged.status()).toBe(206);
+      const end = Math.min(lastByte, complete.length - 1);
+      expect(ranged.headers()["content-range"]).toBe(`bytes 0-${end}/${complete.length}`);
+      expect(rangeBody).toEqual(complete.subarray(0, end + 1));
+      const firstBytes = rangeBody.toString("utf8");
       expect(firstBytes).toContain("og:title");
       expect(firstBytes).toContain("twitter:title");
 
@@ -166,9 +167,10 @@ export function exerciseProteinPreviews(name: EditionName) {
     await expect(
       page.getByRole("heading", { level: 1, name: record.title, exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Sequence length" })).toContainText(
-      `${record.length} amino acids`,
-    );
+    const sequence = page.getByRole("region", { name: "Sequence length" });
+    await expect(
+      sequence.getByText(`${record.length.toLocaleString("en-US")} amino acids`, { exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Find in current atlas" })).toBeVisible();
   });
 }
