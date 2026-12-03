@@ -44,3 +44,11 @@ export {
 } from "./release.js";
 export { createProteinSearch, normalise, type ProteinSearch, type SearchResult } from "./search.js";
 export { parseUnplaced, type UnplacedProtein } from "./unplaced.js";
+export {
+  confidenceBand,
+  loadBackbone,
+  loadStructureRecord,
+  type BackboneModel,
+  type BackboneResidue,
+  type StructureRecord,
+} from "./backbones.js";

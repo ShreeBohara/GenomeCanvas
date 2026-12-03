@@ -46,6 +46,8 @@ export interface Manifest {
   readonly limits: readonly string[];
   readonly map: MapDescription;
   readonly sources: readonly Source[];
+  /** Checked by the structure reader so a damaged optional model cannot hide its protein record. */
+  readonly structureFiles?: Readonly<Record<string, unknown>>;
   readonly files: {
     readonly points: ReleaseFile;
     readonly proteins: ReleaseFile;
@@ -103,7 +105,7 @@ function share(value: unknown, field: string): number {
   return value;
 }
 
-function parseFile(value: unknown, field: string, format: string | null): ReleaseFile {
+export function parseFile(value: unknown, field: string, format: string | null): ReleaseFile {
   const file = object(value, field);
   const path = nonEmptyString(file.path, `${field}.path`);
   if (!SAFE_FILE_NAME.test(path) || path.includes(".."))
@@ -208,6 +210,9 @@ export function parseManifest(value: unknown): Manifest {
     limits: parseLimits(value.limits),
     map: parseMap(value.map),
     sources: parseSources(value.sources),
+    structureFiles: Object.fromEntries(
+      Object.entries(files).filter(([key]) => key === "backbones" || key.startsWith("structure-")),
+    ),
     files: {
       points: parseFile(files.points, "files.points", POINTS_FORMAT),
       proteins: parseFile(files.proteins, "files.proteins", INDEX_FORMAT),
