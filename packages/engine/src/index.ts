@@ -33,3 +33,13 @@ export { actionForKey, glideSpeed, type MapAction } from "./keys.js";
 export { type LabelArea, type LabelCandidate, type PlacedLabel, placeLabels } from "./labels.js";
 export { nearestPoint, nearestPointOnScreen } from "./picking.js";
 export { compactPlaced, type PlacedInstances } from "./placed.js";
+
+export {
+  type MapTrace,
+  TRACE_SIZE,
+  comparisonZoom,
+  TRACE_LIMIT,
+  TRACE_MIN_ZOOM,
+  visibleTraceRows,
+  traceDistance,
+} from "./map-shapes.js";

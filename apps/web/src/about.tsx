@@ -31,6 +31,14 @@ export function Trust({ map }: { map: AtlasMap }) {
           <span className="font-semibold">{formatShare(description.neighboursKeptAt10)}</span> are
           among its ten closest dots here.
         </p>
+        {Object.keys(map.manifest.shapeFiles ?? {}).length > 0 ? (
+          <p>
+            Zoom in to compare predicted backbones where there is room. Each outline is a flat view
+            of one model, scaled to fit. Its size and orientation cannot be compared between
+            proteins. Colour identifies protein role. Crowded proteins and those with missing or
+            separate models keep their dots.
+          </p>
+        ) : null}
         <ul className="list-disc space-y-1 pl-4 text-muted">
           {limits.map((sentence) => (
             <li key={sentence}>{sentence}</li>

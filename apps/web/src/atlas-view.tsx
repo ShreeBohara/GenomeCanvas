@@ -35,6 +35,10 @@ function recordFrame(canvas: HTMLCanvasElement, frame: FrameInfo): void {
   canvas.dataset.instances = String(counters.instances);
   canvas.dataset.drawCalls = String(counters.drawCalls);
   canvas.dataset.triangles = String(counters.triangles);
+  canvas.dataset.pointCount = String(counters.points);
+  canvas.dataset.shapeCount = String(counters.shapes);
+  canvas.dataset.segments = String(counters.segments);
+  canvas.dataset.bufferBytes = String(counters.bufferBytes);
   canvas.dataset.camera = `${camera.cx},${camera.cy},${camera.zoom}`;
 }
 
@@ -84,6 +88,8 @@ export function AtlasView({
   const labelsRef = useRef<LabelSpec[]>([]);
   const pressRef = useRef<{ x: number; y: number } | null>(null);
 
+  const [shapeProblem, setShapeProblem] = useState(false);
+  const hasShapeFiles = Object.keys(map.manifest.shapeFiles ?? {}).length > 0;
   const [ready, setReady] = useState(false);
   const [hovered, setHovered] = useState(-1);
   const [centred, setCentred] = useState(-1);
@@ -117,8 +123,9 @@ export function AtlasView({
     if (at === null) return;
     const { width } = atlas.viewport();
     // Keep the label on screen: flip it to the left of the point near the right edge.
+    const offset = atlas.hasShape(activeRef.current) ? 22 : 14;
     const flip = at.x > width - 260;
-    label.style.transform = `translate(${Math.round(at.x + (flip ? -14 : 14))}px, ${Math.round(at.y - 14)}px) translateX(${flip ? "-100%" : "0"})`;
+    label.style.transform = `translate(${Math.round(at.x + (flip ? -offset : offset))}px, ${Math.round(at.y - 14)}px) translateX(${flip ? "-100%" : "0"})`;
   }, []);
 
   // Group names over the map: re-placed on every frame the camera moves.
@@ -151,10 +158,12 @@ export function AtlasView({
       pin.hidden =
         focus === null || focus.x < 0 || focus.y < 0 || focus.x > width || focus.y > height;
       if (!pin.hidden && focus !== null) {
-        const flip = focus.x + 14 + pin.offsetWidth > width;
-        const left = focus.x + (flip ? -14 - pin.offsetWidth : 14);
+        const gap = atlas.hasShape(focusedRef.current) ? 23 : 14;
+        const flip = focus.x + gap + pin.offsetWidth > width;
+        const left = focus.x + (flip ? -gap - pin.offsetWidth : gap);
         const top = focus.y - pin.offsetHeight / 2;
         pin.dataset.flip = String(flip);
+        pin.dataset.shape = String(atlas.hasShape(focusedRef.current));
         pin.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
         reserved.push({ left, top, right: left + pin.offsetWidth, bottom: top + pin.offsetHeight });
       }
@@ -178,6 +187,9 @@ export function AtlasView({
     if (canvas === null || surface === null) return;
     let disposed = false;
     let painted = false;
+    setShapeProblem(false);
+    let streaming: ReturnType<typeof import("./atlas-shapes.js").streamMapShapes> | undefined;
+    let requested = false;
     const cleanups: (() => void)[] = [];
 
     loadAtlasRenderer().then(
@@ -186,6 +198,25 @@ export function AtlasView({
         let atlas: Atlas;
         try {
           atlas = engine.createAtlas(canvas, {
+            beforeFrame: (camera, viewport) => {
+              if (!painted || !hasShapeFiles || points !== map.points) return;
+              if (streaming) {
+                streaming.view(camera, viewport);
+                return;
+              }
+              if (camera.zoom < engine.TRACE_MIN_ZOOM || requested) return;
+              requested = true;
+              void import("./atlas-shapes.js").then(
+                ({ streamMapShapes }) => {
+                  if (disposed) return;
+                  streaming = streamMapShapes(map, atlas, () => setShapeProblem(true));
+                  streaming.view(atlas.camera(), atlas.viewport());
+                },
+                () => {
+                  if (!disposed) setShapeProblem(true);
+                },
+              );
+            },
             onFrame: (frame) => {
               recordFrame(canvas, frame);
               if (!painted && frame.counters.instances > 0) {
@@ -209,6 +240,7 @@ export function AtlasView({
         engineRef.current = engine;
         atlasRef.current = atlas;
         cleanups.push(() => {
+          streaming?.dispose();
           atlasRef.current = null;
           atlas.dispose();
           setReady(false);
@@ -243,6 +275,14 @@ export function AtlasView({
         setReady(true);
 
         if (import.meta.env.DEV && search.measure !== undefined) {
+          const measurePath = () => {
+            void atlas.measure(search.measure ?? 120, true).then((result) => {
+              if (!disposed)
+                document.documentElement.dataset.shapeMeasurement = JSON.stringify(result);
+            });
+          };
+          window.addEventListener("gc:measure-path", measurePath);
+          cleanups.push(() => window.removeEventListener("gc:measure-path", measurePath));
           atlas.measure(search.measure).then((result) => {
             const report = { instances: result.counters.instances, rows: points.count, ...result };
             document.documentElement.dataset.measurement = JSON.stringify(report);
@@ -260,7 +300,16 @@ export function AtlasView({
       disposed = true;
       for (const cleanup of cleanups.reverse()) cleanup();
     };
-  }, [points, map, onProblem, onPainted, placeHoverLabel, placeGroupLabels, search.measure]);
+  }, [
+    points,
+    map,
+    hasShapeFiles,
+    onProblem,
+    onPainted,
+    placeHoverLabel,
+    placeGroupLabels,
+    search.measure,
+  ]);
 
   // The reading pane may have resized in this same commit. Focus against the
   // visible map instead of whichever size the last ResizeObserver saw.
@@ -386,7 +435,28 @@ export function AtlasView({
         </div>
       </div>
 
+      {shapeProblem ? (
+        <p className="map-shape-notice" role="status">
+          Some predicted backbones could not be loaded or checked. Verified positions are still
+          shown.
+        </p>
+      ) : null}
       <div className="map-tools">
+        {hasShapeFiles && focusedRow >= 0 && Number.isFinite(points.x[focusedRow]) ? (
+          <button
+            type="button"
+            className="map-tool shape-zoom"
+            onClick={() => {
+              const atlas = atlasRef.current;
+              if (!atlas) return;
+              const at = atlas.project(focusedRow);
+              const zoom = engineRef.current?.comparisonZoom(points, focusedRow);
+              if (at && zoom) atlas.zoomBy(Math.max(1, zoom / atlas.camera().zoom), at.x, at.y);
+            }}
+          >
+            Compare shapes
+          </button>
+        ) : null}
         <MapButton label="Zoom in" onClick={() => atlasRef.current?.zoomBy(1.25)}>
           +
         </MapButton>

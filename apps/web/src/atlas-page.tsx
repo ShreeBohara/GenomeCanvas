@@ -259,7 +259,11 @@ export function AtlasPage() {
               ) : null}
             </div>
             <div className="map-caption">
-              <span className="evidence-tag predicted">Predicted positions</span>
+              <span className="evidence-tag predicted">
+                {Object.keys(map.manifest.shapeFiles ?? {}).length > 0
+                  ? "Predicted positions and shapes"
+                  : "Predicted positions"}
+              </span>
               {!inTrail && hasEntry ? (
                 <Link
                   ref={entry}

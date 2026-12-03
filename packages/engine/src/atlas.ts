@@ -28,6 +28,8 @@ import {
 } from "./camera.js";
 import { parseHexColour } from "./colour.js";
 import { type GlCounter, instrumentDrawCalls } from "./gl-counter.js";
+import { type MapTrace, TRACE_LIMIT, TRACE_SIZE, traceDistance } from "./map-shapes.js";
+import { traceBatch } from "./trace-batch.js";
 import { pointRadius } from "./mark-size.js";
 import { nearestPointOnScreen } from "./picking.js";
 import { compactPlaced, type PlacedInstances } from "./placed.js";
@@ -61,6 +63,10 @@ export interface Counters {
   readonly drawCalls: number;
   readonly triangles: number;
   readonly frames: number;
+  readonly points: number;
+  readonly shapes: number;
+  readonly segments: number;
+  readonly bufferBytes: number;
 }
 
 export interface FrameInfo {
@@ -69,6 +75,7 @@ export interface FrameInfo {
 }
 
 export interface AtlasOptions {
+  readonly beforeFrame?: (camera: Camera, viewport: Viewport) => void;
   /** Called after every frame is drawn. */
   readonly onFrame?: (frame: FrameInfo) => void;
 }
@@ -79,11 +86,20 @@ export interface FrameMeasurement {
   readonly medianFrameMs: number;
   /** Median time to draw one frame and wait for the GPU to finish it. */
   readonly medianRenderMs: number;
+  readonly p99FrameMs: number;
+  readonly maxFrameMs: number;
+  readonly onePercentLowFps: number;
+  readonly frameIntervalsMs: readonly number[];
+  readonly maxDrawCalls: number;
+  readonly maxBufferBytes: number;
+  readonly maxSegments: number;
   readonly counters: Counters;
 }
 
 export interface Atlas {
   setPoints(points: AtlasPoints): void;
+  setShapes(shapes: readonly MapTrace[]): void;
+  hasShape(row: number): boolean;
   setStyle(style: AtlasStyle): void;
   /** Highlight one row, or none with -1. A row without a position highlights nothing. */
   setHighlight(row: number): void;
@@ -113,7 +129,7 @@ export interface Atlas {
   fit(): void;
   counters(): Counters;
   /** Draw `frames` frames back to back and time them. For measurement only. */
-  measure(frames: number): Promise<FrameMeasurement>;
+  measure(frames: number, moving?: boolean): Promise<FrameMeasurement>;
   dispose(): void;
 }
 
@@ -248,6 +264,16 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     depthTest: true,
     depthWrite: true,
   });
+  const traces = traceBatch(uniforms);
+  scene.add(traces.mesh);
+  let segmentsSubmitted = 0;
+  let beforeSegments = 0;
+  traces.mesh.onBeforeRender = () => {
+    beforeSegments = glCounter.tally.instances;
+  };
+  traces.mesh.onAfterRender = () => {
+    segmentsSubmitted = glCounter.tally.instances - beforeSegments;
+  };
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   scene.add(mesh);
@@ -257,6 +283,35 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     new Float32Array(),
     new Uint8Array(),
   );
+  let points: AtlasPoints = {
+    x: new Float32Array(),
+    y: new Float32Array(),
+    category: new Uint8Array(),
+  };
+  let activeShapes: readonly MapTrace[] = [];
+  let shapeRows = new Set<number>();
+  let highlight = -1;
+  let pointInstance = new Int32Array(0);
+  function writePoints() {
+    const xs = geometry.getAttribute("aX"),
+      ys = geometry.getAttribute("aY"),
+      cats = geometry.getAttribute("aCategory");
+    let next = 0;
+    pointInstance.fill(-1);
+    for (let j = 0; j < placed.x.length; j++) {
+      const row = placed.rowOfInstance[j] as number;
+      if (shapeRows.has(row)) continue;
+      xs.setX(next, placed.x[j] as number);
+      ys.setX(next, placed.y[j] as number);
+      cats.setX(next, placed.category[j] as number);
+      pointInstance[row] = next++;
+    }
+    xs.needsUpdate = true;
+    ys.needsUpdate = true;
+    cats.needsUpdate = true;
+    geometry.instanceCount = next;
+    uniforms.uHighlight.value = pointInstance[highlight] ?? -1;
+  }
   let bounds: Bounds | null = null;
   let fitted: Camera = { cx: 0, cy: 0, zoom: 1 };
   let insets: Insets = NO_INSETS;
@@ -267,13 +322,23 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   let camera: Camera = { cx: 0, cy: 0, zoom: 1 };
   let limits: ZoomLimits = { min: 1e-6, max: 1e6 };
   let frames = 0;
-  let last: Counters = { instances: 0, drawCalls: 0, triangles: 0, frames: 0 };
+  let last: Counters = {
+    instances: 0,
+    drawCalls: 0,
+    triangles: 0,
+    frames: 0,
+    points: 0,
+    shapes: 0,
+    segments: 0,
+    bufferBytes: 0,
+  };
   let pending = 0;
   let disposed = false;
   // Until the reader moves the map, a resize fits everything again, so a canvas
   // measured before its styles arrived still ends up showing every point.
   let moved = false;
 
+  let preparingFrame = false;
   function render(): void {
     // Changing bitmap dimensions clears WebGL. Resize and draw in the same
     // frame so opening a reading pane cannot expose an empty bitmap.
@@ -281,11 +346,18 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       renderer.setDrawingBufferSize(viewport.width, viewport.height, requestedPixelRatio);
       resizePending = false;
     }
+    preparingFrame = true;
+    try {
+      options.beforeFrame?.(camera, viewport);
+    } finally {
+      preparingFrame = false;
+    }
     uniforms.uCenter.value = [camera.cx, camera.cy];
     uniforms.uZoom.value = camera.zoom;
     uniforms.uViewport.value = [viewport.width, viewport.height];
     uniforms.uRadius.value = pointRadius(bounds, placed.x.length, camera.zoom);
     glCounter.reset();
+    segmentsSubmitted = 0;
     renderer.render(scene, threeCamera);
     frames += 1;
     last = {
@@ -293,12 +365,21 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       frames,
+      points: glCounter.tally.instances - segmentsSubmitted,
+      shapes: segmentsSubmitted ? activeShapes.length : 0,
+      segments: segmentsSubmitted,
+      bufferBytes:
+        placed.x.byteLength +
+        placed.y.byteLength +
+        placed.category.byteLength +
+        60 +
+        traces.bytes(),
     };
     options.onFrame?.({ counters: last, camera });
   }
 
   function requestRender(): void {
-    if (pending !== 0 || disposed) return;
+    if (pending !== 0 || disposed || preparingFrame) return;
     pending = requestAnimationFrame(() => {
       pending = 0;
       if (!disposed) render();
@@ -323,22 +404,53 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
 
   function updateLimits(): void {
     fitted = bounds ? fitBoundsInside(bounds, viewport, FIT_PADDING, insets) : camera;
-    limits = { min: fitted.zoom / 8, max: fitted.zoom * 64 };
+    limits = { min: fitted.zoom / 8, max: Math.max(fitted.zoom * 64, 1024) };
   }
 
   const atlas: Atlas = {
     setPoints(next) {
       stopFlight();
+      points = next;
+      activeShapes = [];
+      shapeRows.clear();
+      traces.set([], points);
+      highlight = -1;
+      traces.highlight.value = -1;
+      geometry.dispose();
       placed = compactPlaced(next.x, next.y, next.category);
       bounds = boundsOf(placed.x, placed.y);
-      geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x, 1));
-      geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y, 1));
-      geometry.setAttribute("aCategory", new InstancedBufferAttribute(placed.category, 1));
+      geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x.slice(), 1));
+      geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y.slice(), 1));
+      geometry.setAttribute("aCategory", new InstancedBufferAttribute(placed.category.slice(), 1));
+      pointInstance = placed.instanceOfRow.slice();
       geometry.instanceCount = placed.x.length;
       uniforms.uHighlight.value = -1;
       updateLimits();
       atlas.fit();
     },
+    setShapes(shapes) {
+      if (shapes.length === activeShapes.length && shapes.every((s, i) => s === activeShapes[i]))
+        return;
+      const unique = new Set<number>();
+      for (const { row, xyz } of shapes) {
+        if (
+          (placed.instanceOfRow[row] ?? -1) < 0 ||
+          unique.has(row) ||
+          shapes.length > TRACE_LIMIT ||
+          xyz.length < 6 ||
+          xyz.length > 192 ||
+          xyz.length % 3 !== 0
+        )
+          throw Error("Invalid map trace");
+        unique.add(row);
+      }
+      activeShapes = shapes;
+      shapeRows = unique;
+      traces.set(shapes, points);
+      writePoints();
+      requestRender();
+    },
+    hasShape: (row) => shapeRows.has(row),
     setStyle(style) {
       if (style.palette.length > MAX_PALETTE) throw new Error(`at most ${MAX_PALETTE} categories`);
       palette.fill(0);
@@ -348,9 +460,10 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       requestRender();
     },
     setHighlight(row) {
-      const instance = row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
-      if (uniforms.uHighlight.value === instance) return;
-      uniforms.uHighlight.value = instance;
+      if (highlight === row) return;
+      highlight = row;
+      traces.highlight.value = row;
+      uniforms.uHighlight.value = pointInstance[row] ?? -1;
       requestRender();
     },
     resize(width, height, pixelRatio) {
@@ -383,6 +496,23 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     },
     insets: () => insets,
     pick(sx, sy, maxPixels = PICK_RADIUS) {
+      let best = -1;
+      let distance = Math.min(maxPixels, 5);
+      for (const s of activeShapes) {
+        const at = atlas.project(s.row);
+        if (
+          !at ||
+          Math.abs(sx - at.x) > TRACE_SIZE / 2 + distance ||
+          Math.abs(sy - at.y) > TRACE_SIZE / 2 + distance
+        )
+          continue;
+        const d = traceDistance(sx - at.x, sy - at.y, s.xyz);
+        if (d <= distance) {
+          best = s.row;
+          distance = d;
+        }
+      }
+      if (best >= 0) return best;
       const instance = nearestPointOnScreen(
         camera,
         viewport,
@@ -454,7 +584,11 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       fitAll();
     },
     counters: () => last,
-    async measure(count) {
+    async measure(count, moving = false) {
+      const initial = camera;
+      let maxDrawCalls = 0,
+        maxBufferBytes = 0,
+        maxSegments = 0;
       const gl = context;
       const pixel = new Uint8Array(4);
       const frameTimes: number[] = [];
@@ -466,7 +600,18 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
           if (previous >= 0) frameTimes.push(now - previous);
           previous = now;
           const start = performance.now();
+          if (moving) {
+            const t = (2 * Math.PI * renderTimes.length) / count;
+            camera = {
+              cx: initial.cx + (12 * Math.sin(t)) / initial.zoom,
+              cy: initial.cy + (8 * (1 - Math.cos(t))) / initial.zoom,
+              zoom: initial.zoom * (1 + 0.03 * Math.sin(t)),
+            };
+          }
           render();
+          maxDrawCalls = Math.max(maxDrawCalls, last.drawCalls);
+          maxBufferBytes = Math.max(maxBufferBytes, last.bufferBytes);
+          maxSegments = Math.max(maxSegments, last.segments);
           // Reading one pixel back waits until the GPU has finished the frame.
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
           renderTimes.push(performance.now() - start);
@@ -475,7 +620,20 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         };
         requestAnimationFrame(step);
       });
+      const sorted = [...frameTimes].sort((a, b) => a - b);
+      const slow = sorted.slice(-Math.max(1, Math.ceil(frameTimes.length * 0.01)));
+      if (moving && !disposed) {
+        camera = initial;
+        requestRender();
+      }
       return {
+        maxDrawCalls,
+        maxBufferBytes,
+        maxSegments,
+        frameIntervalsMs: frameTimes,
+        maxFrameMs: sorted.at(-1) ?? 0,
+        p99FrameMs: sorted[Math.ceil(sorted.length * 0.99) - 1] ?? 0,
+        onePercentLowFps: slow.length ? (1000 * slow.length) / slow.reduce((a, b) => a + b, 0) : 0,
         frames: renderTimes.length,
         medianFrameMs: median(frameTimes),
         medianRenderMs: median(renderTimes),
@@ -487,6 +645,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       stopFlight();
       if (pending !== 0) cancelAnimationFrame(pending);
       glCounter.restore();
+      traces.dispose();
       geometry.dispose();
       material.dispose();
       renderer.dispose();

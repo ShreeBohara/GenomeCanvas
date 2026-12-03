@@ -480,3 +480,8 @@
   .trail-question { font-size: 1.22rem; margin-bottom: 0.5rem; }
   .trail-progress { display: none; }
 }
+
+.map-tools .shape-zoom { width: auto; padding-inline: .65rem; font: 600 .75rem var(--gc-font-sans); white-space: nowrap; }
+.map-shape-notice { position:absolute; bottom:3.6rem; right:.75rem; max-width:19rem; margin-left:.75rem; padding:.4rem .6rem; background:var(--gc-surface); color:var(--gc-text); font-size:.75rem; }
+
+.focus-pin[data-shape="true"]::before { display:none; }
