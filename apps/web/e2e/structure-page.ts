@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { digest, type EditionName } from "./protein-page-release.js";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
-import { type EditionName, digest } from "./protein-page-release.js";
 
 interface Piece {
   fragment: number;
@@ -323,6 +323,9 @@ export function exerciseStructures(edition: EditionName) {
     );
     await page.goto(`/p/${accession}?edition=${edition}&release=${pin}`);
     await expect(page.getByText(note, { exact: true })).toBeVisible();
+    await page.getByText("Locate a curated sequence feature", { exact: true }).click();
+    await expect(page.getByText(/Its residue numbers cannot be matched/)).toBeVisible();
+    await expect(page.getByLabel(/^Feature within residues/)).toHaveCount(0);
     await expect(page.getByRole("img", { name: /Predicted alpha-carbon trace/ })).toBeVisible();
   });
 
