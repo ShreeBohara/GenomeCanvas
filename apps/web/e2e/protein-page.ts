@@ -101,11 +101,20 @@ async function expectUnavailable(page: Page, previous: ExpectedRecord) {
 
 async function focusByTab(page: Page, link: Locator) {
   await expect(link).toBeVisible();
-  for (let presses = 0; presses < 16; presses++) {
-    if (await link.evaluate((element) => element === document.activeElement)) {
-      return;
+  const visited = await page.evaluateHandle(() => new Set<Element>());
+  try {
+    while (
+      await link.evaluate((target, seen) => {
+        const active = document.activeElement;
+        if (!active || active === target || seen.has(active)) return false;
+        seen.add(active);
+        return true;
+      }, visited)
+    ) {
+      await page.keyboard.press("Tab");
     }
-    await page.keyboard.press("Tab");
+  } finally {
+    await visited.dispose();
   }
   await expect(link).toBeFocused();
 }
@@ -149,7 +158,11 @@ export function exerciseProteinPages(name: EditionName) {
     await expectArticle(page, record);
     const mapLink = sourceLink(main, "Find in current atlas");
     await expect(mapLink).toHaveAttribute("href", `/?focus=${record.accession}`);
-    await focusByTab(page, mapLink);
+    await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(sourceLink(main, "Link to this edition")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(mapLink).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`[?&]focus=${record.accession}$`));
     await expect(page.getByTestId("focused")).toContainText(record.accession);
@@ -205,6 +218,15 @@ export function exerciseProteinPages(name: EditionName) {
     const edition = readProteinEdition(name);
     const record = recordFrom(edition, ordinaryAccession);
     expect(edition.rows.some((row) => row.accession === unknownAccession)).toBe(false);
+    // Optional reads from the previous record can start while a new navigation
+    // is pending. Track the document that actually initiated each request.
+    const network = await page.context().newCDPSession(page);
+    await network.send("Network.enable");
+    const reads: { document: string; path: string }[] = [];
+    network.on("Network.requestWillBeSent", (event) => {
+      const path = new URL(event.request.url).pathname;
+      if (path.startsWith("/release/")) reads.push({ document: event.documentURL, path });
+    });
     await page.goto(pinnedProteinPath(edition, record.accession));
     await expectArticle(page, record);
 
@@ -222,18 +244,18 @@ export function exerciseProteinPages(name: EditionName) {
     await page.goto(pinnedProteinPath(edition, record.accession));
     await expectArticle(page, record);
 
+    expect(reads.filter((r) => r.document === page.url()).map((r) => r.path)).toContain(
+      `/release/${name}/${edition.proteins.path}`,
+    );
+
     for (const query of [
       `edition=unknown&release=${edition.manifestFile.hash}`,
       `edition=${edition.name}`,
       `release=${edition.manifestFile.hash}`,
     ]) {
-      const requested: string[] = [];
-      const track = (request: { url(): string }) => requested.push(new URL(request.url()).pathname);
-      page.on("request", track);
       await page.goto(`/p/${record.accession}?${query}`);
       await expectUnavailable(page, record);
-      expect(requested.some((path) => path.startsWith("/release/"))).toBe(false);
-      page.off("request", track);
+      expect(reads.filter((r) => r.document === page.url())).toEqual([]);
     }
   });
 
