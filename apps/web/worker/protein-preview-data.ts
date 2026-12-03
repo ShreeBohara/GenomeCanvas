@@ -2,7 +2,6 @@ import { isUniProtAccession, MANIFEST_FILE } from "@genomecanvas/protocol";
 import {
   type AtlasMap,
   fetchEditionManifest,
-  fetchManifest,
   loadProteinIndex,
   ReleaseError,
   releaseFolder,
@@ -30,9 +29,12 @@ interface VerifiedNames {
   names: ReadonlyMap<string, string>;
 }
 
-// Keep at most one edition per binding and only ordinary values after verification.
+// Keep the latest completed read for each profile and binding.
 // The Workers runtime associates streams and pending R2 reads with their originating request.
-const lastIndex = new WeakMap<ReleaseBucket, VerifiedNames>();
+const lastIndexes = {
+  sample: new WeakMap<ReleaseBucket, VerifiedNames>(),
+  full: new WeakMap<ReleaseBucket, VerifiedNames>(),
+};
 
 async function namesFor(
   bucket: ReleaseBucket,
@@ -40,6 +42,7 @@ async function namesFor(
   manifest: AtlasMap["manifest"],
   fetch: typeof globalThis.fetch,
 ): Promise<ReadonlyMap<string, string>> {
+  const lastIndex = manifest.sample ? lastIndexes.sample : lastIndexes.full;
   const cached = lastIndex.get(bucket);
   if (cached?.folder === folder.pathname && cached.sha256 === manifest.sha256) return cached.names;
   const proteins = await loadProteinIndex(folder, manifest, { fetch });
@@ -75,10 +78,9 @@ export async function readProteinPreview(
   const primary = editionFolder(current, pin?.edition);
   const alternate = editionAlternate(current, primary.href, pin?.edition);
   try {
-    const manifestPin = pin?.release ?? (await fetchManifest(primary, { fetch })).sha256;
     const { folder, manifest } = await fetchEditionManifest(primary, {
       fetch,
-      manifestPin,
+      ...(pin ? { manifestPin: pin.release } : {}),
       ...(alternate ? { alternateFolder: new URL(alternate) } : {}),
     });
     const profile = manifest.sample ? "atlas-sample" : "atlas-full";

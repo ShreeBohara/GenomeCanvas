@@ -64,14 +64,10 @@ describe("verified protein previews", () => {
       version: "fixture-one",
       sha256: old.digest,
     });
-    expect(bucket.calls).toEqual([
-      `get ${sample}/manifest.json`,
-      `get ${old.archive}`,
-      `get ${old.index}`,
-    ]);
+    expect(bucket.calls).toEqual([`get ${sample}/manifest.json`, `get ${old.index}`]);
     bucket.calls.length = 0;
     expect(await readProteinPreview("P99999", "", base, bucket)).toEqual(unavailable(404));
-    expect(bucket.calls).toEqual([`get ${sample}/manifest.json`, `get ${old.archive}`]);
+    expect(bucket.calls).toEqual([`get ${sample}/manifest.json`]);
     Object.assign(old.objects, next.objects);
     expect(await read("")).toEqual({
       status: "ready",
@@ -115,6 +111,14 @@ describe("verified protein previews", () => {
       `get ${canonical.archive}`,
       `get ${canonical.index}`,
     ]);
+    bucket.calls.length = 0;
+    expect(await readProteinPreview(accession, "", preview, bucket)).toMatchObject({
+      name: "BRCA1",
+    });
+    expect(await readProteinPreview(accession, canonical.pin, preview, bucket)).toMatchObject({
+      name: "Full record",
+    });
+    expect(bucket.calls).toEqual(["get pr-45/manifest.json", `get ${canonical.archive}`]);
   });
 
   it("accepts an exact alias on the configured mirror only when the primary edition is absent", async () => {
