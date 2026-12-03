@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import itertools
 import json
@@ -255,3 +256,39 @@ def test_sample_snapshot_refuses_a_different_protein_selection(sample: BuildResu
     )
     with pytest.raises(ValueError, match=r"selection|accession"):
         STRUCTURES_STAGE.run(inputs)
+
+
+def test_curated_ranges_reproduce_the_pinned_rows(
+    atlas: dict[str, bytes], sample: BuildResult
+) -> None:
+    directory = json.loads(_file(atlas, "curated"))
+    assert directory["format"] == "curated-directory/1"
+    assert directory["evidence"] == {
+        r["code"]: r["label"] for r in sample.tables["evidence_codes"].raw.to_pylist()
+    }
+    records = {}
+    for block, (pack_id, offset, size, digest) in enumerate(directory["blocks"]):
+        pack = _file(atlas, f"annotations-{pack_id}")
+        header = pack[offset : offset + size]
+        assert hashlib.sha256(header).hexdigest() == digest
+        index = json.loads(header)
+        assert index["first_row"] == 256 * block
+        for accession, start, length, record_digest, raw_size in index["rows"]:
+            raw = pack[offset + size + start : offset + size + start + length]
+            assert hashlib.sha256(raw).hexdigest() == record_digest
+            inflated = gzip.decompress(raw)
+            assert len(inflated) == raw_size
+            record = json.loads(inflated)
+            assert record["accession"] == accession
+            records[accession] = record
+    assert {a: r["entry_version"] for a, r in records.items()} == {
+        r["accession"]: r["entry_version"] for r in sample.tables["proteins"].raw.to_pylist()
+    }
+    for table in ("comments", "subcellular_locations", "diseases", "keywords", "features"):
+        expected = [
+            {k: v for k, v in row.items() if v is not None and k != "evidence_kind"}
+            for row in sample.tables[table].raw.to_pylist()
+            if table != "comments" or row["type"] in ("function", "subcellular location", "disease")
+        ]
+        actual = [{"accession": a, **r} for a, rec in records.items() for r in rec[table]]
+        assert actual == expected

@@ -38,6 +38,7 @@ from forge.release_names import MANIFEST_FILE, is_servable
 from forge.structures.release import structure_files
 from forge.structures.stage import SUPPLEMENT_ID
 from forge.structures.tables import COVERAGE, MODELS
+from forge.uniprot.reading import curated_files
 
 RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
@@ -46,7 +47,7 @@ UNPLACED_FORMAT: Final = "unplaced/0"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
 _OWN_FILE: Final = re.compile(
-    r"\A(?:points|proteins|groups|vectors|unplaced|backbones|structure-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
+    r"\A(?:points|proteins|groups|vectors|unplaced|backbones|curated|(?:structure|annotations)-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
 )
 LIMITS: Final = (
     "Only nearness to close neighbours means anything: proteins placed together have similar "
@@ -161,6 +162,8 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "unplaced": (_named("unplaced", unplaced, "json"), unplaced, UNPLACED_FORMAT),
     }
     for key, data, extension, fmt in structure_files(t, [str(row[0]) for row in rows]):
+        files[key] = (_named(key, data, extension), data, fmt)
+    for key, data, extension, fmt in curated_files(t, [str(row[0]) for row in rows]):
         files[key] = (_named(key, data, extension), data, fmt)
     placed = sum(1 for r in rows if r[6])
     coverage = Counter(t[COVERAGE.name].column("status"))
