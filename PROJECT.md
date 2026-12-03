@@ -2,7 +2,7 @@
 
 **This is the single source of truth.** Whoever picks the project up, person or agent, of any make, starts here. It says what the project is, what the owner wants, where it stands, what comes next and what is still open. It is short on purpose and points to the detail.
 
-Updated **2026-11-30** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
+Updated **2026-12-02** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
 
 ## 1. What this is
 
@@ -55,8 +55,9 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
 2. **Build one sourced walkthrough locally.** Complete. The p53 and titin example reads its evidence from the exact sample or full atlas and works as text. Following Next to titin and opening its link directly now restore the same map view.
 3. **Make the first reader tasks work.** Complete. Search returns the intended protein, a shared step can show its verified answer while graphics are unavailable, and older links reopen after an update. The lead checked ordinary exploration and recovery from missing or damaged evidence as well. [Decision 15](docs/adr/0015-retain-and-read-the-cited-edition.md)
-4. **Try it with people.** The reading copy is ready. A local link only opens on the computer running the atlas. The saved file brings the verified explanations and citations to another device. The map, search and link-sharing tasks need a running atlas. The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
-5. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
+4. **Give every protein a readable page.** In progress. Open a selection on its own page, show the exact sources and compare its sequence length with the selected edition. Check direct links, missing records and damaged evidence, then inspect the real pages on phone and desktop. This part of Phase 4 uses data already in the release.
+5. **Try it with people.** The reading copy is ready. A local link only opens on the computer running the atlas. The saved file brings the verified explanations and citations to another device. The map, search and link-sharing tasks need a running atlas. The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
+6. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
 
 **Next input.** No reader sessions or independent biological review have been recorded. Bring the anonymised observations and corrections in section 9. The lead will use the first concrete question to select the next walkthrough and its evidence. The five-second target is still open for the full atlas on slow 4G. A hosted trace or reader-observed wait will guide further work on that path.
 
