@@ -52,3 +52,4 @@ export {
   type BackboneResidue,
   type StructureRecord,
 } from "./backbones.js";
+export { type CuratedRecord, loadCuratedRecord } from "./curated.js";

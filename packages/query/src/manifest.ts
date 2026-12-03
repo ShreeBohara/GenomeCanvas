@@ -46,9 +46,9 @@ export interface Manifest {
   readonly limits: readonly string[];
   readonly map: MapDescription;
   readonly sources: readonly Source[];
-  /** The lazy reader checks both descriptors against the current points and pack. */
+  /** Optional descriptors are checked on demand so the core record remains readable. */
   readonly shapeFiles?: Readonly<Record<string, unknown>>;
-  /** Checked by the structure reader so a damaged optional model cannot hide its protein record. */
+  readonly curatedFiles?: Readonly<Record<string, unknown>>;
   readonly structureFiles?: Readonly<Record<string, unknown>>;
   readonly files: {
     readonly points: ReleaseFile;
@@ -214,6 +214,9 @@ export function parseManifest(value: unknown): Manifest {
     sources: parseSources(value.sources),
     shapeFiles: Object.fromEntries(
       Object.entries(files).filter(([key]) => key === "shape-directory" || key === "shape-pack"),
+    ),
+    curatedFiles: Object.fromEntries(
+      Object.entries(files).filter(([key]) => key === "curated" || key.startsWith("annotations-")),
     ),
     structureFiles: Object.fromEntries(
       Object.entries(files).filter(([key]) => key === "backbones" || key.startsWith("structure-")),
