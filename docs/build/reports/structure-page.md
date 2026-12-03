@@ -7,3 +7,9 @@ Exit criteria: 4 of 4 passed in the isolated page checkout.
 4. The 24 reader integrity tests passed. Changing the confidence boundary to count exactly 90 as very high made the shared-vector test fail; restoring it returned the suite to green. The local sample browser run passed 21 checks in 22.1 seconds, including nine existing protein-page tests, eight structure tests and four visual accessibility checks. Lint, format and workspace type checks passed. First-load JavaScript measured 115.4 KB gzip against the 150 KB limit. The separate structure chunk measured 6.1 KB gzip.
 
 The full-edition build, independent integration checks, visual evidence for the owner and CI belong to the lead’s work order.
+
+## Linux touch-test follow-up
+
+The failed Linux run had a fully painted 339 × 224 canvas. Its post-tap image matched the independently captured rotated pose on 75,885 of 75,936 pixels across platforms, with identical nontransparent bounds. The browser trace showed that the gesture began with part of Reset below the viewport. Playwright scrolled immediately before tapping. The test now brings the drawing and its controls fully into view before the drag, then checks that the entire native Reset button is visible. Both pixel comparisons still run against the actual canvas.
+
+The focused Chromium test passed five repetitions. A separate local probe placed Reset at the viewport edge and recorded native touch events. It passed five more repetitions after bringing the full plate into view. The Linux CI rerun belongs to the lead.

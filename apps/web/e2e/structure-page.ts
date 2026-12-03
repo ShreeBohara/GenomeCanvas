@@ -144,7 +144,11 @@ export function exerciseStructures(edition: EditionName) {
       await page.goto(`/p/${accession}`);
       const plate = page.getByRole("application", { name: "Rotate predicted backbone" });
       await expect(plate).toBeVisible();
-      await plate.scrollIntoViewIfNeeded();
+      const reset = page.getByRole("button", { name: "Reset", exact: true });
+      // Bring the controls on screen before starting the gesture. Scrolling between
+      // the drag and tap can leave Chromium's touch hit target one frame behind.
+      await page.locator(".bb-plate").scrollIntoViewIfNeeded();
+      await expect(reset).toBeInViewport({ ratio: 1 });
       const before = await drawn(page);
       const box = await plate.boundingBox();
       if (!box) throw new Error("The backbone has no touch surface");
@@ -161,7 +165,7 @@ export function exerciseStructures(edition: EditionName) {
       });
       await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await expect.poll(() => drawn(page)).not.toBe(before);
-      await page.getByRole("button", { name: "Reset", exact: true }).tap();
+      await reset.tap();
       await expect.poll(() => drawn(page)).toBe(before);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         375,
