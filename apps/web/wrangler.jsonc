@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   // One Worker serves the app's static files, the API and the release files.
-  // Requests under /api/ and /release/ reach the Worker first; everything else
+  // Protein pages, API routes and release files reach the Worker first. Everything else
   // is a static file, and an unknown path gets index.html so client-side routes
   // work. Release files come from R2 because the static-asset host ignores byte
   // ranges (docs/adr/0005-immutable-files-on-r2.md).
@@ -9,8 +9,9 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-04-20",
   "assets": {
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/release/*"]
+    "run_worker_first": ["/api/*", "/release/*", "/p/*"]
   },
   "observability": { "enabled": false },
   // The top level is for `corepack pnpm dev` and the preview server only: the

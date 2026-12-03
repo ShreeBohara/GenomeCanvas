@@ -1,3 +1,4 @@
+import { configuredReleaseUrl } from "./release-base-url.js";
 import {
   type AtlasMap,
   fetchManifest,
@@ -26,11 +27,7 @@ export type ReleaseState =
 
 /** The one place the app learns where its data lives. */
 export function releaseBaseUrl(): URL {
-  const configured = import.meta.env.VITE_RELEASE_BASE_URL;
-  return new URL(
-    configured && configured.length > 0 ? configured : "/release/atlas-sample/",
-    window.location.origin,
-  );
+  return configuredReleaseUrl(window.location.origin);
 }
 
 /**
