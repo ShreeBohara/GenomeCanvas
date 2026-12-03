@@ -24,6 +24,7 @@ from typing import Final
 
 from forge.atlas import classes
 from forge.atlas.groups import COUNT_MIN, COVERAGE_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
+from forge.atlas.map_shapes import map_shape_files
 from forge.atlas.projection import COMPONENTS
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.stage import MAP_ID
@@ -47,7 +48,8 @@ UNPLACED_FORMAT: Final = "unplaced/0"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
 _OWN_FILE: Final = re.compile(
-    r"\A(?:points|proteins|groups|vectors|unplaced|backbones|curated|(?:structure|annotations)-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
+    r"\A(?:points|proteins|groups|vectors|unplaced|shape-directory|shape-pack|backbones|curated"
+    r"|(?:structure|annotations)-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
 )
 LIMITS: Final = (
     "Only nearness to close neighbours means anything: proteins placed together have similar "
@@ -161,7 +163,13 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "vectors": (_named("vectors", vectors, "bin"), vectors, VECTORS_FORMAT),
         "unplaced": (_named("unplaced", unplaced, "json"), unplaced, UNPLACED_FORMAT),
     }
-    for key, data, extension, fmt in structure_files(t, [str(row[0]) for row in rows]):
+    accessions = [str(row[0]) for row in rows]
+    for key, data, extension, fmt in structure_files(t, accessions):
+        files[key] = (_named(key, data, extension), data, fmt)
+    blocks = [data for key, (_, data, _) in files.items() if key.startswith("structure-")]
+    for key, data, extension, fmt in map_shape_files(
+        points, accessions, blocks, files["backbones"][1]
+    ):
         files[key] = (_named(key, data, extension), data, fmt)
     for key, data, extension, fmt in curated_files(t, [str(row[0]) for row in rows]):
         files[key] = (_named(key, data, extension), data, fmt)
