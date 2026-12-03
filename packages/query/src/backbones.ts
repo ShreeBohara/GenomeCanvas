@@ -2,7 +2,8 @@ import { isContentHashed } from "@genomecanvas/protocol";
 import { ReleaseError } from "./errors.js";
 import { type Manifest, parseFile, type ReleaseFile, type Source } from "./manifest.js";
 import type { ProteinRecord } from "./proteins.js";
-import { fetchReleaseFile, type LoadOptions, sha256Hex } from "./release.js";
+import { fetchReleaseFile, type LoadOptions } from "./release.js";
+import { fetchReleaseRange } from "./release-range.js";
 
 const BLOCK = 256;
 const STRIDE = 14;
@@ -179,54 +180,13 @@ export function confidenceBand(score: number): 0 | 1 | 2 | 3 {
   return score > 90 ? 0 : score >= 70 ? 1 : score >= 50 ? 2 : 3;
 }
 
-async function readRange(response: Response, size: number): Promise<ArrayBuffer> {
-  if (!response.body) invalid("Empty range response");
-  const reader = response.body.getReader();
-  const result = new Uint8Array(size);
-  let offset = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value.length > size - offset) {
-        void reader.cancel().catch(() => {});
-        invalid("Range body exceeds the promised size");
-      }
-      result.set(value, offset);
-      offset += value.length;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (offset !== size) invalid("Incomplete range");
-  return result.buffer;
-}
-
 export async function loadBackbone(
   folder: URL,
   pack: ReleaseFile,
   model: BackboneModel,
   options: LoadOptions = {},
 ): Promise<BackboneResidue[]> {
-  const range = `${model.offset}-${model.offset + model.bytes - 1}`;
-  const response = await (options.fetch ?? globalThis.fetch)(new URL(pack.path, folder), {
-    headers: { Range: `bytes=${range}` },
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  const length = response.headers.get("Content-Length");
-  const encoding = response.headers.get("Content-Encoding");
-  if (
-    response.status !== 206 ||
-    response.headers.get("Content-Range") !== `bytes ${range}/${pack.bytes}` ||
-    (length !== null && length !== String(model.bytes)) ||
-    (encoding !== null && encoding !== "identity")
-  ) {
-    // In particular, cancel a 200 response before reading any of the full proteome pack.
-    void response.body?.cancel().catch(() => {});
-    invalid("Server did not return the requested backbone range");
-  }
-  const data = await readRange(response, model.bytes);
-  if ((await sha256Hex(data)) !== model.sha256) invalid("Backbone range digest mismatch");
+  const data = await fetchReleaseRange(folder, pack, model, options, "backbone");
   const view = new DataView(data);
   const residues: BackboneResidue[] = [];
   const observed = [0, 0, 0, 0];
