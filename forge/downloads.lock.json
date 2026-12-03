@@ -1,5 +1,22 @@
 {
   "artifacts": {
+    "alphafold_human_structures": {
+      "description": "AlphaFold DB human reference proteome v6. The sample retains the source windows, sequences, C-alpha positions, pLDDT and reduced DSSP assignments of its proteins.",
+      "full": {
+        "bytes": 5177506304,
+        "reported_by": "AlphaFold DB download_metadata.json, UP000005640_9606_HUMAN_v6.tar",
+        "reported_records": 23586,
+        "sha256": "1de6f3d7df0373be7d49e61cb4a9eb501b0a2216aeec262471812fac9faeeaa6",
+        "url": "https://ftp.ebi.ac.uk/pub/databases/alphafold/latest/UP000005640_9606_HUMAN_v6.tar"
+      },
+      "release": "v6",
+      "sample": {
+        "bytes": 6304752,
+        "path": "snapshots/alphafold_v6.sample.bin.xz",
+        "sha256": "8f35adf9cb368fdc0a41c1c308ba63eab002e37071847e9527a090e7532eed8f"
+      },
+      "source": "alphafold-db"
+    },
     "hgnc_complete_set": {
       "description": "HGNC's complete set of approved human genes, monthly archive of 6 October 2026.",
       "full": {

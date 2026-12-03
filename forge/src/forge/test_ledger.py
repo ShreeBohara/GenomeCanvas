@@ -53,11 +53,14 @@ def test_a_well_formed_ledger_passes() -> None:
     assert verdict.sources[1].note == "licence not read"
 
 
-def test_the_committed_ledger_passes_on_the_day_it_was_seeded() -> None:
-    verdict = check_ledger(parse_ledger(DEFAULT_LEDGER.read_text(encoding="utf-8")), TODAY)
+def test_the_committed_ledger_passes_on_its_latest_review_date() -> None:
+    verdict = check_ledger(
+        parse_ledger(DEFAULT_LEDGER.read_text(encoding="utf-8")), date(2026, 12, 2)
+    )
     assert verdict.problems == ()
     verified = {s.id for s in verdict.sources if s.status == "verified"}
     assert verified == {
+        "alphafold-db",
         "alphamissense",
         "esm",
         "hgnc",
@@ -66,7 +69,7 @@ def test_the_committed_ledger_passes_on_the_day_it_was_seeded() -> None:
         "uniprot",
     }
     assert all(s.licence is None for s in verdict.sources if s.status == "unverified")
-    assert {s.id for s in verdict.sources if s.in_use} == {"hgnc", "uniprot"}
+    assert {s.id for s in verdict.sources if s.in_use} == {"alphafold-db", "hgnc", "uniprot"}
 
 
 @pytest.mark.parametrize("field", ["id", "licence", "checked", "in_use", "status"])
@@ -145,10 +148,10 @@ def test_every_problem_is_reported_not_just_the_first() -> None:
 
 
 def test_the_command_prints_the_table_and_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["check", "--today", "2026-11-25"]) == 0
+    assert main(["check", "--today", "2026-12-02"]) == 0
     out = capsys.readouterr().out
-    assert re.search(r"^alphamissense +verified +no +CC-BY-4.0 +2026-11-25 +0$", out, re.M)
-    assert "16 sources, 6 verified, checked against 2026-11-25." in out
+    assert re.search(r"^alphafold-db +verified +yes +CC-BY-4.0 +2026-12-02 +0$", out, re.M)
+    assert "16 sources, 7 verified, checked against 2026-12-02." in out
 
 
 def test_the_command_exits_non_zero_on_a_broken_ledger(
