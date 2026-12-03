@@ -1,4 +1,4 @@
-import { isUniProtAccession } from "@genomecanvas/protocol";
+import { isUniProtAccession, MANIFEST_FILE } from "@genomecanvas/protocol";
 import {
   type AtlasMap,
   fetchEditionManifest,
@@ -59,7 +59,10 @@ export async function readProteinPreview(
   if (!isUniProtAccession(accession) || pin === "invalid")
     return { status: "unavailable", httpStatus: 400 };
   const current = releaseFolder(baseUrl);
-  if (keyForPath(new URL("manifest.json", current).pathname) === null)
+  if (
+    (current.protocol !== "https:" && current.protocol !== "http:") ||
+    keyForPath(current.pathname + MANIFEST_FILE) === null
+  )
     return { status: "unavailable", httpStatus: 503 };
   const fetch: typeof globalThis.fetch = async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
