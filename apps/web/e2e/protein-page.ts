@@ -28,7 +28,7 @@ async function expectArticle(page: Page, record: ExpectedRecord) {
   await expect(heading).toBeVisible();
   await expect(page).toHaveTitle(new RegExp(`${record.accession}.*GenomeCanvas`));
   await expect(descriptionValue(main, "UniProt accession")).toHaveText(record.accession);
-  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(page.getByRole("application", { name: /^Map of / })).toHaveCount(0);
   return main;
 }
 
