@@ -9,3 +9,5 @@ For the map, preserve the deposited axes and sequence order. Translate to the bo
 The full 5.93 MB pack is spatially grouped. A zoomed view can authenticate the relevant byte ranges independently. The point map paints first. Crowding is measured against every placed centre, including points with no single model. Only a placed single model with room for its outline may become a shape. Role colour stays consistent as the dot changes into a backbone. The individual structure viewer gives confidence by residue.
 
 The release retains the separately predicted pieces for individual inspection and records why some proteins have no model or map position. A protein predicted using an older sequence retains the source model's own coordinates. These constraints apply to both the offline sample and the full atlas.
+
+The final map uses a 32 CSS-pixel outline once neighbouring centres clear 36 pixels. With 68 pixels of clearance it can grow to 64 pixels. At p53’s comparison camera all three neighbours fit on the 375-pixel screen. Three closer zoom steps enlarge all three. [Phone and desktop examples](../build/visuals/map-shapes/README.md)

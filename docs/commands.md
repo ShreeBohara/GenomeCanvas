@@ -23,3 +23,27 @@ Run from the repository root. pnpm only through corepack; never `corepack enable
 - Workflows: `actionlint` validates `.github/workflows/`.
 - The normal Forge commands also build the structure tables, verified per-protein index blocks and the range-readable backbone file. For an independent check of a clean build, use `python3 tools/check_release_bytes.py sample` or `python3 tools/check_release_bytes.py full` from the repository root. The inventory covers every byte of both the table and atlas folders, including manifests. A reviewed new macOS build can update the corresponding inventory with `--record`. CI checks the Linux build against those recorded bytes.
 - To compare all archived models in an edition with their original PDB coordinates and confidence, run `python3 tools/check_pdb_backbones.py <pinned-human-v6.tar> build/release/atlas-full` (or give the sample folder). The command needs Python 3.11 or newer and uses only the standard library. Individual supplemental models have their own source pins and [regeneration command](build/reports/structure-input.md).
+
+## Check map shapes and protein reading
+
+From the repository root with the full release built locally:
+
+```sh
+forge/.venv/bin/python tools/check_map_shape_release.py build/release/atlas-full
+forge/.venv/bin/python tools/check_curated_release.py build/release/atlas-full build/tables/full
+python3 tools/check_release_bytes.py full
+```
+
+The first command compares every retained vertex with the original model and measures the maximum projection error per chain. The second compares all fields of every per-protein record with the scientific tables. The third checks the complete inventory and first-frame file budget. Substitute `sample` for `full` to check the offline edition.
+
+With `corepack pnpm dev:full` running, measure the native Mac GPU in a second terminal. The script uses local Chrome with Metal and prints the frame intervals, GPU-synchronised times, buffer sizes and draw calls. Run it while other builds are idle.
+
+```sh
+node apps/web/scripts/measure-map-shapes.mjs http://localhost:5173/ 360
+```
+
+For cold reading, run `corepack pnpm e2e:full` to prepare and check the full production build. Start `corepack pnpm --filter @genomecanvas/web exec vite preview --port 4174` and run the following against that local preview. The script discards its warm-up from the measured series by marking it explicitly.
+
+```sh
+node apps/web/scripts/measure-map-reading.mjs http://localhost:4174/
+```
