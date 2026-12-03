@@ -180,7 +180,7 @@ export function ProteinPageReading({ map, details, row, mapHref, editionHref }: 
             GenomeCanvas
           </span>
           <a className="pr-atlas-link" href={mapHref}>
-            <span aria-hidden="true">←</span> Open in current atlas
+            <span aria-hidden="true">←</span> Find in current atlas
           </a>
         </div>
       </header>
