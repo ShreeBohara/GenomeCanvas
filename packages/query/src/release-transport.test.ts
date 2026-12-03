@@ -24,6 +24,13 @@ it("decompresses the optional transfer and verifies the original manifest hash",
   expect(fetch).toHaveBeenCalledWith(new URL(`${file.path}?encoding=gzip`, folder), {});
 });
 
+it("requests a compressed full point map and verifies its decoded bytes", async () => {
+  const points = { ...file, path: `points.${sha256.slice(0, 16)}.bin` };
+  const fetch = vi.fn(async () => gzipResponse(bytes));
+  expect(new Uint8Array(await fetchReleaseFile(folder, points, { fetch }))).toEqual(bytes);
+  expect(fetch).toHaveBeenCalledWith(new URL(`${points.path}?encoding=gzip`, folder), {});
+});
+
 it("uses identity bytes from a legacy Worker or browser", async () => {
   const fetch = vi.fn(
     async () => new Response(bytes, { headers: { "Content-Type": "application/json" } }),

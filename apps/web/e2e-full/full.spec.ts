@@ -23,6 +23,25 @@ test("draws every placed protein of the proteome in at most two draw calls", asy
   expect(Number(await canvas.getAttribute("data-draw-calls"))).toBeLessThanOrEqual(2);
 });
 
+test("the cold map draws within its release data budget", async ({ page }) => {
+  await openAtlas(page);
+  const transfers = await page.evaluate(() => {
+    const painted = performance.getEntriesByName("gc:map-painted")[0]?.startTime;
+    if (painted === undefined) throw Error("No map frame was recorded");
+    return performance
+      .getEntriesByType("resource")
+      .filter((e): e is PerformanceResourceTiming => e instanceof PerformanceResourceTiming)
+      .filter((e) => e.name.includes("/release/") && e.startTime < painted)
+      .map((e) => ({ file: new URL(e.name).pathname.split("/").pop(), bytes: e.encodedBodySize }));
+  });
+  expect(transfers.map((e) => e.file)).toEqual([
+    "manifest.json",
+    full().manifest.files.points.path,
+  ]);
+  expect(transfers.every((e) => e.bytes > 0)).toBe(true);
+  expect(transfers.reduce((sum, e) => sum + e.bytes, 0)).toBeLessThanOrEqual(200_000);
+});
+
 test("fits the full map on a phone when the titin step has no position", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const digest = createHash("sha256")

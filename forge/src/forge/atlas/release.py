@@ -216,7 +216,8 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
             "are computed within the sample, and the quality figures describe the full map."
         )
     out = {path: data for path, data, _ in files.values()}
-    out[MANIFEST_FILE] = _json(manifest, indent=2)
+    # Both the directory and the point buffer must fit the cold map transfer.
+    out[MANIFEST_FILE] = _json(manifest, indent=None)
     return out
 
 
