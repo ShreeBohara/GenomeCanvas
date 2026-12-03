@@ -47,6 +47,7 @@ export interface Manifest {
   readonly map: MapDescription;
   readonly sources: readonly Source[];
   /** Checked by the structure reader so a damaged optional model cannot hide its protein record. */
+  readonly shapeFiles?: Readonly<Record<string, unknown>>;
   readonly structureFiles?: Readonly<Record<string, unknown>>;
   readonly files: {
     readonly points: ReleaseFile;
@@ -210,6 +211,9 @@ export function parseManifest(value: unknown): Manifest {
     limits: parseLimits(value.limits),
     map: parseMap(value.map),
     sources: parseSources(value.sources),
+    shapeFiles: Object.fromEntries(
+      Object.entries(files).filter(([key]) => key === "shape-directory" || key === "shape-pack"),
+    ),
     structureFiles: Object.fromEntries(
       Object.entries(files).filter(([key]) => key === "backbones" || key.startsWith("structure-")),
     ),

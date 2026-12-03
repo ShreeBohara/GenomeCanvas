@@ -6,6 +6,11 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./map-shapes": {
+      "source": "./src/map-shapes.ts",
+      "types": "./dist/map-shapes.d.ts",
+      "default": "./dist/map-shapes.js"
+    },
     ".": {
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
