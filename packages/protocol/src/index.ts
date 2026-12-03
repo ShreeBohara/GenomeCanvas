@@ -33,3 +33,9 @@ export {
   releaseObjectKey,
 } from "./release-files.js";
 export { GZIP_TRANSFER, gzipObjectKey, supportsGzipTransfer } from "./release-transfer.js";
+export {
+  initialStructureView,
+  reduceStructure,
+  type StructureView,
+  type StructureCommand,
+} from "./structure-commands.js";

@@ -1,9 +1,20 @@
 import { archivedManifestName } from "@genomecanvas/protocol";
 import type { AtlasMap, ReleaseDetails } from "@genomecanvas/query";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { formatCount, shortName } from "./format.js";
 import { compareLengths } from "./protein-length.js";
 import "./protein-page-reading.css";
+
+const Structure = lazy(async () => {
+  try {
+    const module = await import("./protein-structure.js");
+    return { default: module.ProteinStructure };
+  } catch {
+    return {
+      default: () => <p className="pr-caption">The predicted structure could not be loaded.</p>,
+    };
+  }
+});
 
 interface ReadingProps {
   map: AtlasMap;
@@ -228,6 +239,15 @@ export function ProteinPageReading({ map, details, row, mapHref, editionHref }: 
             Current UniProt entry <span aria-hidden="true">↗</span>
           </a>
         </header>
+        <Suspense
+          fallback={
+            <p className="pr-caption" role="status">
+              Reading the structure evidence…
+            </p>
+          }
+        >
+          <Structure map={map} protein={protein} row={row} />
+        </Suspense>
         <div className="pr-observations">
           <LengthComparison details={details} length={protein.length} sample={manifest.sample} />
           <section className="pr-position" aria-labelledby="pr-map-title">
