@@ -15,3 +15,20 @@ node scripts/capture-curated-record.mjs http://127.0.0.1:4174/p/P04637 ../../bui
 ```
 
 No plan conflict. The source tables and release pins stayed with the integration lead.
+
+## Correction after lead review
+
+The original renderer treated a pair of disulfide or cross-link positions as a sequence span. UniProt defines those positions as the participating residues. The corrected page writes “43 and 109” for the sample disulfide in A0A075B6H7. Its predicted backbone has a separate magenta ring at each alpha carbon. A cross-link with one position in the canonical sequence receives one ring. The record preserves its source description of the partner. [UniProt disulfide annotation](https://www.uniprot.org/help/disulfid) · [UniProt sequence feature definitions](https://www.uniprot.org/help/sequence_annotation)
+
+| Edition and feature | Distinct-endpoint annotations | Eligible for two rings | Eligible model-fragment appearances |
+|---|---:|---:|---:|
+| Sample disulfides | 440 | 440 | 1,295 |
+| Sample cross-links | 0 | 0 | 0 |
+| Full disulfides | 18,394 | 18,362 | 28,449 |
+| Full cross-links | 28 | 20 | 20 |
+
+The worker counted the pinned feature rows, then joined the pinned model intervals by accession, canonical sequence, matching sequence, exact positions and containment of both endpoints. Overlapping fragments can depict the same annotation separately. Of the 40 ineligible full-edition rows, 13 lack a model, 20 have different source numbering, six refer to an isoform and one has an uncertain endpoint.
+
+Each eligible feature in the list has a **Show on predicted structure** button. It marks the same source ordinal and focuses the structure heading. It uses the selected fragment when compatible, otherwise the first fully compatible fragment. The core record receives a browser paint opportunity before optional annotation or model metadata requests. Cancelling the page before either animation frame cancels the scheduled read.
+
+Web type checking and the production build passed. The paint scheduling unit test passed. All 16 sample annotation and structure browser tests passed at the corrected commit. A seventeenth local capture check exercised the same disulfide at both viewport sizes and themes, and the worker inspected all four images. Browser instrumentation saw two separate ring strokes at the disulfide, one at the interchain O60716 cross-link and no connecting lines for either. The titin test selected a feature in the first fragment directly from the list while viewing the second. The historical sequence test found zero model-location buttons for incompatible features.
