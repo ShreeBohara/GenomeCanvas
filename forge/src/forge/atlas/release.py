@@ -171,7 +171,7 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         points, accessions, blocks, files["backbones"][1]
     ):
         files[key] = (_named(key, data, extension), data, fmt)
-    for key, data, extension, fmt in curated_files(t, [str(row[0]) for row in rows]):
+    for key, data, extension, fmt in curated_files(t, accessions):
         files[key] = (_named(key, data, extension), data, fmt)
     placed = sum(1 for r in rows if r[6])
     coverage = Counter(t[COVERAGE.name].column("status"))

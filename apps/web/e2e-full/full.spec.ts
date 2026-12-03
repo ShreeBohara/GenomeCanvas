@@ -36,7 +36,7 @@ test("the cold map draws within its release data budget", async ({ page }) => {
   });
   expect(transfers.map((e) => e.file)).toEqual([
     "manifest.json",
-    full().manifest.files.points.path,
+    full().pointsPath,
   ]);
   expect(transfers.every((e) => e.bytes > 0)).toBe(true);
   expect(transfers.reduce((sum, e) => sum + e.bytes, 0)).toBeLessThanOrEqual(200_000);
