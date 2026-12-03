@@ -11,6 +11,7 @@
 .pr-edition p:first-child { font-weight: 550; }
 .pr-edition span { padding: 0 0.4rem; color: var(--gc-text-muted); }
 .pr-edition p:last-child { font-family: var(--gc-font-mono); font-size: 0.75rem; }
+.pr-edition-link { display: inline-block; margin-left: 0.7rem; padding-block: 0.2rem; }
 .pr-kicker { font: 600 0.73rem/1.5 var(--gc-font-mono); letter-spacing: 0.075em; text-transform: uppercase; color: var(--gc-text-muted); }
 .pr-identity h1 { max-width: 24ch; margin: 0.5rem 0 1.35rem; font: 400 clamp(2.65rem, 5.65vw, 5.5rem)/1.03 Georgia, serif; letter-spacing: -0.055em; text-wrap: balance; }
 .pr-identity h1:focus { outline: none; }
@@ -62,7 +63,7 @@
   .pr-file { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
 }
 @media print {
-  .pr-page { background: white; color: black; }
+  .pr-page { --gc-surface: white; --gc-text: black; --gc-text-muted: #444; --gc-border: #aaa; --gc-accent: #333; --gc-bg: #eee; color-scheme: light; background: white; color: black; }
   .pr-container { width: 100%; }
   .pr-masthead .pr-atlas-link { display: none; }
   .pr-edition, .pr-identity, .pr-length, .pr-position, .pr-evidence { padding-block: 0.7rem; }

@@ -10,6 +10,7 @@ interface ReadingProps {
   details: ReleaseDetails;
   row: number;
   mapHref: string;
+  editionHref: string;
 }
 
 function LengthComparison({
@@ -35,8 +36,9 @@ function LengthComparison({
         <strong>{formatCount(length)}</strong> amino acids
       </p>
       <p className="pr-caption">
-        Compared with all {formatCount(counts.total)} canonical sequences in this{" "}
-        {sample ? "sample" : "full atlas edition"}. The same-length count includes this protein.
+        GenomeCanvas calculated these counts from all {formatCount(counts.total)} curated canonical
+        sequence lengths in this {sample ? "sample" : "full atlas edition"}. The same-length count
+        includes this protein.
       </p>
       <dl className="pr-chart">
         {groups.map(({ label, count }) => (
@@ -109,6 +111,7 @@ function EditionEvidence({ map, row, placed }: { map: AtlasMap; row: number; pla
             ? " The map positions file supplies the coordinates."
             : " The unplaced list records the reason for the missing position."}
         </p>
+        {manifest.sample && <p className="pr-caption">{manifest.sampleNotice}</p>}
         <p className="pr-row-id">
           Zero-based protein row <strong>{formatCount(row)}</strong>
         </p>
@@ -154,7 +157,7 @@ function EditionEvidence({ map, row, placed }: { map: AtlasMap; row: number; pla
   );
 }
 
-export function ProteinPageReading({ map, details, row, mapHref }: ReadingProps) {
+export function ProteinPageReading({ map, details, row, mapHref, editionHref }: ReadingProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -189,7 +192,10 @@ export function ProteinPageReading({ map, details, row, mapHref }: ReadingProps)
             </p>
             <p>
               {manifest.sample ? "Sample atlas" : "Full atlas"} · {formatCount(manifest.rowCount)}{" "}
-              proteins
+              proteins{" "}
+              <a className="pr-edition-link" href={editionHref}>
+                Link to this edition
+              </a>
             </p>
           </div>
           <p className="pr-kicker">Curated by UniProt</p>
@@ -245,8 +251,8 @@ export function ProteinPageReading({ map, details, row, mapHref }: ReadingProps)
                   </div>
                 </dl>
                 <p className="pr-caption">
-                  Nearby points have similar protein sequence embeddings. Distances between
-                  far-apart groups have no biological interpretation.
+                  These coordinates are rounded. Nearby points have similar protein sequence
+                  embeddings. Distances between far-apart groups have no biological interpretation.
                 </p>
                 <p className="pr-method">
                   <strong>Layout method</strong> {manifest.map.method}
