@@ -34,7 +34,7 @@ The p53 and titin walkthrough also opens offline as a [single reading file](docs
 - **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The pipeline rebuilt its 21 tables and all six atlas files byte-for-byte from the existing inputs. The lead checked the map coordinates, the missing rows, the 135 groups and the five file hashes independently.
 - **Checks.** The app passed 417 TypeScript tests, 220 Python tests, 98 sample browser tests and 30 full-atlas browser tests. Each rebuilt edition passed 57 data checks and matched its original files byte for byte. The lead also compared the preview text with the source records for every sample protein and 61 full-atlas proteins. [Verification ledger](docs/build/STATUS.md#shared-protein-link-previews-2026-12-02)
 - **Speed.** On simulated slow 4G the cold sample answer appeared in 3.17 seconds and the full answer in 6.86 seconds. The earlier runs took about 5.7 and 23.5 seconds respectively. On a 50 Mbit/s profile both answers appeared within 0.51 seconds. The ordinary full map keeps drawing first. On slow 4G it painted at 6.17 seconds and names arrived at 9.42 seconds. The current initial JavaScript download is 115.1 KB gzipped against a 150 KB budget. The connection timings above are from the earlier local walkthrough benchmark.
-- **Delivery.** Local and GitHub checks exercise the app. The draft pull request into `main` is number 5. Hosting still awaits the owner’s decision. Try the sample with `corepack pnpm dev` or the full release with `corepack pnpm dev:full`.
+- **Delivery.** The owner approved one public staging deployment of the 200-protein sample at `94ddd34` for a Slack self-DM test. GitHub lists neither required Cloudflare repository secret. The [staging run](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/47038629262) skipped deployment. The BRCA1 preview has been verified locally and still needs a public check.
 
 | Step | What | State |
 |---|---|---|
@@ -45,7 +45,7 @@ The p53 and titin walkthrough also opens offline as a [single reading file](docs
 | 2B | Structures from AlphaFold DB | **Paused during design.** [Note](docs/build/reports/phase-2b-paused.md); nothing of it is in the build yet |
 | 2C | Knowledge graph: Open Targets, STRING, Reactome | Not started |
 | 2F | Assemble one release; publish the dataset | Not started |
-| — | First deployment; then publish the full atlas to it | Waits on the owner's Cloudflare account |
+| — | First public staging deployment | Sample at `94ddd34` approved, awaiting GitHub Actions secrets |
 | Atlas reading layout | Responsive map, search and evidence inspector (first slice of Phase 4) | Built and verified, 2026-11-30 |
 | First sourced Trail | Two reviewed proteins, step links, text reading path and release evidence | Built and verified locally on the sample and full atlas, 2026-11-30 |
 | Reader search | Open the intended protein, keep similar results distinguishable, and preserve keyboard or touch selection | Built and verified, 2026-11-30 |
@@ -75,7 +75,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 
 | # | Phase | Ships | State |
 |---|---|---|---|
-| 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built; not live until the owner's account exists |
+| 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built. The approved staging test awaits its deployment credentials. |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Half done: proteins, map and the app's release exist; structures, graph and publishing remain |
 | 3 | The Atlas engine | 20,429 real backbones at 60 frames a second | Not started; today the map draws points |
 | 4 | Product and design | The interface people actually use | The atlas layout, individual protein pages and shared-link previews work locally. The structure view remains open. |
@@ -160,13 +160,15 @@ Move a task up when a worker comes back partial or fails verification twice, and
 
 **Allowed, both on 2026-11-25:** pushing branch `v2` and opening pull requests; downloading about 8 to 10 GB of public scientific datasets into the ignored `build/` folder. The licence (Apache-2.0 for code, CC BY 4.0 for data) is confirmed.
 
+On 2026-12-02 the owner approved one public staging deployment of the 200-protein sample from `v2` commit `94ddd34`. Once the Cloudflare secrets are available, the lead can run that deployment, check the public BRCA1 preview and give the owner the link to send to themselves in Slack.
+
 **Not allowed without asking:** merging into `main`, deploying, creating accounts, entering credentials, buying anything, changing repository or machine settings, pushing any branch but `v2`, downloads much larger than the above.
 
 **Waiting on the owner:**
 
 | What | Needed for |
 |---|---|
-| A Cloudflare account, two buckets, a token and two repository secrets (`docs/runbooks/first-deploy.md`) | The first deployment, which closes Phase 1 |
+| Enable R2, prepare the staging bucket and add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to GitHub Actions. [Setup instructions](docs/runbooks/first-deploy.md) | The approved sample deployment and Slack preview test |
 | Give a biologist the [sample reading copy](docs/build/visuals/offline-walkthrough/p53-titin-sample-b52f02eab451.html). Ask them to check the sources, the distinction between a curated sequence and a predicted position, and how the text explains a missing dot. Before launch, also review the ten colour classes and group naming. Send corrections or explicit acceptance. | Scientific review of the first walkthrough, then launch |
 | Invite five likely users, including at least two people who teach biology. Use the [15-minute session guide](docs/runbooks/reader-session.md) and return anonymised observations of explanations, source use and next questions. A shared screen or local copy works. The ten-reader demand test comes later. | Choosing the next walkthrough and the data it needs |
 | Before committing to a guide or a structure viewer, spend two hours trying AtlasAI (Human Protein Atlas), ESM Atlas and PlayMolecule’s Speak to a Protein. Bring back a task each helps you do better, with an example. | The original plan’s hands-on comparison, alongside the reader sessions |
