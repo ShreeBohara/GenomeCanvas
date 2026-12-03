@@ -8,6 +8,7 @@ import json
 import math
 import shutil
 import struct
+from collections import Counter
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -16,18 +17,20 @@ import h5py
 import numpy as np
 import pytest
 
+from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.release import build_atlas_files
 from forge.atlas.stage import MAP_ID
 from forge.atlas.tables import PINNED_MAP
 from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
-from forge.pipeline.arrow import build_table, encode_parquet, read_parquet
+from forge.pipeline.arrow import Table, build_table, encode_parquet, read_parquet
 from forge.pipeline.derived import DerivedLock, format_derived, read_derived
 from forge.pipeline.lock import FORGE_ROOT, Lock, read_lock
 from forge.pipeline.runner import BuildError, BuildResult, run_build
+from forge.pipeline.stage import StageInputs
 from forge.release_names import is_content_hashed, is_servable
 from forge.stages import STAGES
 from forge.structures.inputs import read_snapshot
-from forge.structures.stage import ARCHIVE_ID, SUPPLEMENT_ID
+from forge.structures.stage import ARCHIVE_ID, STRUCTURES_STAGE, SUPPLEMENT_ID
 
 TODAY = date(2026, 12, 2)
 LAYOUT_CHECK = "map_positions: the layout matches the vectors it was computed from"
@@ -79,6 +82,15 @@ def test_the_manifest_names_every_file_with_its_hash(atlas: dict[str, bytes]) ->
         data = atlas[entry["path"]]
         assert len(data) == entry["bytes"]
         assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+    assert set(manifest["map"]["provenance"]) == {PROJECTION_ID, MAP_ID}
+    summary = manifest["structures"]
+    assert summary["kind"] == "predicted"
+    assert summary["source"] == "alphafold-db"
+    assert summary["source"] in manifest["sources"]
+    structure_rows = json.loads(_file(atlas, "structure-0"))["rows"]
+    assert summary["protein_counts"] == Counter(r["status"] for r in structure_rows)
+    assert sum(summary["protein_counts"].values()) == manifest["row_count"]
+    assert summary["model_count"] == sum(len(r["models"]) for r in structure_rows)
     assert manifest["map"]["kind"] == "predicted"
     assert manifest["map"]["layout"]["chosen"]
     assert manifest["map"]["function_transfer"]["aspects"]
@@ -224,3 +236,22 @@ def test_every_sample_range_matches_the_original_positions_and_scores(
         decoded_bytes += size * 14
     assert decoded_bytes == len(data)
     assert not pieces
+
+
+def test_sample_snapshot_refuses_a_different_protein_selection(sample: BuildResult) -> None:
+    sequences = sample.tables["sequences"]
+    inputs = StageInputs(
+        profile="sample",
+        artifacts={ARCHIVE_ID: FORGE_ROOT / str(sample.artifacts[ARCHIVE_ID][1].path)},
+        variants={},
+        params={},
+        tables={
+            "sequences": Table(sequences.raw.slice(1), sequences.schema),
+            "cross_references": sample.tables["cross_references"],
+        },
+        derived_paths={
+            SUPPLEMENT_ID: FORGE_ROOT / sample.derived[SUPPLEMENT_ID].variant("sample").path
+        },
+    )
+    with pytest.raises(ValueError, match=r"selection|accession"):
+        STRUCTURES_STAGE.run(inputs)

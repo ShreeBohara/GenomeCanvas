@@ -170,12 +170,18 @@ def _run(inputs: StageInputs) -> StageOutput:
             "select distinct accession from r where database='AlphaFoldDB'",
         )
     }
-    reader = read_archive if inputs.profile == "full" else read_snapshot
+    selection = set(sequences) if inputs.profile == "sample" else None
+    archive_path = inputs.artifact(ARCHIVE_ID)
+    archive = (
+        read_snapshot(archive_path, expected_accessions=selection)
+        if inputs.profile == "sample"
+        else read_archive(archive_path)
+    )
     return join(
         sequences,
         linked,
-        reader(inputs.artifact(ARCHIVE_ID)),
-        read_snapshot(inputs.derived_path(SUPPLEMENT_ID)),
+        archive,
+        read_snapshot(inputs.derived_path(SUPPLEMENT_ID), expected_accessions=selection),
     )
 
 

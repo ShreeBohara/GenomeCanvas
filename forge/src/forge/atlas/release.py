@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
@@ -36,6 +37,7 @@ from forge.points import MapPoint, encode_points_v1
 from forge.release_names import MANIFEST_FILE, is_servable
 from forge.structures.release import structure_files
 from forge.structures.stage import SUPPLEMENT_ID
+from forge.structures.tables import COVERAGE, MODELS
 
 RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
@@ -161,6 +163,7 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
     for key, data, extension, fmt in structure_files(t, [str(row[0]) for row in rows]):
         files[key] = (_named(key, data, extension), data, fmt)
     placed = sum(1 for r in rows if r[6])
+    coverage = Counter(t[COVERAGE.name].column("status"))
     manifest = {
         "categories": [{"id": cid, "label": label} for cid, label in classes.ALL_CLASSES],
         "category_rule": {
@@ -194,6 +197,11 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "sources": sources_section(result),
         "structures": {
             "kind": "predicted",
+            "source": "alphafold-db",
+            "protein_counts": {
+                status: coverage[status] for status in ("single", "fragments", "missing")
+            },
+            "model_count": t[MODELS.name].num_rows,
             "supplement_sha256": result.derived[SUPPLEMENT_ID].variant(result.profile).sha256,
         },
         "tables": {
