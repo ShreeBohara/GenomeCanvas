@@ -34,10 +34,7 @@ test("the cold map draws within its release data budget", async ({ page }) => {
       .filter((e) => e.name.includes("/release/") && e.startTime < painted)
       .map((e) => ({ file: new URL(e.name).pathname.split("/").pop(), bytes: e.encodedBodySize }));
   });
-  expect(transfers.map((e) => e.file)).toEqual([
-    "manifest.json",
-    full().pointsPath,
-  ]);
+  expect(transfers.map((e) => e.file)).toEqual(["manifest.json", full().pointsPath]);
   expect(transfers.every((e) => e.bytes > 0)).toBe(true);
   expect(transfers.reduce((sum, e) => sum + e.bytes, 0)).toBeLessThanOrEqual(200_000);
 });
