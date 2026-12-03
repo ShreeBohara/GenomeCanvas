@@ -2,7 +2,7 @@
 
 **This is the single source of truth.** Whoever picks the project up, person or agent, of any make, starts here. It says what the project is, what the owner wants, where it stands, what comes next and what is still open. It is short on purpose and points to the detail.
 
-Updated **2026-12-02** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
+Updated **2026-12-03** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
 
 ## 1. What this is
 
@@ -25,7 +25,11 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**Protein structures.** The new page shows a rotatable backbone coloured by AlphaFold’s confidence, with its source, residue counts and a text equivalent. Of 20,429 reviewed proteins, 20,169 have one model, 214 have separate overlapping pieces and 46 have a recorded reason for absence. The Forge retains 42 older source sequences and reports how they differ from UniProt 2026_04. The lead independently compared all 23,409 model ranges with the source coordinates and confidence scores. Linux CI rebuilt the data from the pinned sources. Every file matched the Mac build byte for byte across both editions (113 full, 34 offline sample). [Phone](docs/build/visuals/structures/page-phone.webp) · [Desktop](docs/build/visuals/structures/structure-desktop.webp) · [Structure file format](docs/formats/backbones-1.md) · [Input verification](docs/build/reports/structure-input.md)
+**Explore shapes on the map.** All 20,324 placed proteins appear as dots first. Zoom into a neighbourhood or select **Compare shapes**. Where there is room, dots become simplified outlines of real AlphaFold backbones. The full edition includes 20,075 eligible proteins. The 211 placed proteins with separate model pieces and the 38 placed proteins without a model stay dots. Search also finds the 105 proteins without coordinates. Colour identifies broad biological role. Each outline has its own scale and deposited orientation. [16-second recording](docs/build/visuals/map-shapes/explore-p53-and-rela.mp4) · [Both screen sizes and themes](docs/build/visuals/map-shapes/README.md) · [Decision 17](docs/adr/0017-show-simplified-backbones-on-the-map.md)
+
+**Read what a protein does.** Every protein page opens its exact UniProt record on demand. The first available function sentence comes from the reviewed entry. Expand it for the complete source wording and evidence, or open location, disease involvement, keywords and sequence features. Of 20,429 proteins, 17,361 have a function statement and 3,068 say it is missing. A compatible sequence feature can open directly on the model. Disulfide bonds mark their participating residues. [Full p53 record and bond example](docs/build/visuals/curated-proteins/README.md) · [Earlier screens](docs/build/visuals/map-reading-before/README.md) · [Curated record format](docs/formats/curated-records-1.md)
+
+**Protein structures.** Of the 20,429 proteins, 20,169 have a single model, 214 have separately predicted pieces and 46 have a recorded reason for absence. The full-resolution page shows the deposited backbone and confidence. For 42 models with older source sequences, the record states the difference and withholds mapping from current sequence features. [Structure file format](docs/formats/backbones-1.md) · [Source verification](docs/build/reports/structure-input.md)
 
 **Shared protein links now identify the protein and atlas edition.** The preview title starts with “Full atlas” or “Sample atlas”, followed by the protein name and accession. Its description identifies the exact edition and UniProt release. The ordinary link follows the current atlas. **Link to this edition** keeps the same record and evidence after an update. The lead checked the response locally with JavaScript off. A public messaging app can fetch it once the atlas has a public address. [BRCA1 in the local app](http://localhost:5173/p/P38398) · [Current and saved preview examples](docs/build/visuals/protein-pages/link-previews.png)
 
@@ -33,9 +37,8 @@ Every protein page shows curated sequence length, how it compares with other pro
 
 The p53 and titin walkthrough also opens offline as a [single reading file](docs/build/visuals/offline-walkthrough/p53-titin-sample-b52f02eab451.html).
 
-- **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The full edition now has 24 published tables and 87 atlas files, including its manifest. The five original map and reading files keep the same bytes. The 200-protein sample includes 188 modelled proteins and 12 explained gaps.
-- **Checks.** The integrated app passed 441 TypeScript tests, 251 Python tests, 107 sample browser tests and 39 full-atlas browser tests locally. Both profiles passed 59 data checks. [Verification ledger](docs/build/STATUS.md#predicted-protein-structures-2026-12-02)
-- **Speed.** On simulated slow 4G the cold sample answer appeared in 3.17 seconds and the full answer in 6.86 seconds. The earlier runs took about 5.7 and 23.5 seconds respectively. On a 50 Mbit/s profile both answers appeared within 0.51 seconds. The ordinary full map keeps drawing first. On slow 4G it painted at 6.17 seconds and names arrived at 9.42 seconds. The current initial JavaScript download is about 116 KB gzipped against a 150 KB budget. The structure renderer loads with the protein page. The connection timings above are from the earlier local walkthrough benchmark.
+- **Coverage.** The full edition publishes 24 scientific tables and 91 atlas files including its manifest. The offline sample covers 200 proteins, including 176 placed single-model shapes. Both preserve older edition links and the p53 and titin walkthrough.
+- **Verification and speed.** Mac and Linux matched all 117 full-edition files and 38 sample files. The M3 Pro measured 59.9 fps median at 1440 × 900 in two draw calls, with 47.7–59.5 fps at the slowest 1%. First-map data was 190,291 bytes. All 120 sample and 47 full-edition browser checks passed locally. [Measurements and check results](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). The older slow-4G walkthrough results remain in the November ledger.
 - **Delivery.** The owner approved one public staging deployment of the 200-protein sample at `94ddd34` for a Slack self-DM test. GitHub lists neither required Cloudflare repository secret. The [staging run](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/47038629262) skipped deployment. The BRCA1 preview has been verified locally and still needs a public check.
 
 | Step | What | State |
@@ -54,6 +57,7 @@ The p53 and titin walkthrough also opens offline as a [single reading file](docs
 | Durable, faster replay | Retain earlier evidence, prioritise reading on a shared link and verify compressed transfers | Built and verified using local publication and update of two editions of each profile, 2026-11-30 |
 | Offline reading and the phone map | Save the reviewed explanations, read them offline, and keep the full map visible on a short screen | Verified on both editions, 2026-11-30 |
 | Protein reading pages | Current and edition-specific record links with length comparisons and traceable evidence | Verified on both editions, 2026-12-02 |
+| Map shapes and curated protein reading | Predicted neighbours, sourced function and sequence features | Built on both editions, 2026-12-03. See the December 3 ledger. |
 | Shared protein link previews | Verified protein name, edition and source version in the first response to a shared link | Verified locally on both editions, 2026-12-02 |
 
 Each step's work order is in `docs/build/briefs/`, its report in `docs/build/reports/`, and the lead's own verification of it in `docs/build/STATUS.md`.
@@ -65,7 +69,8 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 3. **Make the first reader tasks work.** Complete. Search returns the intended protein, a shared step can show its verified answer while graphics are unavailable, and older links reopen after an update. The lead checked ordinary exploration and recovery from missing or damaged evidence as well. [Decision 15](docs/adr/0015-retain-and-read-the-cited-edition.md)
 4. **Give every protein a readable, shareable page.** Complete locally. Each accession can open the current record or an exact saved edition. The same page template serves the name and edition to a preview reader before any scripts run. After an approved deployment, verify the card in a messaging app using the public address.
 5. **Try it with people.** The reading copy is ready. A local link only opens on the computer running the atlas. The saved file brings the verified explanations and citations to another device. The map, search and link-sharing tasks need a running atlas. The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
-6. **Show the structure on the protein page.** The owner chose this work ahead of the reader sessions on 2026-12-02. Each page opens its checked model or explains the gap. Long proteins retain their individual fragments. The next rendering question is how to draw useful protein shapes on the map. A first study placed p53 at its real map position. At 64 pixels its outline was easier to follow, but both sizes hid RELA and RELB. Try showing a backbone on demand for a selected protein and check that its neighbours stay reachable. [Map comparison](docs/build/visuals/structures/map-marker-study.webp) [Decision 16](docs/adr/0016-show-independent-alphafold-models.md)
+6. **Show the structure on the protein page.** The owner chose this work ahead of the reader sessions on 2026-12-02. Each page opens its checked model or explains the gap. Long proteins retain their individual fragments. [Decision 16](docs/adr/0016-show-independent-alphafold-models.md)
+7. **Compare neighbours and read their biology.** The two screens are built. The next reader task is to search for p53, compare it with RELA, read the curated function and find the source for one claim. Ask whether the reader can distinguish predicted shape from evidence for function. [Before](docs/build/visuals/map-reading-before/README.md) · [Map](docs/build/visuals/map-shapes/README.md) · [Protein record](docs/build/visuals/curated-proteins/README.md)
 
 **Next input.** No reader sessions or independent biological review have been recorded. Bring the anonymised observations and corrections in section 9. The lead will use the first concrete question to select the next walkthrough and its evidence. The five-second target is still open for the full atlas on slow 4G. A hosted trace or reader-observed wait will guide further work on that path.
 
@@ -79,7 +84,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 |---|---|---|---|
 | 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built. The approved staging test awaits its deployment credentials. |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Protein, map and structure data are verified on macOS and Linux. The graph and dataset publication remain open. |
-| 3 | The Atlas engine | Draw available backbones at 60 frames a second | A p53 map study compared two marker sizes. The production map draws points. |
+| 3 | The Atlas engine | Draw available backbones at 60 frames a second | The production map draws verified backbones where neighbours have room. The M3 Pro measurements and limits are in the December 3 ledger. The M1 Air reference remains unmeasured. |
 | 4 | Product and design | The interface people actually use | The atlas layout, individual protein pages, shared-link previews and interactive structure view work locally. |
 | 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | One authored walkthrough works locally. Reader sessions, authoring and launch remain open. |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
@@ -100,7 +105,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 
 ## 6. The interface
 
-The map has a persistent search field and a protein inspector. At whole-map zoom, point sizes and label spacing reveal the neighbourhoods. On a phone, the map notes start closed and the chosen protein’s record opens on selection. A direct focus link restores the record, including the reason for an unplaced protein. The app distinguishes predicted positions from curated records, with links to UniProt. The full list of groups and the methods remain accessible by keyboard. The individual protein page opens from the inspector and works with graphics disabled. The protein page can rotate and zoom the deposited structure and select a fragment. A general command bar remains future work.
+The map has a persistent search field and a protein inspector. At whole-map zoom, point sizes and label spacing reveal the neighbourhoods. On a phone, the map notes start closed and the chosen protein’s record opens on selection. A direct focus link restores the record, including the reason for an unplaced protein. The app distinguishes predicted positions from curated records, with links to UniProt. The full list of groups and the methods remain accessible by keyboard. The individual protein page opens from the inspector and works with graphics disabled. The page leads with curated function. A reader can rotate and zoom a model, select a fragment or highlight an eligible sequence feature. A general command bar remains future work.
 
 On a phone, the walkthrough gives the protein map its own drawing area beside the zoom controls. Previous and Next stay within reach while the explanation scrolls. Its two steps use the same focus command as the atlas. The evidence panel identifies the protein record, UniProt edition, source files and the position or missing-position entry used for the answer.
 
@@ -121,7 +126,7 @@ Before starting a phase, spend a bounded effort, an hour and not a day, on what 
 
 - **The order of work.** Section 4 sets the next test. Revisit the data order when readers identify a question the current release cannot answer.
 - **The component layer.** The reading layout uses the existing search, browser controls and CSS. Reconsider a library if an interaction needs behaviour these cannot deliver reliably.
-- **The renderer.** three.js on WebGL 2 is comfortable at 20,000 points. Drawing 20,000 backbones is the real test; decide WebGPU at the Phase 3 spike with a measurement, not before.
+- **The renderer.** three.js on WebGL 2 is comfortable at 20,000 points. The full-atlas spike and production camera path supported keeping WebGL2. Points and backbones need at most two draws. Revisit the backend if measurements on other hardware show a shortfall.
 - **The map.** It keeps about half of each protein's ten nearest neighbours. A newer layout method or a newer protein model might do better, and could place the 105; the comparison code exists in `forge/`.
 - **Querying in the browser.** The plan assumes DuckDB compiled to WebAssembly for the tables. Is that still the best trade against its size?
 - **The host.** Cloudflare was chosen and nothing is deployed, so changing costs little today. The needs are: static files with byte ranges, one small function, under $20 a month.
@@ -162,7 +167,7 @@ Move a task up when a worker comes back partial or fails verification twice, and
 
 **Allowed, both on 2026-11-25:** pushing branch `v2` and opening pull requests; downloading about 8 to 10 GB of public scientific datasets into the ignored `build/` folder. The licence (Apache-2.0 for code, CC BY 4.0 for data) is confirmed.
 
-On 2026-12-02 the owner chose structures next, independently of the timing of reader sessions.
+On December 2 the owner chose the structure viewer. On December 3 the owner prioritised neighbourhood shapes and curated protein pages, independently of reader sessions.
 
 On 2026-12-02 the owner approved one public staging deployment of the 200-protein sample from `v2` commit `94ddd34`. Once the Cloudflare secrets are available, the lead can run that deployment, check the public BRCA1 preview and give the owner the link to send to themselves in Slack.
 
@@ -195,7 +200,11 @@ On 2026-12-02 the owner approved one public staging deployment of the 200-protei
 | `forge/` | The data pipeline, its locks, its committed sample and its licence ledger |
 | `infra/`, `.github/workflows/` | Cloud resources as code; CI, deploy, preview and the full data build |
 
-## 11. Historical pause of 2026-11-29
+## 11. Handoff
+
+Start with sections 3 and 4 and the [December 3 verification record](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). Run `corepack pnpm dev:full` for the p53 neighbourhood in the recording. The offline sample has a different neighbourhood. The owner is arranging reader and biologist feedback and will say when the staging secrets are ready.
+
+### Historical pause of 2026-11-29
 
 The notes below describe the November pause. The v6 archive has since been pinned and read. The current implementation is in `forge/src/forge/structures/`. Sections 3 and 4 carry the current status and plan.
 

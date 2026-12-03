@@ -1,0 +1,11 @@
+edition,run,map_paint_ms,first_map_body_bytes,record_heading_ms,record_fcp_ms,curated_request_start_ms,function_observed_ms,compare_to_shape_ms
+before,1,371.7,222290,455.6,180,,,
+before,2,316.2,222290,443.7,184,,,
+before,3,307.2,222290,446.1,188,,,
+before,4,312.2,222290,438.6,180,,,
+before,5,308.6,222290,437.4,176,,,
+after,1,340.1,190291,493.8,188,509.5,705.2,226.8
+after,2,314.3,190291,471.5,204,478.3,669.4,215.2
+after,3,312.2,190291,450.9,192,451.6,557.8,198.5
+after,4,330,190291,438.9,180,439.5,783.6,210.1
+after,5,310.5,190291,447.6,188,448.3,653.2,199.5
