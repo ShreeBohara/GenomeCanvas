@@ -19,11 +19,13 @@ export function BackbonePlate({
   view,
   issue,
   label,
+  highlight,
 }: {
   residues: readonly BackboneResidue[];
   view: StructureView;
   issue: (command: StructureCommand) => void;
   label: string;
+  highlight: { begin: number; end: number } | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -62,13 +64,13 @@ export function BackbonePlate({
         element.width = w;
         element.height = h;
       }
-      drawTrace(context, trace, view, width, height);
+      drawTrace(context, trace, view, width, height, highlight);
     };
     paint();
     const observer = new ResizeObserver(paint);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [trace, view]);
+  }, [trace, view, highlight]);
 
   return (
     <div className="bb-plate">
@@ -120,7 +122,7 @@ export function BackbonePlate({
           <canvas
             ref={canvas}
             role="img"
-            aria-label={`Predicted alpha-carbon trace, ${label}. Coloured by local confidence.`}
+            aria-label={`Predicted alpha-carbon trace, ${label}. Coloured by local confidence.${highlight ? " The selected sequence feature is marked in magenta." : ""}`}
           />
         </div>
       )}

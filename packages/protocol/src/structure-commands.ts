@@ -2,11 +2,13 @@
 export type StructureCommand =
   | { type: "rotate"; horizontal: number; vertical: number }
   | { type: "zoom"; factor: number }
+  | { type: "mark-feature"; ordinal: number | null }
   | { type: "reset-orientation" }
   | { type: "select-fragment"; fragment: number };
 
 export interface StructureView {
   fragment: number;
+  feature?: number | null;
   yaw: number;
   pitch: number;
   zoom: number;
@@ -26,6 +28,11 @@ export function reduceStructure(
     case "select-fragment":
       return fragments.includes(command.fragment) && view.fragment !== command.fragment
         ? initialStructureView(command.fragment)
+        : view;
+    case "mark-feature":
+      return command.ordinal === null ||
+        (Number.isSafeInteger(command.ordinal) && command.ordinal >= 0)
+        ? { ...view, feature: command.ordinal }
         : view;
     case "reset-orientation":
       return initialStructureView(view.fragment);

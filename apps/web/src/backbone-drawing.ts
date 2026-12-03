@@ -83,6 +83,7 @@ export function drawTrace(
   view: StructureView,
   width: number,
   height: number,
+  highlight: { begin: number; end: number } | null = null,
 ) {
   const w = context.canvas.width,
     h = context.canvas.height;
@@ -159,6 +160,24 @@ export function drawTrace(
       }
   }
   context.putImageData(pixels, 0, 0);
+  // The spline inserts one midpoint per bond. Original residue i is point 2*i.
+  if (highlight) {
+    const first = points[highlight.begin * 2];
+    if (!first) return;
+    context.strokeStyle = "#d63295";
+    context.lineWidth = 3 * ratio;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.beginPath();
+    if (highlight.begin === highlight.end) {
+      context.arc(first.x, first.y, 5 * ratio, 0, Math.PI * 2);
+    } else {
+      context.moveTo(first.x, first.y);
+      for (const p of points.slice(highlight.begin * 2 + 1, highlight.end * 2 + 1))
+        context.lineTo(p.x, p.y);
+    }
+    context.stroke();
+  }
 }
 
 /** Each coloured interval covers the exact residues in that run of confidence scores. */

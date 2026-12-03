@@ -7,6 +7,7 @@ import {
   type AtlasMap,
   type BackboneModel,
   type BackboneResidue,
+  type CuratedRecord,
   loadBackbone,
   loadStructureRecord,
   type ProteinRecord,
@@ -16,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BANDS, confidenceStrip } from "./backbone-drawing.js";
 import { BackbonePlate } from "./backbone-plate.js";
 import { formatCount } from "./format.js";
+import { featurePositions } from "./protein-annotations.js";
 import "./protein-structure.css";
 
 type ModelRecord = Extract<StructureRecord, { models: readonly BackboneModel[] }>;
@@ -58,7 +60,9 @@ function ModelReading({
   map,
   view,
   issue,
+  annotations,
 }: {
+  annotations: CuratedRecord | null;
   model: BackboneModel;
   record: ModelRecord;
   map: AtlasMap;
@@ -66,6 +70,7 @@ function ModelReading({
   issue: (command: StructureCommand) => void;
 }) {
   const [read, setRead] = useState<Read<readonly BackboneResidue[]>>(null);
+  const [featureListOpen, setFeatureListOpen] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void loadBackbone(map.folder, record.pack, model, { signal: controller.signal }).then(
@@ -82,6 +87,28 @@ function ModelReading({
     () => (read && "value" in read ? confidenceStrip(read.value) : undefined),
     [read],
   );
+  const features = useMemo(
+    () =>
+      model.sequenceMatch
+        ? (annotations?.features.filter(
+            (f) =>
+              f.sequence === null &&
+              f.begin.qualifier === "certain" &&
+              f.end.qualifier === "certain" &&
+              f.begin.value !== null &&
+              f.end.value !== null &&
+              f.begin.value <= f.end.value &&
+              f.begin.value >= model.start &&
+              f.end.value <= model.end,
+          ) ?? [])
+        : [],
+    [annotations, model],
+  );
+  const feature = features.find((f) => f.ordinal === view.feature);
+  const highlight =
+    feature && feature.begin.value !== null && feature.end.value !== null
+      ? { begin: feature.begin.value - model.start, end: feature.end.value - model.start }
+      : null;
   if (!read)
     return (
       <p role="status" className="bb-message">
@@ -101,6 +128,7 @@ function ModelReading({
       <div className="bb-spread">
         <div>
           <BackbonePlate
+            highlight={highlight}
             residues={read.value}
             view={view}
             issue={issue}
@@ -116,6 +144,57 @@ function ModelReading({
         </div>
         <Confidence model={model} />
       </div>
+      {annotations && (
+        <details
+          className="bb-mapping"
+          onToggle={(event) => setFeatureListOpen(event.currentTarget.open)}
+        >
+          <summary>Locate a curated sequence feature</summary>
+          {featureListOpen &&
+            (!model.sequenceMatch ? (
+              <p>
+                The model uses a different sequence. Its residue numbers cannot be matched here to
+                these UniProt features.
+              </p>
+            ) : features.length === 0 ? (
+              <p>No canonical feature has exact endpoints wholly within this model.</p>
+            ) : (
+              <>
+                <label htmlFor="bb-feature">Feature within residues {range(model)}</label>
+                <select
+                  id="bb-feature"
+                  value={view.feature ?? ""}
+                  onChange={(event) =>
+                    issue({
+                      type: "mark-feature",
+                      ordinal:
+                        event.currentTarget.value === "" ? null : Number(event.currentTarget.value),
+                    })
+                  }
+                >
+                  <option value="">Choose a feature</option>
+                  {features.map((f) => (
+                    <option key={f.ordinal} value={f.ordinal}>
+                      {featurePositions(f)} · {f.type}
+                      {f.description && ` · ${f.description}`}
+                      {f.id && ` · ${f.id}`}
+                    </option>
+                  ))}
+                </select>
+                {feature && (
+                  <p role="status">
+                    Marked in magenta · {feature.type} · residues {featurePositions(feature)}. The
+                    mark follows the predicted backbone, including buried residues.
+                  </p>
+                )}
+                <p>
+                  Only canonical features with exact positions entirely inside this model are
+                  listed.
+                </p>
+              </>
+            ))}
+        </details>
+      )}
       <div className="bb-notes">
         <div>
           <h3>Reading the backbone</h3>
@@ -142,7 +221,15 @@ function ModelReading({
   );
 }
 
-function Models({ record, map }: { record: ModelRecord; map: AtlasMap }) {
+function Models({
+  record,
+  map,
+  annotations,
+}: {
+  record: ModelRecord;
+  map: AtlasMap;
+  annotations: CuratedRecord | null;
+}) {
   const initial = record.models[0];
   const [view, setView] = useState(() => initialStructureView(initial?.fragment ?? 0));
   const fragments = useMemo(() => record.models.map((model) => model.fragment), [record.models]);
@@ -177,6 +264,7 @@ function Models({ record, map }: { record: ModelRecord; map: AtlasMap }) {
         </div>
       )}
       <ModelReading
+        annotations={annotations}
         key={model.fragment}
         record={record}
         map={map}
@@ -192,8 +280,10 @@ export function ProteinStructure({
   map,
   protein,
   row,
+  annotations,
 }: {
   map: AtlasMap;
+  annotations: CuratedRecord | null;
   protein: ProteinRecord;
   row: number;
 }) {
@@ -257,7 +347,9 @@ export function ProteinStructure({
           <p>{record.reason}</p>
         </div>
       )}
-      {record && "models" in record && <Models record={record} map={map} />}
+      {record && "models" in record && (
+        <Models record={record} map={map} annotations={annotations} />
+      )}
     </section>
   );
 }
