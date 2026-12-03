@@ -21,6 +21,9 @@ function recordHead(preview: ProteinPreview, url: URL): string {
     return '<title>Protein record unavailable · GenomeCanvas</title>\n<meta name="description" content="This protein record could not be verified in the requested atlas edition.">';
   }
   const title = escapeHtml(proteinPageTitle(preview.name, preview.accession, preview.sample));
+  const socialTitle = escapeHtml(
+    `${preview.sample ? "Sample" : "Full"} atlas · ${preview.name} (${preview.accession})`,
+  );
   const edition = `${url.searchParams.has("release") ? "Saved" : "Current"} ${preview.sample ? "sample" : "full"} atlas edition ${preview.sha256.slice(0, 12)}`;
   const description = escapeHtml(
     `${edition}. Curated protein record from UniProt ${preview.version}.`,
@@ -31,15 +34,16 @@ function recordHead(preview: ProteinPreview, url: URL): string {
   const image = escapeHtml(new URL("/protein-preview-mark.png", url.origin).href);
   return `<title>${title}</title>
 <meta name="description" content="${description}">
-<meta property="og:title" content="${title}">
+<meta property="og:title" content="${socialTitle}">
 <meta property="og:description" content="${description}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${recordUrl}">
 <meta property="og:image" content="${image}">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="${title}">
+<meta name="twitter:title" content="${socialTitle}">
 <meta name="twitter:description" content="${description}">
 <meta name="twitter:image" content="${image}">
+<meta property="og:site_name" content="GenomeCanvas">
 <meta property="og:image:alt" content="GenomeCanvas atlas mark">
 <meta name="twitter:image:alt" content="GenomeCanvas atlas mark">
 <meta property="og:image:type" content="image/png">
