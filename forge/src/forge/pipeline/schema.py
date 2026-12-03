@@ -39,6 +39,7 @@ ColumnType = Literal[
     "bool",
     "binary",
     "list<string>",
+    "list<int32>",
     "list<evidence>",
     "list<property>",
 ]
@@ -61,6 +62,7 @@ class TableSchema:
     # Rows are sorted by these columns, and together they are unique.
     key: tuple[str, ...]
     columns: tuple[Column, ...]
+    internal: bool = False
 
     def column(self, name: str) -> Column:
         for column in self.columns:

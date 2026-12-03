@@ -33,6 +33,10 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`map_positions`](#map_positions) | map | uniprot | accession | Each protein's position on the similarity map, read from the pinned layout. A protein without an embedding has no position. |
 | [`groups`](#groups) | groups | uniprot | group | The groups of the map, with their labels. A group is labelled only by an annotation significantly over-represented in it; otherwise it has no label. |
 | [`group_terms`](#group_terms) | groups | uniprot | group, source, term_id | Every over-representation test behind the group labels: one row per group and annotation carried by at least one member. |
+| [`structure_coverage`](#structure_coverage) | structures | alphafold-db, uniprot | accession | One structure-coverage decision per reviewed human protein. |
+| [`structure_models`](#structure_models) | structures | alphafold-db, uniprot | accession, fragment | One independently predicted AlphaFold DB model, in its source frame. |
+| [`structure_residues`](#structure_residues) | structures | alphafold-db | accession, fragment | Aligned per-residue arrays for one independent model, in source order. |
+| [`structure_traces`](#structure_traces) | structures | alphafold-db | accession, fragment | Internal stage cache for packed records. The atlas publishes these as backbones/1. |
 
 ## proteins
 
@@ -400,6 +404,82 @@ Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fing
 | `q_value` | float64 | no | pipeline | Benjamini-Hochberg q-value over every test in the release. |
 | `significant` | bool | no | pipeline | True when q is at most 0.01, fold at least 2 and count at least 3. |
 | `rank` | int32 | yes | pipeline | Rank among the terms that can label the group (significant and carried by at least a fifth of its members), from 1, the label being 1. Null otherwise. |
+
+## structure_coverage
+
+One structure-coverage decision per reviewed human protein.
+
+Sources: alphafold-db, uniprot. Key, and sort order: `accession`. Schema fingerprint: `f85d9f8f5cad9d27`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | Primary reviewed UniProtKB accession. |
+| `status` | string | no | pipeline | single, fragments or missing. |
+| `reason_code` | string | yes | pipeline | Why the release lacks a model. |
+| `reason` | string | yes | pipeline | Reader-facing explanation of the absence. |
+| `uniprot_link` | bool | no | curated | UniProtKB lists an AlphaFoldDB cross-reference. |
+| `model_count` | int32 | no | pipeline | Number of independent models. |
+| `source_length` | int32 | yes | curated | Length of the checksum-verified source sequence. |
+| `current_length` | int32 | no | curated | Canonical sequence length in this UniProtKB release. |
+| `whole_sequence_match` | bool | yes | pipeline | Complete source and curated sequences match exactly. |
+| `differences` | string | yes | pipeline | JSON edits from the complete source to the current sequence; see backbones-1. |
+
+## structure_models
+
+One independently predicted AlphaFold DB model, in its source frame.
+
+Sources: alphafold-db, uniprot. Key, and sort order: `accession`, `fragment`. Schema fingerprint: `fd17a864c21a354e`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | Primary reviewed UniProtKB accession. |
+| `fragment` | int32 | no | identifier | AlphaFold DB fragment number, starting at one. |
+| `start` | int32 | no | identifier | First residue in the source sequence (one-based). |
+| `end` | int32 | no | identifier | Last residue in the source sequence (inclusive). |
+| `current_start` | int32 | yes | identifier | First residue of the compared current sequence interval. |
+| `current_end` | int32 | yes | identifier | Last residue of the compared current sequence interval. |
+| `origin` | string | no | identifier | Model came from the proteome archive or a separately pinned supplement. |
+| `source_crc64` | string | no | identifier | Whole source sequence checksum from ModelCIF. |
+| `sequence_version_date` | string | no | curated | UniProt sequence version date reported by ModelCIF. |
+| `sequence` | string | no | curated | Source amino acid sequence of this model. |
+| `sequence_match` | bool | no | pipeline | Matches the current whole sequence (single) or same-numbered window (fragment). |
+| `sequence_note` | string | no | pipeline | How this model compares with the current canonical sequence. |
+| `differences` | string | no | pipeline | JSON edits from the source piece to its compared interval in the current protein. |
+| `mean_plddt` | float64 | no | predicted | Arithmetic mean of per-residue pLDDT, on the original 0 to 100 scale. |
+| `source_plddt_centi` | int32 | no | predicted | Global pLDDT reported by ModelCIF in hundredths. |
+| `confidence_counts` | list<int32> | no | predicted | Counts in very high, confident, low and very low bands. |
+| `secondary_counts` | list<int32> | no | predicted | Counts of helix, strand and other (including unassigned). |
+| `radius_of_gyration_milli` | int32 | no | predicted | Unweighted C-alpha radius of gyration in thousandths of an angstrom, nearest integer. |
+| `shortest_step_squared` | int64 | yes | predicted | Minimum squared C-alpha step distance in millionths of a square angstrom. |
+| `longest_step_squared` | int64 | yes | predicted | Largest squared distance between consecutive C-alpha atoms in the same units. |
+| `unusual_steps` | list<int32> | no | predicted | Source residue starting each C-alpha step outside 2.8 to 4.5 angstroms. |
+| `sha256` | string | no | pipeline | SHA-256 of the uncompressed model byte range. |
+
+## structure_residues
+
+Aligned per-residue arrays for one independent model, in source order.
+
+Sources: alphafold-db. Key, and sort order: `accession`, `fragment`. Schema fingerprint: `878ff7bcb21dee0d`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | Primary reviewed UniProtKB accession. |
+| `fragment` | int32 | no | identifier | AlphaFold DB fragment number, starting at one. |
+| `start` | int32 | no | identifier | Source residue corresponding to array index zero. |
+| `plddt_centi` | list<int32> | no | predicted | Predicted local confidence for each residue in hundredths of pLDDT. |
+| `secondary` | string | no | predicted | One character per residue: H helix, E strand, C other including unassigned. |
+
+## structure_traces
+
+Internal stage cache for packed records. The atlas publishes these as backbones/1.
+
+Sources: alphafold-db. Key, and sort order: `accession`, `fragment`. Schema fingerprint: `cf1f9784b3b26ba9`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | Primary reviewed UniProtKB accession. |
+| `fragment` | int32 | no | identifier | AlphaFold DB fragment number, starting at one. |
+| `record` | binary | no | predicted | Source C-alpha positions and pLDDT encoded as backbones/1. |
 
 ## Gaps recorded in `proteins.gaps`
 

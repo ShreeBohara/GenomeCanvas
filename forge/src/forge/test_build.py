@@ -22,7 +22,7 @@ from forge.pipeline.manifest import build_release_files
 from forge.pipeline.runner import BuildResult, run_build
 from forge.stages import STAGES
 
-TODAY = date(2026, 11, 25)
+TODAY = date(2026, 12, 2)
 
 
 def _build(cache: Path, lock: Lock | None = None, forge_root: Path = FORGE_ROOT) -> BuildResult:

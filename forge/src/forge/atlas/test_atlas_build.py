@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 import shutil
@@ -25,8 +26,10 @@ from forge.pipeline.lock import FORGE_ROOT, Lock, read_lock
 from forge.pipeline.runner import BuildError, BuildResult, run_build
 from forge.release_names import is_content_hashed, is_servable
 from forge.stages import STAGES
+from forge.structures.inputs import read_snapshot
+from forge.structures.stage import ARCHIVE_ID, SUPPLEMENT_ID
 
-TODAY = date(2026, 11, 25)
+TODAY = date(2026, 12, 2)
 LAYOUT_CHECK = "map_positions: the layout matches the vectors it was computed from"
 
 
@@ -193,3 +196,31 @@ def test_a_layout_pinned_to_other_downloads_stops_the_build(tmp_path: Path) -> N
     )
     with pytest.raises(BuildError, match="compute it again"):
         _build(tmp_path / "cache", root=root)
+
+
+def test_every_sample_range_matches_the_original_positions_and_scores(
+    sample: BuildResult, atlas: dict[str, bytes]
+) -> None:
+    source = FORGE_ROOT / str(sample.artifacts[ARCHIVE_ID][1].path)
+    supplement = FORGE_ROOT / sample.derived[SUPPLEMENT_ID].variant("sample").path
+    rows = json.loads(_file(atlas, "structure-0"))["rows"]
+    pieces = {
+        (row["accession"], piece["fragment"]): piece for row in rows for piece in row["models"]
+    }
+    data = _file(atlas, "backbones")
+    decoded_bytes = 0
+    for model in itertools.chain(read_snapshot(source), read_snapshot(supplement)):
+        piece = pieces.pop((model.accession, model.fragment))
+        size = len(model.sequence)
+        assert piece["bytes"] == 14 * size
+        assert piece["start"] == model.align_begin
+        assert piece["end"] == model.align_end
+        offset = piece["offset"]
+        coords = np.ndarray((size, 3), dtype="<i4", buffer=data, offset=offset, strides=(14, 4))
+        scores = np.ndarray((size,), dtype="<u2", buffer=data, offset=offset + 12, strides=(14,))
+        np.testing.assert_array_equal(coords, model.ca_milli)
+        np.testing.assert_array_equal(scores, model.plddt_centi)
+        assert piece["secondary_counts"] == [model.secondary.count(c) for c in "HEC"]
+        decoded_bytes += size * 14
+    assert decoded_bytes == len(data)
+    assert not pieces

@@ -110,6 +110,8 @@ def build_release_files(result: BuildResult) -> dict[str, bytes]:
     tables: dict[str, object] = {}
     for name in sorted(result.tables):
         table = result.tables[name]
+        if table.schema.internal:
+            continue
         data = encode_parquet(table)
         path = _named(name, data, "parquet")
         files[path] = data

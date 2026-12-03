@@ -34,6 +34,8 @@ from forge.pipeline.runner import BuildResult
 from forge.points import FORMAT_NAME_V1 as POINTS_FORMAT
 from forge.points import MapPoint, encode_points_v1
 from forge.release_names import MANIFEST_FILE, is_servable
+from forge.structures.release import structure_files
+from forge.structures.stage import SUPPLEMENT_ID
 
 RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
@@ -42,7 +44,7 @@ UNPLACED_FORMAT: Final = "unplaced/0"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
 _OWN_FILE: Final = re.compile(
-    r"\A(?:points|proteins|groups|vectors|unplaced)\.[0-9a-f]{16}\.(?:bin|json)\Z"
+    r"\A(?:points|proteins|groups|vectors|unplaced|backbones|structure-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
 )
 LIMITS: Final = (
     "Only nearness to close neighbours means anything: proteins placed together have similar "
@@ -156,6 +158,8 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "vectors": (_named("vectors", vectors, "bin"), vectors, VECTORS_FORMAT),
         "unplaced": (_named("unplaced", unplaced, "json"), unplaced, UNPLACED_FORMAT),
     }
+    for key, data, extension, fmt in structure_files(t, [str(row[0]) for row in rows]):
+        files[key] = (_named(key, data, extension), data, fmt)
     placed = sum(1 for r in rows if r[6])
     manifest = {
         "categories": [{"id": cid, "label": label} for cid, label in classes.ALL_CLASSES],
@@ -188,6 +192,10 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "row_count": len(rows),
         "sample": result.profile == "sample",
         "sources": sources_section(result),
+        "structures": {
+            "kind": "predicted",
+            "supplement_sha256": result.derived[SUPPLEMENT_ID].variant(result.profile).sha256,
+        },
         "tables": {
             "code_fingerprint": result.code_fingerprint,
             "release": f"tables-{result.profile}",
@@ -294,6 +302,7 @@ def _map_section(result: BuildResult) -> dict[str, object]:
                 "sha256": artifact.variant(result.profile).sha256,
             }
             for name, artifact in sorted(result.derived.items())
+            if name in (PROJECTION_ID, MAP_ID)
         },
         "kind": "predicted",
     }
