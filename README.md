@@ -18,7 +18,10 @@ bucket with byte ranges and caching. Locally that bucket is wrangler's own. A
 reader can find any protein by gene symbol, accession or name, focus it (the
 focus is in the address, so any state is a link), see where each value comes
 from and how far to trust it, and read why the 105 proteins without a position
-are not on the map. The cloud resources are described in OpenTofu, and deploys
+are not on the map. **Open protein page** shows how a selected protein’s length
+compares with all records in that edition. **Link to this edition** gives you
+an address for the exact release you’re reading. Try [BRCA1 in the local app](http://localhost:5173/p/P38398).
+The cloud resources are described in OpenTofu, and deploys
 and pull request previews are wired up and wait only for the owner's Cloudflare
 account ([`docs/runbooks/first-deploy.md`](docs/runbooks/first-deploy.md)).
 **Nothing is deployed yet**, and a deployment would show the 200-protein sample

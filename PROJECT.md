@@ -10,7 +10,7 @@ GenomeCanvas is a free, open atlas of the human proteome: all 20,429 reviewed hu
 
 Version 1 (54 proteins, Next.js and FastAPI) is frozen on branch `legacy`. Version 2 is a rebuild from scratch on branch `v2`. Its architecture in one line: **compute offline, serve immutable files, query in the browser, keep one small Worker.** There is no database and no backend server.
 
-The working product today is the map and its first two-step walkthrough. The hypothesis to test is whether following that path and checking the evidence helps someone explain a protein to another person. Interactive molecular stories already exist. [Decision 14](docs/adr/0014-test-a-sourced-trail-early.md) explains the test.
+The working product today includes the map, a reading page for each protein, and the first two-step walkthrough. The hypothesis to test is whether following that path and checking the evidence helps someone explain a protein to another person. Interactive molecular stories already exist. [Decision 14](docs/adr/0014-test-a-sourced-trail-early.md) explains the test.
 
 ## 2. What the owner wants
 
@@ -25,11 +25,13 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**The p53 and titin walkthrough now travels as a single file.** Open the [sample reading copy](docs/build/visuals/offline-walkthrough/p53-titin-sample-b52f02eab451.html) in a browser to read both explanations and their sources offline. In the interactive atlas, **Follow p53 and titin** opens the map and **Save walkthrough for offline reading** downloads the edition you are viewing. The phone walkthrough now gives the map enough space to show every plotted protein alongside the zoom controls. [Phone map before and after](docs/build/visuals/offline-walkthrough/phone-map.webp) · [Reading copy on phone and desktop](docs/build/visuals/offline-walkthrough/reading-copy.webp) · [Reader-session guide](docs/runbooks/reader-session.md)
+**Every protein in the loaded atlas now has its own page.** Find a protein and choose **Open protein page** to see its curated sequence length, how it compares with other proteins in the same edition, and its predicted map position or the recorded reason it has none. **Link to this edition** preserves the exact record and sources. With the local app running, try [BRCA1](http://localhost:5173/p/P38398). [Phone and desktop preview](docs/build/visuals/protein-pages/record.webp) · [Evidence on a phone](docs/build/visuals/protein-pages/evidence.webp)
+
+The p53 and titin walkthrough also opens offline as a [single reading file](docs/build/visuals/offline-walkthrough/p53-titin-sample-b52f02eab451.html).
 
 - **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The pipeline rebuilt its 21 tables and all six atlas files byte-for-byte from the existing inputs. The lead checked the map coordinates, the missing rows, the 135 groups and the five file hashes independently.
-- **Checks.** The current app passed 393 TypeScript tests, 220 Python tests, 84 sample browser tests and 12 full-atlas browser tests. Both rebuilt editions passed 57 data checks and retained their original manifest hashes. The lead reopened the exported walkthroughs with scripts and networking disabled in Chromium, Firefox and WebKit. [Verification ledger](docs/build/STATUS.md#offline-reading-and-the-phone-map-2026-11-30)
-- **Speed.** On simulated slow 4G the cold sample answer appeared in 3.17 seconds and the full answer in 6.86 seconds. The earlier runs took about 5.7 and 23.5 seconds respectively. On a 50 Mbit/s profile both answers appeared within 0.51 seconds. The ordinary full map keeps drawing first. On slow 4G it painted at 6.17 seconds and names arrived at 9.42 seconds. The current initial JavaScript download is 114.4 KB gzipped against a 150 KB budget. The connection timings above are from the earlier local replay benchmark.
+- **Checks.** The current app passed 402 TypeScript tests, 220 Python tests, 93 sample browser tests and 23 full-atlas browser tests. Both rebuilt editions passed 57 data checks each and matched the original files byte for byte. The lead opened protein pages with graphics disabled in Chromium, Firefox and WebKit and checked the figures against the source files. [Verification ledger](docs/build/STATUS.md#individual-protein-pages-2026-12-02)
+- **Speed.** On simulated slow 4G the cold sample answer appeared in 3.17 seconds and the full answer in 6.86 seconds. The earlier runs took about 5.7 and 23.5 seconds respectively. On a 50 Mbit/s profile both answers appeared within 0.51 seconds. The ordinary full map keeps drawing first. On slow 4G it painted at 6.17 seconds and names arrived at 9.42 seconds. The current initial JavaScript download is 115.1 KB gzipped against a 150 KB budget. The connection timings above are from the earlier local walkthrough benchmark.
 - **Delivery.** Local and GitHub checks exercise the app. The draft pull request into `main` is number 5. Hosting still awaits the owner’s decision. Try the sample with `corepack pnpm dev` or the full release with `corepack pnpm dev:full`.
 
 | Step | What | State |
@@ -47,6 +49,7 @@ These are the fixed points. Everything else is the lead's to decide.
 | Reader search | Open the intended protein, keep similar results distinguishable, and preserve keyboard or touch selection | Built and verified, 2026-11-30 |
 | Durable, faster replay | Retain earlier evidence, prioritise reading on a shared link and verify compressed transfers | Built and verified using local publication and update of two editions of each profile, 2026-11-30 |
 | Offline reading and the phone map | Save the reviewed explanations, read them offline, and keep the full map visible on a short screen | Verified on both editions, 2026-11-30 |
+| Protein reading pages | Current and edition-specific record links with length comparisons and traceable evidence | Verified on both editions, 2026-12-02 |
 
 Each step's work order is in `docs/build/briefs/`, its report in `docs/build/reports/`, and the lead's own verification of it in `docs/build/STATUS.md`.
 
@@ -55,7 +58,7 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
 2. **Build one sourced walkthrough locally.** Complete. The p53 and titin example reads its evidence from the exact sample or full atlas and works as text. Following Next to titin and opening its link directly now restore the same map view.
 3. **Make the first reader tasks work.** Complete. Search returns the intended protein, a shared step can show its verified answer while graphics are unavailable, and older links reopen after an update. The lead checked ordinary exploration and recovery from missing or damaged evidence as well. [Decision 15](docs/adr/0015-retain-and-read-the-cited-edition.md)
-4. **Give every protein a readable page.** In progress. Open a selection on its own page, show the exact sources and compare its sequence length with the selected edition. Check direct links, missing records and damaged evidence, then inspect the real pages on phone and desktop. This part of Phase 4 uses data already in the release.
+4. **Give every protein a readable page.** Complete for browser readers. Each accession can open the current record or an exact saved edition. The same comparison uses 200 proteins in the sample and 20,429 in the full atlas. The next Phase 4 engineering step is to show the same verified protein name and edition in link previews that cannot run JavaScript. One shared page template should serve the records.
 5. **Try it with people.** The reading copy is ready. A local link only opens on the computer running the atlas. The saved file brings the verified explanations and citations to another device. The map, search and link-sharing tasks need a running atlas. The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
 6. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
 
@@ -72,7 +75,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 | 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built; not live until the owner's account exists |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Half done: proteins, map and the app's release exist; structures, graph and publishing remain |
 | 3 | The Atlas engine | 20,429 real backbones at 60 frames a second | Not started; today the map draws points |
-| 4 | Product and design | The interface people actually use | Atlas reading layout complete. A standalone protein page and structure view remain. |
+| 4 | Product and design | The interface people actually use | The atlas layout and individual protein pages work. Per-protein link previews and the structure view remain. |
 | 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | One authored walkthrough works locally. Reader sessions, authoring and launch remain open. |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
 | 7 | Lenses | Variant effect, model features, structure comparison | Not started |
@@ -92,7 +95,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 
 ## 6. The interface
 
-The map has a persistent search field and a protein inspector. At whole-map zoom, point sizes and label spacing reveal the neighbourhoods. On a phone, the map notes start closed and the chosen protein’s record opens on selection. A direct focus link restores the record, including the reason for an unplaced protein. The app distinguishes predicted positions from curated records, with links to UniProt. The full list of groups and the methods remain accessible by keyboard. A general command bar, a standalone protein page and a structure view are future work.
+The map has a persistent search field and a protein inspector. At whole-map zoom, point sizes and label spacing reveal the neighbourhoods. On a phone, the map notes start closed and the chosen protein’s record opens on selection. A direct focus link restores the record, including the reason for an unplaced protein. The app distinguishes predicted positions from curated records, with links to UniProt. The full list of groups and the methods remain accessible by keyboard. The individual protein page opens from the inspector and works with graphics disabled. A general command bar and a structure view are future work.
 
 On a phone, the walkthrough gives the protein map its own drawing area beside the zoom controls. Previous and Next stay within reach while the explanation scrolls. Its two steps use the same focus command as the atlas. The evidence panel identifies the protein record, UniProt edition, source files and the position or missing-position entry used for the answer.
 
