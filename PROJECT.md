@@ -25,12 +25,14 @@ These are the fixed points. Everything else is the lead's to decide.
 
 ## 3. Where it stands
 
-**Every protein in the loaded atlas now has its own page.** Find a protein and choose **Open protein page** to see its curated sequence length, how it compares with other proteins in the same edition, and its predicted map position or the recorded reason it has none. **Link to this edition** preserves the exact record and sources. With the local app running, try [BRCA1](http://localhost:5173/p/P38398). [Phone and desktop preview](docs/build/visuals/protein-pages/record.webp) · [Evidence on a phone](docs/build/visuals/protein-pages/evidence.webp)
+**Shared protein links now identify the protein and atlas edition.** The preview title starts with “Full atlas” or “Sample atlas”, followed by the protein name and accession. Its description identifies the exact edition and UniProt release. The ordinary link follows the current atlas. **Link to this edition** keeps the same record and evidence after an update. The lead checked the response locally with JavaScript off. A public messaging app can fetch it once the atlas has a public address. [BRCA1 in the local app](http://localhost:5173/p/P38398) · [Current and saved preview examples](docs/build/visuals/protein-pages/link-previews.png)
+
+Every protein page shows curated sequence length, how it compares with other proteins in its edition, and its predicted map position or the recorded reason it has none. [Phone and desktop views](docs/build/visuals/protein-pages/record.webp) · [Evidence on a phone](docs/build/visuals/protein-pages/evidence.webp)
 
 The p53 and titin walkthrough also opens offline as a [single reading file](docs/build/visuals/offline-walkthrough/p53-titin-sample-b52f02eab451.html).
 
 - **Coverage.** The release contains 20,429 reviewed human proteins. The map draws the 20,324 with positions in one draw call. Search also finds the other 105 and explains each gap. The pipeline rebuilt its 21 tables and all six atlas files byte-for-byte from the existing inputs. The lead checked the map coordinates, the missing rows, the 135 groups and the five file hashes independently.
-- **Checks.** The current app passed 402 TypeScript tests, 220 Python tests, 93 sample browser tests and 23 full-atlas browser tests. Both rebuilt editions passed 57 data checks each and matched the original files byte for byte. The lead opened protein pages with graphics disabled in Chromium, Firefox and WebKit and checked the figures against the source files. [Verification ledger](docs/build/STATUS.md#individual-protein-pages-2026-12-02)
+- **Checks.** The app passed 417 TypeScript tests, 220 Python tests, 98 sample browser tests and 30 full-atlas browser tests. Each rebuilt edition passed 57 data checks and matched its original files byte for byte. The lead also compared the preview text with the source records for every sample protein and 61 full-atlas proteins. [Verification ledger](docs/build/STATUS.md#shared-protein-link-previews-2026-12-02)
 - **Speed.** On simulated slow 4G the cold sample answer appeared in 3.17 seconds and the full answer in 6.86 seconds. The earlier runs took about 5.7 and 23.5 seconds respectively. On a 50 Mbit/s profile both answers appeared within 0.51 seconds. The ordinary full map keeps drawing first. On slow 4G it painted at 6.17 seconds and names arrived at 9.42 seconds. The current initial JavaScript download is 115.1 KB gzipped against a 150 KB budget. The connection timings above are from the earlier local walkthrough benchmark.
 - **Delivery.** Local and GitHub checks exercise the app. The draft pull request into `main` is number 5. Hosting still awaits the owner’s decision. Try the sample with `corepack pnpm dev` or the full release with `corepack pnpm dev:full`.
 
@@ -50,6 +52,7 @@ The p53 and titin walkthrough also opens offline as a [single reading file](docs
 | Durable, faster replay | Retain earlier evidence, prioritise reading on a shared link and verify compressed transfers | Built and verified using local publication and update of two editions of each profile, 2026-11-30 |
 | Offline reading and the phone map | Save the reviewed explanations, read them offline, and keep the full map visible on a short screen | Verified on both editions, 2026-11-30 |
 | Protein reading pages | Current and edition-specific record links with length comparisons and traceable evidence | Verified on both editions, 2026-12-02 |
+| Shared protein link previews | Verified protein name, edition and source version in the first response to a shared link | Verified locally on both editions, 2026-12-02 |
 
 Each step's work order is in `docs/build/briefs/`, its report in `docs/build/reports/`, and the lead's own verification of it in `docs/build/STATUS.md`.
 
@@ -58,7 +61,7 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
 2. **Build one sourced walkthrough locally.** Complete. The p53 and titin example reads its evidence from the exact sample or full atlas and works as text. Following Next to titin and opening its link directly now restore the same map view.
 3. **Make the first reader tasks work.** Complete. Search returns the intended protein, a shared step can show its verified answer while graphics are unavailable, and older links reopen after an update. The lead checked ordinary exploration and recovery from missing or damaged evidence as well. [Decision 15](docs/adr/0015-retain-and-read-the-cited-edition.md)
-4. **Give every protein a readable page.** Complete for browser readers. Each accession can open the current record or an exact saved edition. The same comparison uses 200 proteins in the sample and 20,429 in the full atlas. The next Phase 4 engineering step is to show the same verified protein name and edition in link previews that cannot run JavaScript. One shared page template should serve the records.
+4. **Give every protein a readable, shareable page.** Complete locally. Each accession can open the current record or an exact saved edition. The same page template serves the name and edition to a preview reader before any scripts run. After an approved deployment, verify the card in a messaging app using the public address.
 5. **Try it with people.** The reading copy is ready. A local link only opens on the computer running the atlas. The saved file brings the verified explanations and citations to another device. The map, search and link-sharing tasks need a running atlas. The owner arranges the conversations in section 9. Observe whether readers can explain the result and find or reuse its evidence. Compare with the same information in plain text. The later Phase 5 demand test has a separate stop rule. Hosting is optional for these first conversations.
 6. **Let the question choose the next data.** Resume 2B for a walkthrough that needs structure, or a bounded slice of 2C for a question about a biological relationship. Check sources, missing values and licences at that point. Expand the release and rendering work only where they improve a tested use. Public release, hosting and dataset accounts stay with the owner.
 
@@ -75,7 +78,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 | 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built; not live until the owner's account exists |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Half done: proteins, map and the app's release exist; structures, graph and publishing remain |
 | 3 | The Atlas engine | 20,429 real backbones at 60 frames a second | Not started; today the map draws points |
-| 4 | Product and design | The interface people actually use | The atlas layout and individual protein pages work. Per-protein link previews and the structure view remain. |
+| 4 | Product and design | The interface people actually use | The atlas layout, individual protein pages and shared-link previews work locally. The structure view remains open. |
 | 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | One authored walkthrough works locally. Reader sessions, authoring and launch remain open. |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
 | 7 | Lenses | Variant effect, model features, structure comparison | Not started |

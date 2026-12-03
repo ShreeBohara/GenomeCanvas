@@ -5,7 +5,8 @@ The full list. The few needed every day are in [`AGENTS.md`](../AGENTS.md).
 Run from the repository root. pnpm only through corepack; never `corepack enable`. Set `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` in non-interactive shells.
 
 - Install: `corepack pnpm install --frozen-lockfile`, and `uv sync --frozen` inside `forge/`. Chromium for the end-to-end tests, once: `corepack pnpm e2e:install`.
-- Run it: `corepack pnpm dev` builds `atlas-sample` (200 real proteins, offline), loads it into wrangler's local R2, and serves the app and its Worker on port 5173. `corepack pnpm dev:full` does the same with `atlas-full`, the whole proteome. The app reads the release only through the Worker's `/release/` route, from `/release/atlas-sample/` unless `VITE_RELEASE_BASE_URL` says otherwise.
+- Run it: `corepack pnpm dev` builds `atlas-sample` (200 real proteins, offline), loads it into wrangler's local R2, and serves the app and its Worker on port 5173. `corepack pnpm dev:full` does the same with `atlas-full`, the whole proteome. The browser reads the release through the Worker's `/release/` route, from `/release/atlas-sample/` unless `VITE_RELEASE_BASE_URL` says otherwise.
+- With the app running, `curl -s --range 0-1535 http://localhost:5173/p/P38398` shows the first bytes of BRCA1's shared-link preview. The Worker gets the protein name and edition from the release in its bucket.
 - Everything, both languages and the browser tests: `corepack pnpm check:all`.
 - TypeScript: `corepack pnpm check` runs `lint`, `format:check`, `typecheck`, `test`, `build` and `budget`, each also a script of its own. `corepack pnpm format` rewrites files.
 - Python: `corepack pnpm check:py` runs ruff (lint and format check), mypy, pytest and the ledger check in `forge/`. Single tools: `uv run ruff check .`, `uv run mypy`, `uv run pytest` inside `forge/`.
