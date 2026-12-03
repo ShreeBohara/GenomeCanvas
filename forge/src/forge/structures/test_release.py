@@ -151,6 +151,8 @@ def test_counts_at_band_boundaries_radius_and_geometry() -> None:
         measure(replace(piece, global_plddt_centi=400))
     with pytest.raises(ValueError, match="per-residue"):
         measure(replace(piece, ca_milli=piece.ca_milli[:-1]))
+    with pytest.raises(ValueError, match="every consecutive"):
+        measure(replace(piece, ca_milli=piece.ca_milli * 10))
     with pytest.raises(ValueError, match="coincide"):
         measure(replace(piece, ca_milli=np.zeros_like(piece.ca_milli)))
 

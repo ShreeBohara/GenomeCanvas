@@ -57,6 +57,8 @@ def measure(model: SourceModel) -> tuple[dict[str, object], bytes]:
     confident_or_higher = int((scores >= 7000).sum())
     low_or_higher = int((scores >= 5000).sum())
     unusual = np.flatnonzero((distances < 2800**2) | (distances > 4500**2))
+    if len(distances) >= 3 and len(unusual) == len(distances):
+        raise ValueError(f"{model.accession}: every consecutive C-alpha step has an unusual length")
     record = pack(xyz, scores)
     return {
         "mean_plddt": total / (100 * n),
