@@ -13,3 +13,11 @@ The full-edition build, independent integration checks, visual evidence for the 
 The failed Linux run had a fully painted 339 × 224 canvas. Its post-tap image matched the independently captured rotated pose on 75,885 of 75,936 pixels across platforms, with identical nontransparent bounds. The browser trace showed that the gesture began with part of Reset below the viewport. Playwright scrolled immediately before tapping. The test now brings the drawing and its controls fully into view before the drag, then checks that the entire native Reset button is visible. Both pixel comparisons still run against the actual canvas.
 
 The focused Chromium test passed five repetitions. A separate local probe placed Reset at the viewport edge and recorded native touch events. It passed five more repetitions after bringing the full plate into view. The Linux CI rerun belongs to the lead.
+
+## Native touch activation on Linux
+
+Bringing the whole plate into view did not resolve the failure in CI. A local reproduction used the pinned Playwright 1.65.1 image for Linux amd64 with Chromium 159.0.8154.6. The fast drag rotated p53. Reset then received pointerdown, touchstart, pointerup and touchend at the correct button, but Chromium withheld its click. This also happened with mobile emulation enabled. Observing a slower drag produced a normal click, as did explicitly consuming the fast touch movement.
+
+The drawing surface now cancels the browser’s default touchmove during an active pointer drag. The pointer handler still rotates the model. The buttons continue to use their native click and keyboard behaviour. The phone test uses mobile viewport emulation and still checks exact before, rotated and reset pixels. A second test compares one zoom tap to one keyboard zoom and checks that sweeping off the zoom button leaves the model alone.
+
+Against the previous component the updated Linux phone test failed its final pixel equality check. Against the corrected local build both targeted tests passed five repetitions, 10 checks in 36.6 seconds. Web type checking, targeted lint and formatting passed.

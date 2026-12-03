@@ -26,9 +26,21 @@ export function BackbonePlate({
   label: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const trace = useMemo(() => frameTrace(residues), [residues]);
+  useEffect(() => {
+    const element = surface.current;
+    if (!element || unavailable) return;
+    // Chromium can suppress the next button click after a fast touch drag.
+    // The model already consumes this movement through its pointer handler.
+    const consumeDrag = (event: TouchEvent) => {
+      if (drag.current && event.cancelable) event.preventDefault();
+    };
+    element.addEventListener("touchmove", consumeDrag, { passive: false });
+    return () => element.removeEventListener("touchmove", consumeDrag);
+  }, [unavailable]);
   useEffect(() => {
     const element = canvas.current;
     const context = element?.getContext("2d");
@@ -71,6 +83,7 @@ export function BackbonePlate({
         </p>
       ) : (
         <div
+          ref={surface}
           className="bb-orbit"
           role="application"
           aria-roledescription="molecular model"

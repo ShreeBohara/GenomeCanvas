@@ -137,7 +137,12 @@ export function exerciseStructures(edition: EditionName) {
   });
 
   test.describe("on a phone with reduced motion", () => {
-    test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, reducedMotion: "reduce" });
+    test.use({
+      viewport: { width: 375, height: 812 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "reduce",
+    });
     test("touch rotation changes the projected molecule and tapping reset restores it", async ({
       page,
     }) => {
@@ -145,8 +150,7 @@ export function exerciseStructures(edition: EditionName) {
       const plate = page.getByRole("application", { name: "Rotate predicted backbone" });
       await expect(plate).toBeVisible();
       const reset = page.getByRole("button", { name: "Reset", exact: true });
-      // Bring the controls on screen before starting the gesture. Scrolling between
-      // the drag and tap can leave Chromium's touch hit target one frame behind.
+      // Keep both touch targets visible without a page scroll during the gesture.
       await page.locator(".bb-plate").scrollIntoViewIfNeeded();
       await expect(reset).toBeInViewport({ ratio: 1 });
       const before = await drawn(page);
@@ -170,6 +174,41 @@ export function exerciseStructures(edition: EditionName) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         375,
       );
+    });
+    test("a native zoom tap activates once and a drag off the button leaves the model alone", async ({
+      page,
+    }) => {
+      await page.goto(`/p/${accession}`);
+      const orbit = page.getByRole("application", { name: "Rotate predicted backbone" });
+      const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
+      await orbit.waitFor();
+      await page.locator(".bb-plate").scrollIntoViewIfNeeded();
+      await expect(zoom).toBeInViewport({ ratio: 1 });
+      const original = await drawn(page);
+      await orbit.press("=");
+      await expect.poll(() => drawn(page)).not.toBe(original);
+      const once = await drawn(page);
+      await orbit.press("Home");
+      await expect.poll(() => drawn(page)).toBe(original);
+      await zoom.tap();
+      await expect.poll(() => drawn(page)).toBe(once);
+      const box = await zoom.boundingBox();
+      if (!box) throw new Error("Zoom control is unavailable");
+      const x = box.x + box.width / 2,
+        y = box.y + box.height / 2;
+      const session = await page.context().newCDPSession(page);
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y - 65 }],
+      });
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      // Keyboard zoom-out returns to the original only if the sweep never activated Zoom in.
+      await orbit.press("-");
+      await expect.poll(() => drawn(page)).toBe(original);
     });
   });
 
