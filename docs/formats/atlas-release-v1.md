@@ -25,6 +25,10 @@ vectors. Proteins without a position keep their row.
 | `groups` | `groups/0` | below |
 | `vectors` | `vectors-q8/0` | [`vectors-q8-v0.md`](vectors-q8-v0.md) |
 | `unplaced` | `unplaced/0` | below |
+| `structure-N` | `structure-index/1` | [Model identity, status and range](backbones-1.md) for up to 256 consecutive proteins |
+| `backbones` | `backbones/1` | [Exact C-alpha positions and residue confidence](backbones-1.md) |
+
+These last two entries first appear in editions with structure evidence. A saved edition that predates them still opens with its original evidence.
 
 ## manifest.json: `release/1`
 

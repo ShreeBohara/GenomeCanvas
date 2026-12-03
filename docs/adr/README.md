@@ -20,3 +20,4 @@ A decision changes by adding a new record that supersedes the old one.
 | [13](0013-the-first-command.md) | The first command: `focus`, validated against the release, carried in the address | Accepted |
 | [14](0014-test-a-sourced-trail-early.md) | Readable atlas, then one sourced walkthrough and an early reader test | Accepted |
 | [15](0015-retain-and-read-the-cited-edition.md) | Retain the cited edition and load its evidence first on a shared step | Accepted |
+| [16](0016-show-independent-alphafold-models.md) | Verify and show each AlphaFold model in its original frame | Accepted |

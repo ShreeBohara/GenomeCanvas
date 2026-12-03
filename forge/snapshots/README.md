@@ -21,10 +21,11 @@ uv run python -m forge sample select --release ../build/tables/full
 uv run python -m forge sample cut
 ```
 
-The only changes made to the source data are the selection of entries or rows
-and gzip compression with no timestamp.
+The tabular sources keep the selected entries or rows and use gzip with no timestamp where applicable. For AlphaFold DB the snapshot keeps the fields used by the reader, including every fragment of the selected proteins. Positions and confidence retain the precision of the deposited files. The supplemental snapshots for models retrieved individually live in `forge/derived/`. [Source inventory and regeneration commands](../../docs/build/reports/structure-input.md)
 
 ## Attribution and licences
+
+- **AlphaFold DB v6.** Predictions from Google DeepMind, with AlphaFold DB maintained by EMBL-EBI. The source models use UniProt 2025_03. The Forge reduces the atom records to C-alpha coordinates, local confidence and secondary structure for the atlas. Cite Jumper et al. (2021) and Fleming et al. (2025). [Source, citations and CC BY 4.0 licence](https://alphafold.ebi.ac.uk/download)
 
 - **UniProt.** Data from UniProtKB/Swiss-Prot release 2026_04 (4 November 2026),
   The UniProt Consortium, [www.uniprot.org](https://www.uniprot.org), licensed

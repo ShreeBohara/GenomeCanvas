@@ -1,6 +1,6 @@
 # 4. Mol* from npm, run headless, with MolViewSpec for export
 
-Status: Accepted, 2026-11-25
+Status: Accepted, 2026-11-25. [Decision 16](0016-show-independent-alphafold-models.md) supersedes the renderer choice for the first backbone viewer.
 
 ## Context
 
