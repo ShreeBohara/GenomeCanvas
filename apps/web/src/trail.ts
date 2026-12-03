@@ -26,6 +26,8 @@ type AtlasProfile = "atlas-sample" | "atlas-full";
 const REVIEWED_EDITIONS = new Map<string, AtlasProfile>([
   ["b52f02eab45187de26627f9f6903c92f405dad59da478a2cae387bc888a8e0ac", "atlas-sample"],
   ["0db0aa8867bda9d30f7e803de4d74df51a9b8246fa2a8431ebd949cf892dabae", "atlas-full"],
+  ["8934975dfcf9c337a16794a6558dd86ba278459a43381fd8539d2c4ed6a7c7f8", "atlas-sample"],
+  ["b47be3bb719da170935fbe122c7b0dfb2d7018f9c83921594600092d6af30d59", "atlas-full"],
 ]);
 
 const IDENTITIES = {
