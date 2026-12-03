@@ -1,6 +1,7 @@
 import type { Rejection } from "@genomecanvas/protocol";
 import { type AtlasMap, type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
 import { type ReactNode, useEffect, useRef } from "react";
+import { proteinPageHref } from "./atlas-search.js";
 import { formatCount, shortName } from "./format.js";
 import { rejectionText } from "./messages.js";
 
@@ -53,10 +54,7 @@ export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
         Curated by UniProt
       </span>
       <p>
-        <a
-          className="trail-entry"
-          href={`/p/${protein.accession}?edition=${map.manifest.sample ? "atlas-sample" : "atlas-full"}&release=${map.manifest.sha256}`}
-        >
+        <a className="trail-entry" href={proteinPageHref(protein.accession, map.manifest)}>
           Open protein page <span aria-hidden="true">→</span>
         </a>
       </p>

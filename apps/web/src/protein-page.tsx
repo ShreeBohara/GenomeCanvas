@@ -1,5 +1,6 @@
 import { useLocation, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { proteinPageHref } from "./atlas-search.js";
 import { ProteinPageReading } from "./protein-page-reading.js";
 import { type ProteinRecordResult, readProteinRecord } from "./protein-record.js";
 import { releaseBaseUrl } from "./use-release.js";
@@ -23,8 +24,9 @@ function RecordAtAddress({ accession, query }: { accession: string; query: strin
       (record) => {
         if (!controller.signal.aborted) setResult(record);
       },
-      (error: unknown) => {
-        if (!controller.signal.aborted) throw error;
+      () => {
+        if (!controller.signal.aborted)
+          setResult({ status: "refused", message: "This protein record could not be read." });
       },
     );
     return () => controller.abort();
@@ -50,6 +52,7 @@ function RecordAtAddress({ accession, query }: { accession: string; query: strin
         details={result.details}
         row={result.row}
         mapHref={mapHref}
+        editionHref={proteinPageHref(accession, result.map.manifest)}
       />
     );
   }

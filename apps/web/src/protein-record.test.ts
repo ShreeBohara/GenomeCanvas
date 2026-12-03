@@ -9,8 +9,10 @@ function fixture() {
   const { files } = fakeRelease((documents) => {
     documents.manifest.release = "atlas-sample";
     const rows = documents.proteins.rows as { gene_symbol: string | null }[];
-    rows[0].gene_symbol = rows[1].gene_symbol;
-    rows[2].gene_symbol = null;
+    const [first, second, third] = rows;
+    if (!first || !second || !third) throw new Error("Fixture needs three protein records");
+    first.gene_symbol = second.gene_symbol;
+    third.gene_symbol = null;
   });
   const manifest = files.get("manifest.json");
   if (!manifest) throw new Error("Missing test manifest");
@@ -79,6 +81,28 @@ describe("accession record links", () => {
     ] as const)
       expect((await readProteinRecord(accession, query, sample, { fetch })).status).toBe("refused");
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("requires a UniProt attribution and predicted map evidence", async () => {
+    for (const change of ["missing-source", "wrong-kind"]) {
+      const { files } = fakeRelease((documents) => {
+        documents.manifest.release = "atlas-sample";
+        if (change === "missing-source") {
+          const sources = documents.manifest.sources as Record<string, unknown>;
+          documents.manifest.sources = { hgnc: { ...(sources.uniprot as object), name: "HGNC" } };
+        } else {
+          const map = documents.manifest.map as Record<string, unknown>;
+          map.kind = "measured";
+        }
+      });
+      const result = await readProteinRecord("P04637", "", sample, { fetch: fakeFetch(files) });
+      expect(result).toMatchObject({
+        status: "refused",
+        message: expect.stringContaining(
+          change === "missing-source" ? "does not cite UniProt" : "damaged",
+        ),
+      });
+    }
   });
 
   it("identifies the searched sample and refuses other profiles, missing pins and damaged evidence", async () => {

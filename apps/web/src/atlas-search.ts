@@ -1,3 +1,4 @@
+import type { AtlasMap } from "@genomecanvas/query";
 import { type DevSearch, parseDevSearch } from "./dev-switches.js";
 import type { TrailSearch } from "./trail.js";
 
@@ -43,4 +44,15 @@ export function parseAtlasSearch(search: Record<string, unknown>): AtlasSearch {
       ? { focus: focus.slice(0, 16).map((v) => String(v).slice(0, 128)) }
       : {}),
   };
+}
+
+export function proteinPageHref(
+  accession: string,
+  manifest: Pick<AtlasMap["manifest"], "sample" | "sha256">,
+): string {
+  const query = writeSearch({
+    edition: manifest.sample ? "atlas-sample" : "atlas-full",
+    release: manifest.sha256,
+  });
+  return `/p/${encodeURIComponent(accession)}${query}`;
 }

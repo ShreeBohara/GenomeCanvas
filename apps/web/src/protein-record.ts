@@ -76,6 +76,13 @@ export async function readProteinRecord(
         status: "refused",
         message: "The release record belongs to a different atlas edition.",
       };
+    // The record attributes the canonical sequence to UniProt. The generic manifest
+    // parser verifies every listed source but cannot require this particular one.
+    if (!map.manifest.sources.some((source) => source.id === "uniprot"))
+      return {
+        status: "refused",
+        message: "This edition does not cite UniProt as a source for the protein record.",
+      };
     const details = await loadDetails(map, options);
     const row = rowOfAccession(details, accession);
     if (row === undefined) {
