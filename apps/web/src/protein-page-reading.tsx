@@ -1,21 +1,10 @@
 import { archivedManifestName } from "@genomecanvas/protocol";
-import { type AtlasMap, loadCuratedRecord, type ReleaseDetails } from "@genomecanvas/query";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { AtlasMap, ReleaseDetails } from "@genomecanvas/query";
+import { useEffect, useRef, useState } from "react";
 import { formatCount, shortName } from "./format.js";
+import { ProteinBiology } from "./protein-biology.js";
 import { compareLengths } from "./protein-length.js";
 import "./protein-page-reading.css";
-import { type AnnotationRead, ProteinAnnotations } from "./protein-annotations.js";
-
-const Structure = lazy(async () => {
-  try {
-    const module = await import("./protein-structure.js");
-    return { default: module.ProteinStructure };
-  } catch {
-    return {
-      default: () => <p className="pr-caption">The predicted structure could not be loaded.</p>,
-    };
-  }
-});
 
 interface ReadingProps {
   map: AtlasMap;
@@ -175,22 +164,6 @@ export function ProteinPageReading({ map, details, row, mapHref, editionHref }: 
     heading.current?.focus({ preventScroll: true });
   }, []);
   const protein = details.proteins[row];
-  const [annotations, setAnnotations] = useState<AnnotationRead>(null);
-  useEffect(() => {
-    if (!protein) return;
-    const controller = new AbortController();
-    void loadCuratedRecord(map.folder, map.manifest, row, protein.accession, {
-      signal: controller.signal,
-    }).then(
-      (value) => {
-        if (!controller.signal.aborted) setAnnotations(value ?? "historic");
-      },
-      () => {
-        if (!controller.signal.aborted) setAnnotations("failed");
-      },
-    );
-    return () => controller.abort();
-  }, [map, row, protein]);
   if (!protein) return null;
   const { manifest } = map;
   const unplaced = details.unplacedByRow.get(row);
@@ -256,21 +229,7 @@ export function ProteinPageReading({ map, details, row, mapHref, editionHref }: 
             Current UniProt entry <span aria-hidden="true">↗</span>
           </a>
         </header>
-        <ProteinAnnotations read={annotations} release={source?.version} />
-        <Suspense
-          fallback={
-            <p className="pr-caption" role="status">
-              Reading the structure evidence…
-            </p>
-          }
-        >
-          <Structure
-            map={map}
-            protein={protein}
-            row={row}
-            annotations={typeof annotations === "object" ? annotations : null}
-          />
-        </Suspense>
+        <ProteinBiology map={map} protein={protein} row={row} release={source?.version} />
         <div className="pr-observations">
           <LengthComparison details={details} length={protein.length} sample={manifest.sample} />
           <section className="pr-position" aria-labelledby="pr-map-title">

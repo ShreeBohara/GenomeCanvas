@@ -326,6 +326,9 @@ export function exerciseStructures(edition: EditionName) {
     await page.getByText("Locate a curated sequence feature", { exact: true }).click();
     await expect(page.getByText(/Its residue numbers cannot be matched/)).toBeVisible();
     await expect(page.getByLabel(/^Feature within residues/)).toHaveCount(0);
+    await page.getByText(/^Sequence features \(/).click();
+    await page.getByText(/^DNA-binding region \(/).click();
+    await expect(page.getByRole("button", { name: /Show on predicted structure/ })).toHaveCount(0);
     await expect(page.getByRole("img", { name: /Predicted alpha-carbon trace/ })).toBeVisible();
   });
 

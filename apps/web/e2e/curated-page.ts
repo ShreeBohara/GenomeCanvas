@@ -68,6 +68,75 @@ function record(edition: EditionName, accession: string) {
 const p53 = "P04637";
 
 export function exerciseAnnotations(edition: EditionName) {
+  const examples: [string, string, number][] = [
+    ["A0A075B6H7", "disulfide bond", 2],
+    edition === "atlas-sample" ? ["O60716", "cross-link", 1] : ["P01023", "cross-link", 2],
+  ];
+  for (const [accession, type, sites] of examples) {
+    test(`the feature list marks only the annotated ${type} residues for ${accession}`, async ({
+      page,
+    }) => {
+      const { row } = record(edition, accession);
+      const feature = row.features.find(
+        (f) =>
+          f.type === type &&
+          f.begin !== undefined &&
+          f.end !== undefined &&
+          f.begin_status === "certain" &&
+          f.end_status === "certain" &&
+          !f.location_sequence &&
+          (sites === 2 ? f.begin !== f.end : f.begin === f.end),
+      );
+      if (!feature) throw Error("Expected a source-annotated bond for this protein");
+      // Count the actual paths sent to the canvas. Two arc calls inside one
+      // stroked path would silently draw a connector, so count separate strokes too.
+      await page.addInitScript(() => {
+        const ctx = CanvasRenderingContext2D.prototype;
+        const originalArc = ctx.arc,
+          originalLine = ctx.lineTo,
+          originalStroke = ctx.stroke,
+          originalImage = ctx.putImageData;
+        ctx.putImageData = function (...args: unknown[]) {
+          this.canvas.dataset.marks = "";
+          return Reflect.apply(originalImage, this, args);
+        };
+        ctx.arc = function (...args) {
+          if (this.strokeStyle === "#d63295") this.canvas.dataset.marks += "ring ";
+          return originalArc.apply(this, args);
+        };
+        ctx.lineTo = function (...args) {
+          if (this.strokeStyle === "#d63295") this.canvas.dataset.marks += "line ";
+          return originalLine.apply(this, args);
+        };
+        ctx.stroke = function (...args: unknown[]) {
+          if (this.strokeStyle === "#d63295") this.canvas.dataset.marks += "stroke ";
+          return Reflect.apply(originalStroke, this, args);
+        };
+      });
+      await page.goto(`/p/${accession}`);
+      await page.getByText(/^Sequence features \(/).click();
+      const annotations = page.getByRole("region", { name: "Function and annotations" });
+      await annotations
+        .locator("summary")
+        .filter({ hasText: new RegExp(`^${type} \\(`) })
+        .click();
+      const label = sites === 2 ? `${feature.begin} and ${feature.end}` : String(feature.begin);
+      const item = annotations
+        .locator(".an-list > li")
+        .filter({ has: page.getByText(label, { exact: true }) })
+        .first();
+      await item.getByRole("button", { name: "Show on predicted structure" }).click();
+      await expect(page.getByRole("heading", { name: "Predicted structure" })).toBeFocused();
+      await expect(page.getByRole("status").filter({ hasText: "Marked in magenta" })).toContainText(
+        label,
+      );
+      await expect(page.locator(".bb-plate canvas")).toHaveAttribute(
+        "data-marks",
+        "ring stroke ".repeat(sites),
+      );
+    });
+  }
+
   test("the verified protein renders before its independent UniProt range and offers its source wording and references", async ({
     page,
   }) => {
@@ -199,6 +268,37 @@ export function exerciseAnnotations(edition: EditionName) {
         await expect(page.getByText(/^Marked in magenta/)).toBeVisible();
       } else await expect(page.getByText(/^Marked in magenta/)).toHaveCount(0);
     }
+    const first = models[0],
+      second = models[1];
+    if (!first || !second) throw Error("Missing model pieces");
+    const outside = row.features.find(
+      (f) =>
+        f.begin !== undefined &&
+        f.end !== undefined &&
+        !f.location_sequence &&
+        f.begin_status === "certain" &&
+        f.end_status === "certain" &&
+        first.start <= f.begin &&
+        f.end < second.start,
+    );
+    if (!outside) throw Error("Missing exact feature unique to the first piece");
+    const label =
+      outside.begin === outside.end ? String(outside.begin) : `${outside.begin}–${outside.end}`;
+    await page.getByText(/^Sequence features \(/).click();
+    const annotations = page.getByRole("region", { name: "Function and annotations" });
+    await annotations
+      .locator("summary")
+      .filter({ hasText: new RegExp(`^${outside.type} \\(`) })
+      .click();
+    await annotations
+      .getByRole("button", {
+        name: `Show on predicted structure: ${outside.type}, ${label}`,
+        exact: true,
+      })
+      .first()
+      .click();
+    await expect(page.getByLabel("Model fragment")).toHaveValue(String(first.fragment));
+    await expect(page.getByText(/^Marked in magenta/)).toContainText(label);
   });
 
   test("a damaged protein annotation range fails closed while the record and structure remain available", async ({

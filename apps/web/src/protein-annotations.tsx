@@ -1,11 +1,13 @@
 import type { CuratedRecord } from "@genomecanvas/query";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { formatCount } from "./format.js";
 import "./protein-annotations.css";
+import { type SequenceFeature as Feature, featurePositions } from "./protein-feature.js";
+import type { ProteinModelReading } from "./use-protein-model.js";
 
 export type AnnotationRead = CuratedRecord | "historic" | "failed" | null;
 type Evidence = CuratedRecord["comments"][number]["evidence"];
-type Feature = CuratedRecord["features"][number];
+type FeatureLocator = ProteinModelReading["locator"];
 
 function Disclosure({
   label,
@@ -69,18 +71,13 @@ function Citations({ items }: { items: Evidence }) {
   );
 }
 
-function endpoint(p: Feature["begin"]): string {
-  if (p.value === null)
-    return p.qualifier === "unknown" ? "unknown" : `position unspecified (${p.qualifier})`;
-  if (p.qualifier === "certain") return String(p.value);
-  return p.qualifier === "uncertain" ? `${p.value} (uncertain)` : `${p.qualifier} ${p.value}`;
-}
-export function featurePositions(feature: Feature): string {
-  const begin = endpoint(feature.begin),
-    end = endpoint(feature.end);
-  return begin === end ? begin : `${begin}–${end}`;
-}
-function Features({ features }: { features: CuratedRecord["features"] }) {
+function Features({
+  features,
+  locator,
+}: {
+  features: CuratedRecord["features"];
+  locator: FeatureLocator;
+}) {
   const groups = new Map<string, Feature[]>();
   for (const row of features) {
     const group = groups.get(row.type);
@@ -93,29 +90,42 @@ function Features({ features }: { features: CuratedRecord["features"] }) {
         <Disclosure key={type} label={`${type} (${formatCount(rows.length)})`}>
           {() => (
             <ul className="an-list">
-              {rows.map((f) => (
-                <li key={f.ordinal}>
-                  <strong>{featurePositions(f)}</strong> · {f.sequence ?? "Canonical sequence"}
-                  {f.id && <> · {f.id}</>}
-                  {f.description && <p>{f.description}</p>}
-                  {f.original && <p>Original residues · {f.original}</p>}
-                  {!!f.variation.length && <p>Alternative residues · {f.variation.join(", ")}</p>}
-                  {(f.ligand || f.ligandId || f.ligandNote || f.ligandLabel) && (
-                    <p>
-                      Ligand ·{" "}
-                      {[f.ligand, f.ligandId, f.ligandLabel, f.ligandNote]
-                        .filter(Boolean)
-                        .join(" · ")}{" "}
-                    </p>
-                  )}
-                  {(f.ligandPart || f.ligandPartId) && (
-                    <p>
-                      Ligand part · {[f.ligandPart, f.ligandPartId].filter(Boolean).join(" · ")}
-                    </p>
-                  )}
-                  <Citations items={f.evidence} />
-                </li>
-              ))}
+              {rows.map((f) => {
+                const fragment = locator.featureFragment(f);
+                return (
+                  <li key={f.ordinal}>
+                    <strong>{featurePositions(f)}</strong> · {f.sequence ?? "Canonical sequence"}
+                    {f.id && <> · {f.id}</>}
+                    {f.description && <p>{f.description}</p>}
+                    {f.original && <p>Original residues · {f.original}</p>}
+                    {!!f.variation.length && <p>Alternative residues · {f.variation.join(", ")}</p>}
+                    {(f.ligand || f.ligandId || f.ligandNote || f.ligandLabel) && (
+                      <p>
+                        Ligand ·{" "}
+                        {[f.ligand, f.ligandId, f.ligandLabel, f.ligandNote]
+                          .filter(Boolean)
+                          .join(" · ")}{" "}
+                      </p>
+                    )}
+                    {(f.ligandPart || f.ligandPartId) && (
+                      <p>
+                        Ligand part · {[f.ligandPart, f.ligandPartId].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                    {fragment !== undefined && (
+                      <button
+                        className="an-locate"
+                        aria-label={`Show on predicted structure: ${f.type}, ${featurePositions(f)}`}
+                        type="button"
+                        onClick={() => locator.locateFeature(f)}
+                      >
+                        Show on predicted structure
+                      </button>
+                    )}
+                    <Citations items={f.evidence} />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Disclosure>
@@ -142,10 +152,12 @@ function gap(subject: string) {
     <p className="pr-caption">UniProt recorded no {subject} for this protein in this edition.</p>
   );
 }
-export function ProteinAnnotations({
+export const ProteinAnnotations = memo(function ProteinAnnotations({
   read,
   release,
+  locator,
 }: {
+  locator: FeatureLocator;
   read: AnnotationRead;
   release: string | undefined;
 }) {
@@ -280,7 +292,7 @@ export function ProteinAnnotations({
             >
               {() =>
                 record.features.length ? (
-                  <Features features={record.features} />
+                  <Features features={record.features} locator={locator} />
                 ) : (
                   gap("sequence features")
                 )
@@ -291,4 +303,4 @@ export function ProteinAnnotations({
       </div>
     </section>
   );
-}
+});

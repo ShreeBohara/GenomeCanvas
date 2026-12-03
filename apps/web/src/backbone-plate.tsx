@@ -2,6 +2,7 @@ import type { StructureCommand, StructureView } from "@genomecanvas/protocol";
 import type { BackboneResidue } from "@genomecanvas/query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { drawTrace, frameTrace } from "./backbone-drawing.js";
+import type { FeatureMark } from "./protein-feature.js";
 
 const keys: Readonly<Record<string, StructureCommand>> = {
   ArrowLeft: { type: "rotate", horizontal: -0.23, vertical: 0 },
@@ -25,7 +26,7 @@ export function BackbonePlate({
   view: StructureView;
   issue: (command: StructureCommand) => void;
   label: string;
-  highlight: { begin: number; end: number } | null;
+  highlight: FeatureMark | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLDivElement>(null);

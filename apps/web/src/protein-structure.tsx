@@ -1,23 +1,18 @@
-import {
-  initialStructureView,
-  reduceStructure,
-  type StructureCommand,
-} from "@genomecanvas/protocol";
+import type { initialStructureView, StructureCommand } from "@genomecanvas/protocol";
 import {
   type AtlasMap,
   type BackboneModel,
   type BackboneResidue,
   type CuratedRecord,
   loadBackbone,
-  loadStructureRecord,
-  type ProteinRecord,
   type StructureRecord,
 } from "@genomecanvas/query";
 import { useEffect, useMemo, useState } from "react";
 import { BANDS, confidenceStrip } from "./backbone-drawing.js";
 import { BackbonePlate } from "./backbone-plate.js";
 import { formatCount } from "./format.js";
-import { featurePositions } from "./protein-annotations.js";
+import { featurePositions, hasBondEndpoints, modelMark } from "./protein-feature.js";
+import type { ProteinModelReading } from "./use-protein-model.js";
 import "./protein-structure.css";
 
 type ModelRecord = Extract<StructureRecord, { models: readonly BackboneModel[] }>;
@@ -88,27 +83,11 @@ function ModelReading({
     [read],
   );
   const features = useMemo(
-    () =>
-      model.sequenceMatch
-        ? (annotations?.features.filter(
-            (f) =>
-              f.sequence === null &&
-              f.begin.qualifier === "certain" &&
-              f.end.qualifier === "certain" &&
-              f.begin.value !== null &&
-              f.end.value !== null &&
-              f.begin.value <= f.end.value &&
-              f.begin.value >= model.start &&
-              f.end.value <= model.end,
-          ) ?? [])
-        : [],
-    [annotations, model],
+    () => annotations?.features.filter((f) => modelMark(f, model)) ?? [],
+    [model, annotations],
   );
   const feature = features.find((f) => f.ordinal === view.feature);
-  const highlight =
-    feature && feature.begin.value !== null && feature.end.value !== null
-      ? { begin: feature.begin.value - model.start, end: feature.end.value - model.start }
-      : null;
+  const highlight = feature ? modelMark(feature, model) : null;
   if (!read)
     return (
       <p role="status" className="bb-message">
@@ -125,6 +104,16 @@ function ModelReading({
   return (
     <>
       {!model.sequenceMatch && <p className="bb-mismatch">{model.sequenceNote}</p>}
+      {feature && (
+        <p role="status" className="bb-feature-status">
+          Marked in magenta · {feature.type} ·{" "}
+          {feature.begin.value === feature.end.value ? "residue" : "residues"}{" "}
+          {featurePositions(feature)}.{" "}
+          {hasBondEndpoints(feature)
+            ? "Rings identify the annotated residues on the predicted backbone. The bond geometry is unknown here."
+            : "The mark follows the predicted backbone, including buried residues."}
+        </p>
+      )}
       <div className="bb-spread">
         <div>
           <BackbonePlate
@@ -181,12 +170,6 @@ function ModelReading({
                     </option>
                   ))}
                 </select>
-                {feature && (
-                  <p role="status">
-                    Marked in magenta · {feature.type} · residues {featurePositions(feature)}. The
-                    mark follows the predicted backbone, including buried residues.
-                  </p>
-                )}
                 <p>
                   Only canonical features with exact positions entirely inside this model are
                   listed.
@@ -225,16 +208,15 @@ function Models({
   record,
   map,
   annotations,
+  view,
+  issue,
 }: {
   record: ModelRecord;
   map: AtlasMap;
   annotations: CuratedRecord | null;
+  view: ProteinModelReading["view"];
+  issue: ProteinModelReading["issue"];
 }) {
-  const initial = record.models[0];
-  const [view, setView] = useState(() => initialStructureView(initial?.fragment ?? 0));
-  const fragments = useMemo(() => record.models.map((model) => model.fragment), [record.models]);
-  const issue = (command: StructureCommand) =>
-    setView((current) => reduceStructure(current, command, fragments));
   const model = record.models.find((candidate) => candidate.fragment === view.fragment);
   if (!model) return null;
   return (
@@ -278,42 +260,29 @@ function Models({
 
 export function ProteinStructure({
   map,
-  protein,
-  row,
+  reading,
   annotations,
+  accession,
 }: {
   map: AtlasMap;
+  reading: ProteinModelReading;
   annotations: CuratedRecord | null;
-  protein: ProteinRecord;
-  row: number;
+  accession: string;
 }) {
-  const [read, setRead] = useState<Read<StructureRecord>>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadStructureRecord(map.folder, map.manifest, row, protein, {
-      signal: controller.signal,
-    }).then(
-      (value) => {
-        if (!controller.signal.aborted) setRead({ value });
-      },
-      () => {
-        if (!controller.signal.aborted) setRead({ error: true });
-      },
-    );
-    return () => controller.abort();
-  }, [map, protein, row]);
-  const record = read && "value" in read ? read.value : null;
+  const { read, record, view, issue } = reading;
   const source = record && "source" in record ? record.source : null;
   return (
     <section className="bb-section" aria-labelledby="bb-title">
       <header className="bb-header">
-        <h2 id="bb-title">Predicted structure</h2>
+        <h2 tabIndex={-1} id="bb-title">
+          Predicted structure
+        </h2>
         {source && (
           <p>
             <a
               href={
                 record?.status === "single"
-                  ? `https://alphafold.ebi.ac.uk/entry/${protein.accession}`
+                  ? `https://alphafold.ebi.ac.uk/entry/${accession}`
                   : "https://alphafold.ebi.ac.uk/download"
               }
               target="_blank"
@@ -348,7 +317,7 @@ export function ProteinStructure({
         </div>
       )}
       {record && "models" in record && (
-        <Models record={record} map={map} annotations={annotations} />
+        <Models record={record} map={map} annotations={annotations} view={view} issue={issue} />
       )}
     </section>
   );

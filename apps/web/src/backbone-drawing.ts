@@ -1,5 +1,6 @@
 import type { StructureView } from "@genomecanvas/protocol";
 import { type BackboneResidue, confidenceBand } from "@genomecanvas/query";
+import type { FeatureMark } from "./protein-feature.js";
 
 export const BANDS = [
   { label: "Very high", colour: "#417cf5" },
@@ -83,7 +84,7 @@ export function drawTrace(
   view: StructureView,
   width: number,
   height: number,
-  highlight: { begin: number; end: number } | null = null,
+  highlight: FeatureMark | null = null,
 ) {
   const w = context.canvas.width,
     h = context.canvas.height;
@@ -169,7 +170,14 @@ export function drawTrace(
     context.lineCap = "round";
     context.lineJoin = "round";
     context.beginPath();
-    if (highlight.begin === highlight.end) {
+    if (highlight.endpointsOnly && highlight.begin !== highlight.end) {
+      const last = points[highlight.end * 2];
+      if (!last) return;
+      context.arc(first.x, first.y, 5 * ratio, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.arc(last.x, last.y, 5 * ratio, 0, Math.PI * 2);
+    } else if (highlight.begin === highlight.end) {
       context.arc(first.x, first.y, 5 * ratio, 0, Math.PI * 2);
     } else {
       context.moveTo(first.x, first.y);
