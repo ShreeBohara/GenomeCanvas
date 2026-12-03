@@ -17,3 +17,5 @@
 .bb-mapping label { display: block; margin: .7rem 0 .4rem; }
 .bb-mapping select { width: min(100%, 42rem); color: var(--gc-text); background: var(--gc-surface); border: 1px solid var(--gc-border); padding: .55rem; }
 .bb-mapping p { margin: .5rem 0; font-size: .84rem; color: var(--gc-text-muted); }
+.an-scope { max-width: 35ch; margin-top: .6rem; font-size: .84rem; line-height: 1.5; color: var(--gc-text-muted); }
+.an-body .an-origin { margin: .2rem 0 .8rem; }

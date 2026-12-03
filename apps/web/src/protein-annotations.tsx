@@ -7,12 +7,29 @@ export type AnnotationRead = CuratedRecord | "historic" | "failed" | null;
 type Evidence = CuratedRecord["comments"][number]["evidence"];
 type Feature = CuratedRecord["features"][number];
 
-function Disclosure({ label, children }: { label: string; children: () => ReactNode }) {
+function Disclosure({
+  label,
+  children,
+  sourceHref,
+}: {
+  label: string;
+  children: () => ReactNode;
+  sourceHref?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{label}</summary>
-      {open && children()}
+      {open && (
+        <>
+          {children()}
+          {sourceHref && (
+            <a className="an-origin" href={sourceHref}>
+              Archived UniProt entry ↗
+            </a>
+          )}
+        </>
+      )}
     </details>
   );
 }
@@ -135,7 +152,11 @@ export function ProteinAnnotations({
   const record = typeof read === "object" ? read : null;
   const functions = record?.comments.filter((r) => r.type === "function") ?? [];
   const first = functions[0];
-  const lead = first?.text.match(/^.*?[.!?](?=\s+[A-Z]|$)/s)?.[0] ?? first?.text;
+  const sentence = first?.text.match(/^.*?[.!?](?=\s+[A-Z]|$)/s)?.[0] ?? first?.text;
+  const lead = sentence?.replace(/ \(PubMed:\d+(?:, PubMed:\d+)*\)\.$/, ".");
+  const sourceHref = record
+    ? `https://rest.uniprot.org/unisave/${record.accession}?format=txt&versions=${record.version}`
+    : undefined;
   const locationNotes = record?.comments.filter((r) => r.type === "subcellular location") ?? [];
   return (
     <section className="an-section" aria-labelledby="an-title">
@@ -143,12 +164,14 @@ export function ProteinAnnotations({
         <p className="pr-kicker">Curated by UniProt</p>
         <h2 id="an-title">Function and annotations</h2>
         {record && (
-          <a
-            className="an-origin"
-            href={`https://www.ebi.ac.uk/Tools/dbfetch/dbfetch?db=unisave&id=${record.accession}.${record.version}&format=uniprot&style=raw`}
-          >
+          <a className="an-origin" href={sourceHref}>
             UniProt {release} · Entry version {record.version} ↗
           </a>
+        )}
+        {record && (
+          <p className="an-scope">
+            Annotations may cite experiments, sequence similarity or computational predictions.
+          </p>
         )}
       </div>
       <div className="an-body">
@@ -167,7 +190,7 @@ export function ProteinAnnotations({
                 {first.molecule && <strong>{first.molecule}</strong>}
                 <p>{lead}</p>
                 {first.text !== lead || functions.length > 1 ? (
-                  <Disclosure label="Read complete function and evidence">
+                  <Disclosure sourceHref={sourceHref} label="Read complete function and evidence">
                     {() => <Comments rows={functions} />}
                   </Disclosure>
                 ) : (
@@ -177,7 +200,7 @@ export function ProteinAnnotations({
             ) : (
               gap("function statement")
             )}
-            <Disclosure label="Subcellular location">
+            <Disclosure sourceHref={sourceHref} label="Subcellular location">
               {() => (
                 <>
                   {!record.locations.length && !locationNotes.length && gap("subcellular location")}
@@ -192,7 +215,7 @@ export function ProteinAnnotations({
                 </>
               )}
             </Disclosure>
-            <Disclosure label="Disease involvement">
+            <Disclosure sourceHref={sourceHref} label="Disease involvement">
               {() => (
                 <>
                   {!record.diseases.length && gap("disease involvement")}
@@ -229,7 +252,10 @@ export function ProteinAnnotations({
                 </>
               )}
             </Disclosure>
-            <Disclosure label={`Keywords (${formatCount(record.keywords.length)})`}>
+            <Disclosure
+              sourceHref={sourceHref}
+              label={`Keywords (${formatCount(record.keywords.length)})`}
+            >
               {() =>
                 record.keywords.length ? (
                   <ul className="an-list">
@@ -248,7 +274,10 @@ export function ProteinAnnotations({
                 )
               }
             </Disclosure>
-            <Disclosure label={`Sequence features (${formatCount(record.features.length)})`}>
+            <Disclosure
+              sourceHref={sourceHref}
+              label={`Sequence features (${formatCount(record.features.length)})`}
+            >
               {() =>
                 record.features.length ? (
                   <Features features={record.features} />
