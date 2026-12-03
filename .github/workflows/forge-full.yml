@@ -42,14 +42,24 @@ jobs:
       - name: Fetch and verify the pinned AlphaFold archive
         run: |
           uv run --frozen python - <<'PY'
+          from dataclasses import replace
           from pathlib import Path
           from time import monotonic
+          from urllib.error import URLError
           from forge.pipeline.fetch import fetch_pinned
           from forge.pipeline.lock import read_lock
 
           source = read_lock().artifact("alphafold_human_structures").variant("full")
           start = monotonic()
-          fetch_pinned(source, Path("../build/forge-cache/downloads"), "AlphaFold DB v6")
+          cache = Path("../build/forge-cache/downloads")
+          try:
+              fetch_pinned(source, cache, "AlphaFold DB v6")
+          except URLError as error:
+              # This immutable mirror holds the original tar; the lock still controls its size and hash.
+              mirror = ("https://huggingface.co/datasets/LiteFold/AlphaFoldDB/resolve/"
+                        "d02cdd13bd2903a31ac7eb3341110164f157e109/latest/UP000005640_9606_HUMAN_v6.tar")
+              print(f"AlphaFold archive host unavailable ({error}); checking the pinned mirror", flush=True)
+              fetch_pinned(replace(source, url=mirror), cache, "AlphaFold DB v6 mirror")
           print(f"Verified AlphaFold archive: {source.bytes:,} bytes in {monotonic()-start:.1f} s")
           PY
       - name: Build
