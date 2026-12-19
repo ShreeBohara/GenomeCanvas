@@ -86,6 +86,9 @@ export interface FrameMeasurement {
   readonly medianFrameMs: number;
   /** Median time to draw one frame and wait for the GPU to finish it. */
   readonly medianRenderMs: number;
+  /** The same, for the slowest 1% of frames: what pacing at the display's rate can hide. */
+  readonly p99RenderMs: number;
+  readonly maxRenderMs: number;
   readonly p99FrameMs: number;
   readonly maxFrameMs: number;
   readonly onePercentLowFps: number;
@@ -647,6 +650,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       });
       const sorted = [...frameTimes].sort((a, b) => a - b);
       const slow = sorted.slice(-Math.max(1, Math.ceil(frameTimes.length * 0.01)));
+      const renders = [...renderTimes].sort((a, b) => a - b);
       if (moving && !disposed) {
         camera = initial;
         requestRender();
@@ -662,6 +666,8 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         frames: renderTimes.length,
         medianFrameMs: median(frameTimes),
         medianRenderMs: median(renderTimes),
+        p99RenderMs: renders[Math.ceil(renders.length * 0.99) - 1] ?? 0,
+        maxRenderMs: renders.at(-1) ?? 0,
         counters: last,
       };
     },
