@@ -66,7 +66,7 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 
 **The interface phase, from 2026-12-19.** The owner asked for the interface to become modern, unique and interactive, and handed the lead role to Claude (section 9). An independent review measured what was wrong ([pictures](docs/build/visuals/interface-before/README.md)). [Decision 18](docs/adr/0018-an-instrument-with-a-loupe.md) chose the direction from three prototypes ([pictures](docs/build/visuals/interface-direction/README.md)): an instrument whose map fills the window, a loupe that names the proteins under it, and a protein page set as a plate. The steps, each with its work order in `docs/build/briefs/`:
 
-1. **Readable region names** (`region-names`): verified and merged on 2026-12-19 ([record](docs/build/STATUS.md#readable-region-names-2026-12-19)). In the full edition 117 of the 135 groups have a name; no name is shared or broad. **A map engine that answers the hand and survives the device** (`map-engine`): running.
+1. **Readable region names** (`region-names`): verified and merged on 2026-12-19 ([record](docs/build/STATUS.md#readable-region-names-2026-12-19)). In the full edition 117 of the 135 groups have a name; no name is shared or broad. **A map engine that answers the hand and survives the device** (`map-engine`): section A, the mechanisms the map screen builds on, verified and merged on 2026-12-19 (`89d19c6`); the measurements are still running.
 2. **The interface's foundation** (`interface-foundation`): typefaces, tokens, the frame and shared pieces.
 3. **The map screen** (`map-screen`) and **the protein page** (`protein-page-design`), in parallel.
 4. **The loupe** (`loupe`), which replaces "Compare shapes".
@@ -215,7 +215,7 @@ On 2026-12-02 the owner approved one public staging deployment of the 200-protei
 
 ## 11. Handoff
 
-**Interface phase, 2026-12-19.** Section 4 lists the steps. Region names are merged. The map-engine and foundation workers are running in their own worktrees. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
+**Interface phase, 2026-12-19.** Section 4 lists the steps. Region names and the engine's section A are merged and pushed. The engine's measurements and the foundation are being built in their own worktrees. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
 
 Start with sections 3 and 4 and the [December 3 verification record](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). Run `corepack pnpm dev:full` for the p53 neighbourhood in the recording. The offline sample has a different neighbourhood. The owner is arranging reader and biologist feedback and will say when the staging secrets are ready.
 
