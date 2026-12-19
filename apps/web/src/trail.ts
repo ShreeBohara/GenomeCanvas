@@ -31,6 +31,8 @@ const REVIEWED_EDITIONS = new Map<string, AtlasProfile>([
   ["37c17c619491dac001728619889f9a89d8e855bd8a153bee688b99a60095705a", "atlas-full"],
   ["73feecd173e6f1b19bbb089f8134ecd261079a71f91ab007d95520a4c780e192", "atlas-full"],
   ["c6b5094907ca0fbb8735e6a424d5b73f01e02dea4cfedb8ac3ff3da0bd240ea7", "atlas-sample"],
+  ["c5274958502166355c1065a965ca7cf15729d6cdaa6034b1080ede9098cf89ed", "atlas-sample"],
+  ["4cbb0fcd01b9f91d37c963d2843622b977c793d91df9b89791a61c0a4a18504f", "atlas-full"],
 ]);
 
 const IDENTITIES = {
