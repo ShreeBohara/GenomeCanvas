@@ -1,5 +1,7 @@
 // The names of the tokens code needs to read at run time. The values live only in tokens.css.
 
+export { AA_MARK, AA_TEXT, contrast, luminance } from "./contrast.js";
+export { readTokenSheet, type TokenSheet } from "./token-sheet.js";
 export {
   type ClosestPair,
   chroma,
@@ -30,6 +32,21 @@ export const CLASS_IDS = [
 
 /** The two classes that name no kind of protein, and so are grey. */
 export const NEUTRAL_CLASS_IDS: readonly string[] = ["other", "not_classified"];
+
+/** Text colours, and the surfaces any of them may sit on. Each pair must reach AA in both themes. */
+export const TEXT_TOKENS = ["--gc-text", "--gc-text-muted", "--gc-accent"] as const;
+export const SURFACE_TOKENS = ["--gc-bg", "--gc-surface", "--gc-surface-hover"] as const;
+
+/** Text the app sets on something other than a surface: ink buttons and the structure plate. */
+export const OTHER_TEXT_PAIRS: readonly (readonly [text: string, surface: string])[] = [
+  ["--gc-on-accent", "--gc-accent"],
+  ["--gc-plate-text", "--gc-plate-light"],
+  ["--gc-plate-text-muted", "--gc-plate-light"],
+  ["--gc-plate-text", "--gc-plate-control-hover"],
+];
+
+/** Marks that are not text but must still be seen at 3:1: focus rings and the edges of controls. */
+export const MARK_TOKENS = ["--gc-focus", "--gc-control-border"] as const;
 
 export const POINT_OUTLINE_TOKEN = "--gc-point-outline";
 export const POINT_HIGHLIGHT_TOKEN = "--gc-point-highlight";
