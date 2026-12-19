@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4173;
+// A worktree running beside another sets GC_PREVIEW_PORT, so its tests can never
+// reuse a server that is serving a different checkout's build.
+const PORT = Number(process.env.GC_PREVIEW_PORT ?? 4173);
 
 export default defineConfig({
   testDir: "e2e",

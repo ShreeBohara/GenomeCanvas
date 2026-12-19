@@ -29,6 +29,8 @@ export default defineConfig({
     // The engine chunk is over Vite's default warning size; it is budgeted on its own.
     chunkSizeWarningLimit: 600,
   },
-  server: { port: 5173, strictPort: true },
-  preview: { port: 4173, strictPort: true },
+  // Parallel worktrees on one machine each need their own ports: a second server on a
+  // taken port must fail, never quietly answer for another checkout.
+  server: { port: Number(process.env.GC_DEV_PORT ?? 5173), strictPort: true },
+  preview: { port: Number(process.env.GC_PREVIEW_PORT ?? 4173), strictPort: true },
 });
