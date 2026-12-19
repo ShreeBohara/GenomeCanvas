@@ -2,6 +2,13 @@
 <html lang="en">
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      // A theme the reader picked applies before the first paint (src/theme.ts keeps it).
+      try {
+        var kept = localStorage.getItem("gc-theme");
+        if (kept === "light" || kept === "dark") document.documentElement.dataset.theme = kept;
+      } catch (refused) {}
+    </script>
     <!-- atlas-head -->
     <meta charset="utf-8" />
     <meta name="description" content="Explore the human proteome by sequence similarity. Find a protein, inspect its evidence and trace each entry to its source." />
