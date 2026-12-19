@@ -1,6 +1,8 @@
-import { useLocation, useParams, useRouter } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { Find } from "./find.js";
 import { shortName } from "./format.js";
+import { BackToMap, Frame } from "./frame.js";
 import { proteinPageTitle } from "./protein-page-title.js";
 import { proteinPageHref } from "./atlas-search.js";
 import { ProteinPageReading } from "./protein-page-reading.js";
@@ -18,6 +20,7 @@ export function ProteinPage() {
 
 function RecordAtAddress({ accession, query }: { accession: string; query: string }) {
   const router = useRouter();
+  const navigate = useNavigate();
   const [result, setResult] = useState<ProteinRecordResult | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -52,32 +55,52 @@ function RecordAtAddress({ accession, query }: { accession: string; query: strin
   }, [accession, result]);
 
   if (result?.status === "ready") {
+    const { map, details, row } = result;
     const mapHref = router.buildLocation({ to: "/", search: { focus: accession } }).href;
     return (
-      <ProteinPageReading
-        map={result.map}
-        details={result.details}
-        row={result.row}
-        mapHref={mapHref}
-        editionHref={proteinPageHref(accession, result.map.manifest)}
-      />
+      <Frame
+        variant="page"
+        skipLabel="Skip to the protein record"
+        mainClassName="pr-page"
+        back={<BackToMap href={mapHref}>Find in current atlas</BackToMap>}
+        search={
+          <Find
+            details={details}
+            categoryLabels={map.manifest.categories.map((c) => c.label)}
+            onChoose={(chosen) => {
+              // As on the map, a chosen protein is shown on the map.
+              const protein = details.proteins[chosen];
+              if (protein) void navigate({ to: "/", search: { focus: protein.accession } });
+            }}
+          />
+        }
+      >
+        <ProteinPageReading
+          map={map}
+          details={details}
+          row={row}
+          editionHref={proteinPageHref(accession, map.manifest)}
+        />
+      </Frame>
     );
   }
   return (
-    <main className="atlas-status">
-      {result === null ? (
-        <p role="status">Reading the protein record…</p>
-      ) : (
-        <>
-          <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold">
-            Protein record unavailable
-          </h1>
-          <p role="alert">{result.message}</p>
-        </>
-      )}
-      <a className="underline" href="/">
-        Return to current atlas
-      </a>
-    </main>
+    <Frame variant="page" skipLabel="Skip to the protein record">
+      <div className="atlas-status">
+        {result === null ? (
+          <p role="status">Reading the protein record…</p>
+        ) : (
+          <>
+            <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold">
+              Protein record unavailable
+            </h1>
+            <p role="alert">{result.message}</p>
+          </>
+        )}
+        <a className="underline" href="/">
+          Return to current atlas
+        </a>
+      </div>
+    </Frame>
   );
 }

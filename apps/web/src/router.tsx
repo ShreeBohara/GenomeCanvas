@@ -7,17 +7,20 @@ import {
 } from "@tanstack/react-router";
 import { AtlasPage } from "./atlas-page.js";
 import { parseAtlasSearch, readSearch, writeSearch } from "./atlas-search.js";
+import { Frame } from "./frame.js";
 
 const rootRoute = createRootRoute({
   component: Outlet,
   notFoundComponent: () => (
-    <main className="atlas-status">
-      <h1>Atlas page unavailable</h1>
-      <p>This address does not identify a protein or the atlas.</p>
-      <a className="underline" href="/">
-        Return to current atlas
-      </a>
-    </main>
+    <Frame variant="page" skipLabel="Skip to the message">
+      <div className="atlas-status">
+        <h1>Atlas page unavailable</h1>
+        <p>This address does not identify a protein or the atlas.</p>
+        <a className="underline" href="/">
+          Return to current atlas
+        </a>
+      </div>
+    </Frame>
   ),
 });
 

@@ -37,7 +37,9 @@ test.describe("with a short visual viewport", () => {
     await page.evaluate(() => {
       const viewport = window.visualViewport;
       if (viewport === null) throw new Error("No visual viewport");
-      Object.defineProperty(viewport, "height", { configurable: true, value: 160 });
+      // The frame's bar puts the search 30 px higher than the old masthead did, so
+      // the window is 30 px shorter to leave the list the same room: less than a row.
+      Object.defineProperty(viewport, "height", { configurable: true, value: 130 });
       viewport.dispatchEvent(new Event("resize"));
     });
     await search.press("ArrowDown");
