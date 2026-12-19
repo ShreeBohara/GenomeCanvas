@@ -7,6 +7,9 @@ import type { Points } from "@genomecanvas/query";
  *
  *   ?repeat=20429   draw the sample points repeated up to this many instances
  *   ?measure=240    then time this many frames (see Atlas.measure)
+ *
+ * Behind the same switch, /dev/pieces shows the frame's shared pieces in both
+ * themes (router.tsx).
  */
 export interface DevSearch {
   readonly repeat?: number;
