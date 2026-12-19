@@ -69,8 +69,8 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 1. **Readable region names** (`region-names`), and **a map engine that answers the hand and survives the device** (`map-engine`). Running in parallel.
 2. **The interface's foundation** (`interface-foundation`): typefaces, tokens, the frame and shared pieces.
 3. **The map screen** (`map-screen`) and **the protein page** (`protein-page-design`), in parallel.
-4. **The loupe**, which replaces "Compare shapes".
-5. **A walkthrough about biology**, cut first if time runs short.
+4. **The loupe** (`loupe`), which replaces "Compare shapes".
+5. **A walkthrough about biology** (`walkthrough-biology`), cut first if time runs short.
 6. **Measure and show:** the budgets at pixel ratios 1 and 2, before and after pictures, and a recording.
 
 The items below record how the earlier slices of the interface were reached.
