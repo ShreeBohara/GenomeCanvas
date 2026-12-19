@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { worldToScreen } from "./camera.js";
-import { nearestPoint, nearestPointOnScreen } from "./picking.js";
+import { type DrawnPoints, nearestPoint, nearestPointOnScreen, pickDrawnPoint } from "./picking.js";
+import { indexPoints } from "./point-index.js";
 
 const xs = new Float32Array([0, 10, 10.5, -4]);
 const ys = new Float32Array([0, 0, 0.2, 3]);
@@ -47,5 +48,86 @@ describe("nearestPointOnScreen", () => {
         16,
       ),
     ).toBe(3);
+  });
+});
+
+describe("pickDrawnPoint", () => {
+  const camera = { cx: 0, cy: 0, zoom: 1 };
+  const viewport = { width: 400, height: 400 };
+  // Screen positions, as world positions at zoom 1 with the origin at (200, 200).
+  const drawn = (
+    at: readonly (readonly [number, number])[],
+    overrides: Partial<DrawnPoints> = {},
+  ): DrawnPoints => ({
+    index: indexPoints(
+      at.map(([x]) => x - 200),
+      at.map(([, y]) => 200 - y),
+    ),
+    camera,
+    viewport,
+    radius: 5,
+    raised: null,
+    strength: () => 1,
+    hasDisc: () => true,
+    ...overrides,
+  });
+
+  it("chooses the dot drawn on top under the pointer, not the nearest centre", () => {
+    // The second dot is drawn over the first; at (101, 100) the first's centre
+    // is nearer, but the reader sees the second.
+    const points = drawn([
+      [100, 100],
+      [104, 100],
+    ]);
+    expect(pickDrawnPoint(points, 101, 100, 15)).toBe(1);
+    // Beyond the second's disc, only the first is drawn there.
+    expect(pickDrawnPoint(points, 98, 100, 15)).toBe(0);
+  });
+
+  it("draws a dot in full over a faint one, and never chooses a hidden one", () => {
+    const at = [
+      [100, 100],
+      [102, 100],
+    ] as const;
+    expect(pickDrawnPoint(drawn(at, { strength: (i) => (i === 1 ? 0.2 : 1) }), 101, 100, 15)).toBe(
+      0,
+    );
+    const hidden = drawn(at, { strength: (i) => (i === 0 ? 0 : 1) });
+    expect(pickDrawnPoint(hidden, 99, 100, 15)).toBe(1);
+    const none = drawn(at, { strength: () => 0 });
+    expect(pickDrawnPoint(none, 101, 100, 15)).toBe(-1);
+  });
+
+  it("gives the highlighted dot its larger disc, over every other", () => {
+    const points = drawn(
+      [
+        [100, 100],
+        [108, 100],
+      ],
+      { raised: { instance: 0, radius: 9 } },
+    );
+    expect(pickDrawnPoint(points, 107.5, 100, 15)).toBe(0);
+    expect(pickDrawnPoint(points, 110, 100, 15)).toBe(1);
+  });
+
+  it("passes over a protein drawn as a shape, which has no disc", () => {
+    const points = drawn(
+      [
+        [100, 100],
+        [103, 100],
+      ],
+      { hasDisc: (i) => i !== 1 },
+    );
+    expect(pickDrawnPoint(points, 102, 100, 15)).toBe(0);
+  });
+
+  it("beside every dot, takes the nearest one within reach", () => {
+    const points = drawn([
+      [100, 100],
+      [140, 100],
+    ]);
+    expect(pickDrawnPoint(points, 112, 100, 15)).toBe(0);
+    expect(pickDrawnPoint(points, 120, 100, 15)).toBe(-1);
+    expect(pickDrawnPoint(points, 120, 100, 25)).toBe(0);
   });
 });

@@ -42,7 +42,7 @@ async function measureMap() {
     );
     await compare.click();
     await page.waitForFunction(
-      () => Number(document.querySelector(".map-drawing canvas")?.dataset.shapeCount) > 0,
+      () => (document.querySelector(".map-drawing canvas")?.mapState?.().counters.shapes ?? 0) > 0,
     );
     return await page.evaluate(() => {
       const paint = performance.getEntriesByName("gc:map-painted")[0].startTime;
@@ -57,7 +57,7 @@ async function measureMap() {
         compareToObservedShapeMs:
           performance.now() - performance.getEntriesByName("compare-requested")[0].startTime,
         firstShapeRequestMs: requests.find((e) => e.name.includes("/shape-directory."))?.startTime,
-        drawn: { ...document.querySelector(".map-drawing canvas").dataset },
+        drawn: document.querySelector(".map-drawing canvas").mapState().counters,
       };
     });
   } finally {

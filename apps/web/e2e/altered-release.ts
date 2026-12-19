@@ -4,7 +4,7 @@
 // and its notice are all values no real release has. Every file is consistent
 // with the others, so the reader's cross-checks accept it.
 import { createHash } from "node:crypto";
-import { readBuiltRelease } from "./release.js";
+import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 type Json = Record<string, unknown>;
 
@@ -59,6 +59,10 @@ export function alteredRelease(rows = 64): AlteredRelease {
   const members = new Map<number, number>();
   for (const p of proteinRows)
     if (p.group !== null) members.set(p.group, (members.get(p.group) ?? 0) + 1);
+  // The sample's own format and naming rule, so the reader checks the names as it would.
+  const groupsPath = sample.manifest.files.groups?.path;
+  if (groupsPath === undefined) throw new Error("the sample manifest lists no groups file");
+  const groupsDocument = JSON.parse(readBuiltFile(groupsPath).toString("utf8")) as Json;
   const groups = (sample.groups as unknown as Json[])
     .filter((g) => members.has(g.group as number))
     .map((g) => ({ ...g, size: members.get(g.group as number) }));
@@ -77,11 +81,7 @@ export function alteredRelease(rows = 64): AlteredRelease {
       "json",
       Buffer.from(JSON.stringify({ format: "protein-index/1", rows: proteinRows })),
     ],
-    groups: [
-      "groups",
-      "json",
-      Buffer.from(JSON.stringify({ format: "groups/0", rule: {}, groups })),
-    ],
+    groups: ["groups", "json", Buffer.from(JSON.stringify({ ...groupsDocument, groups }))],
     unplaced: [
       "unplaced",
       "json",

@@ -45,6 +45,10 @@
 }
 .map-field { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .map-drawing { position: absolute; inset: 0; }
+/* The engine says when a protein is under the pointer; a press on bare map drags it. */
+.map-surface { cursor: grab; }
+.map-surface[data-pointing] { cursor: pointer; }
+.map-surface:active:not([data-pointing]) { cursor: grabbing; }
 .group-label {
   position: absolute;
   top: 0;

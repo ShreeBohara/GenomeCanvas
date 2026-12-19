@@ -159,8 +159,9 @@ MAP_POSITIONS: Final = TableSchema(
 
 GROUPS: Final = TableSchema(
     name="groups",
-    description="The groups of the map, with their labels. A group is labelled only by an "
-    "annotation significantly over-represented in it; otherwise it has no label.",
+    description="The groups of the map, with their names. A group is named only by an "
+    "annotation significantly over-represented in it, chosen by the naming rule in "
+    "forge.atlas.names; otherwise it has no name.",
     sources=SOURCE,
     key=("group",),
     columns=(
@@ -176,23 +177,41 @@ GROUPS: Final = TableSchema(
         Column(
             "label",
             "string",
-            "The most significant over-represented annotation, in UniProt's words. Null when "
-            "nothing passes the test.",
+            "The group's name as a reader sees it: its most significant over-represented "
+            "annotation that is not a broad term and does not describe another group better. "
+            "Null when no annotation qualifies.",
             "pipeline",
             nullable=True,
         ),
         Column(
             "label_term_id",
             "string",
-            "Identifier of the label's term: a keyword id, a GO id, or family: and the family "
-            "name. Null with the label.",
+            "Identifier of the name's term: a keyword id, a GO id, or family: and the family "
+            "name. Null with the name.",
             "identifier",
             nullable=True,
         ),
         Column(
             "label_source",
             "string",
-            "Where the label's term comes from: family, keyword or go. Null with the label.",
+            "Where the name's term comes from: family, keyword or go. Null with the name.",
+            "pipeline",
+            nullable=True,
+        ),
+        Column(
+            "label_term",
+            "string",
+            "The name's term in its vocabulary's own words, kept beside a capitalised or "
+            "reworded name. Null with the name.",
+            "curated",
+            nullable=True,
+        ),
+        Column(
+            "label_wording",
+            "string",
+            "How the name's words relate to the term's: verbatim (the same), capitalised (a "
+            "capital first letter only) or reworded (GenomeCanvas's shorter wording, with its "
+            "reason in forge.atlas.names). Null with the name.",
             "pipeline",
             nullable=True,
         ),
@@ -201,7 +220,7 @@ GROUPS: Final = TableSchema(
 
 GROUP_TERMS: Final = TableSchema(
     name="group_terms",
-    description="Every over-representation test behind the group labels: one row per group "
+    description="Every over-representation test behind the group names: one row per group "
     "and annotation carried by at least one member.",
     sources=SOURCE,
     key=("group", "source", "term_id"),
@@ -242,7 +261,7 @@ GROUP_TERMS: Final = TableSchema(
             "rank",
             "int32",
             "Rank among the terms that can label the group (significant and carried by at "
-            "least a fifth of its members), from 1, the label being 1. Null otherwise.",
+            "least a fifth of its members), from 1, the most significant. Null otherwise.",
             "pipeline",
             nullable=True,
         ),

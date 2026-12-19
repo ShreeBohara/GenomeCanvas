@@ -95,16 +95,12 @@ export function Focused({ map, details, row, onFocusAccession }: FocusedProps) {
             <Fact
               term="Group"
               kind={
-                group?.label
-                  ? "The group is predicted from the same model; its name is an annotation from UniProt unusually common in it, not a description of every member."
-                  : "Predicted from the same model. No annotation is common enough in it to name it."
+                group?.name
+                  ? `The group is predicted from the same model. Its name is a curated annotation unusually common in it, chosen by a rule GenomeCanvas proposes${group.name.wording === "reworded" ? `, in GenomeCanvas's shorter wording of “${group.name.term}”` : ""}; it does not describe every member.`
+                  : "Predicted from the same model. No annotation passes the naming rule for it, so it has no name rather than a vague one."
               }
             >
-              {group?.label ? (
-                <>Its group's most distinctive annotation: {group.label}</>
-              ) : (
-                "In a group without a name"
-              )}
+              {group?.label ? <>Its group's name: {group.label}</> : "In a group without a name"}
             </Fact>
           </>
         ) : (

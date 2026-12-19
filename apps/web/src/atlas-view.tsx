@@ -1,5 +1,5 @@
 import type { Validation } from "@genomecanvas/protocol";
-import type { Atlas, FrameInfo, LabelArea } from "@genomecanvas/engine";
+import type { Atlas, LabelArea } from "@genomecanvas/engine";
 import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/query";
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { loadAtlasRenderer } from "./atlas-renderer.js";
 import { repeatPoints } from "./dev-switches.js";
 import { formatCount, shortName } from "./format.js";
+import { exposeMapState } from "./map-state.js";
 import type { Problem } from "./messages.js";
 
 interface AtlasViewProps {
@@ -28,21 +29,8 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const DARK = "(prefers-color-scheme: dark)";
 const LABEL_FONT = "600 12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const LABEL_HEIGHT = 18;
-// A press that moves further than this is a drag of the map, not a click on a protein.
-const CLICK_SLOP = 4;
 
-/** Writes what the renderer drew onto the canvas, where tests and tools can read it. */
-function recordFrame(canvas: HTMLCanvasElement, frame: FrameInfo): void {
-  const { counters, camera } = frame;
-  canvas.dataset.instances = String(counters.instances);
-  canvas.dataset.drawCalls = String(counters.drawCalls);
-  canvas.dataset.triangles = String(counters.triangles);
-  canvas.dataset.pointCount = String(counters.points);
-  canvas.dataset.shapeCount = String(counters.shapes);
-  canvas.dataset.segments = String(counters.segments);
-  canvas.dataset.bufferBytes = String(counters.bufferBytes);
-  canvas.dataset.camera = `${camera.cx},${camera.cy},${camera.zoom}`;
-}
+const motion = () => ({ reducedMotion: window.matchMedia(REDUCED_MOTION).matches });
 
 interface LabelSpec {
   readonly group: Group;
@@ -80,6 +68,12 @@ function outlineBoxes(atlas: Atlas): LabelArea[] {
     });
   }
   return boxes;
+}
+
+/** The protein nearest the centre of the map, which the keyboard reads out and Enter chooses. */
+function centreRow(atlas: Atlas): number {
+  const { width, height } = atlas.viewport();
+  return atlas.pick(width / 2, height / 2, Math.max(width, height));
 }
 
 function labelPosition(
@@ -140,9 +134,10 @@ export function AtlasView({
   const activeRef = useRef(-1);
   const focusedRef = useRef(focusedRow);
   focusedRef.current = focusedRow;
+  const chooseRef = useRef(onChoose);
+  chooseRef.current = onChoose;
   const keyboardRef = useRef(false);
   const labelsRef = useRef<LabelSpec[]>([]);
-  const pressRef = useRef<{ x: number; y: number } | null>(null);
 
   const [shapeProblem, setShapeProblem] = useState(false);
   const hasShapeFiles = Object.keys(map.manifest.shapeFiles ?? {}).length > 0;
@@ -167,17 +162,21 @@ export function AtlasView({
   const specs = useMemo(() => labelSpecs(details), [details]);
   labelsRef.current = specs;
 
-  const active = hovered >= 0 ? hovered : keyboard ? centred : focusedRow;
-  activeRef.current = hovered >= 0 || keyboard ? active : -1;
+  // The engine rings the protein under the pointer itself; this is the one chosen or centred.
+  const highlighted = keyboard ? centred : focusedRow;
+  const active = hovered >= 0 ? hovered : highlighted;
+  // The protein the floating label names, or -1 for none.
+  const labelled = hovered >= 0 || keyboard ? active : -1;
+  activeRef.current = labelled;
   keyboardRef.current = keyboard;
 
-  const placeHoverLabel = useCallback(() => {
+  const placeHoverLabel = useCallback((row: number) => {
     const label = labelRef.current;
     const atlas = atlasRef.current;
     if (label === null || atlas === null) return;
-    const at = atlas.project(activeRef.current);
+    const at = atlas.project(row);
     if (at === null) return;
-    const size = atlas.shapeRows().get(activeRef.current) ?? 0;
+    const size = atlas.shapeRows().get(row) ?? 0;
     if (size) {
       const { left, top } = labelPosition(
         at,
@@ -194,7 +193,7 @@ export function AtlasView({
     }
   }, []);
 
-  // Group names over the map: re-placed on every frame the camera moves.
+  // Group names over the map: placed again whenever what is drawn moves.
   const placeGroupLabels = useCallback(() => {
     const layer = groupLayerRef.current;
     const atlas = atlasRef.current;
@@ -270,40 +269,43 @@ export function AtlasView({
       (engine) => {
         if (disposed) return;
         let atlas: Atlas;
+        const streamShapes = (camera: { zoom: number }) => {
+          if (!painted || !hasShapeFiles || points !== map.points) return;
+          if (streaming) {
+            streaming.view(atlas.camera(), atlas.viewport());
+            return;
+          }
+          if (camera.zoom < engine.TRACE_MIN_ZOOM || requested) return;
+          requested = true;
+          void import("./atlas-shapes.js").then(
+            ({ streamMapShapes }) => {
+              if (disposed) return;
+              streaming = streamMapShapes(map, atlas, () => setShapeProblem(true));
+              streaming.view(atlas.camera(), atlas.viewport());
+            },
+            () => {
+              if (!disposed) setShapeProblem(true);
+            },
+          );
+        };
         try {
           atlas = engine.createAtlas(canvas, {
-            beforeFrame: (camera, viewport) => {
-              if (!painted || !hasShapeFiles || points !== map.points) return;
-              if (streaming) {
-                streaming.view(camera, viewport);
-                return;
-              }
-              if (camera.zoom < engine.TRACE_MIN_ZOOM || requested) return;
-              requested = true;
-              void import("./atlas-shapes.js").then(
-                ({ streamMapShapes }) => {
-                  if (disposed) return;
-                  streaming = streamMapShapes(map, atlas, () => setShapeProblem(true));
-                  streaming.view(atlas.camera(), atlas.viewport());
-                },
-                () => {
-                  if (!disposed) setShapeProblem(true);
-                },
-              );
-            },
-            onFrame: (frame) => {
-              recordFrame(canvas, frame);
-              if (!painted && frame.counters.instances > 0) {
-                painted = true;
-                performance.mark("gc:map-painted");
-                onPainted();
-              }
-              if (keyboardRef.current) {
-                const { width, height } = atlas.viewport();
-                setCentred(atlas.pick(width / 2, height / 2, Math.max(width, height)));
-              }
-              placeHoverLabel();
+            // Called only when what is drawn moved, never on a frame that only redraws.
+            onView: (camera) => {
+              streamShapes(camera);
+              if (keyboardRef.current) setCentred(centreRow(atlas));
+              placeHoverLabel(activeRef.current);
               placeGroupLabels();
+            },
+            onHover: (row) => {
+              setHovered(row);
+              surface.toggleAttribute("data-pointing", row >= 0);
+            },
+            onPainted: () => {
+              painted = true;
+              performance.mark("gc:map-painted");
+              onPainted();
+              streamShapes(atlas.camera());
             },
           });
         } catch (error) {
@@ -313,6 +315,7 @@ export function AtlasView({
         }
         engineRef.current = engine;
         atlasRef.current = atlas;
+        cleanups.push(exposeMapState(canvas, atlas));
         cleanups.push(() => {
           streaming?.dispose();
           atlasRef.current = null;
@@ -328,6 +331,7 @@ export function AtlasView({
         dark.addEventListener("change", applyColours);
         cleanups.push(() => dark.removeEventListener("change", applyColours));
 
+        // The engine caps the ratio its drawing buffer uses.
         const resize = () => {
           const rect = canvas.getBoundingClientRect();
           atlas.resize(rect.width, rect.height, window.devicePixelRatio || 1);
@@ -342,8 +346,9 @@ export function AtlasView({
         cleanups.push(
           engine.attachControls(surface, atlas, {
             reducedMotion: () => reducedMotion.matches,
-            onHover: (sx, sy) => setHovered(atlas.pick(sx, sy)),
-            onLeave: () => setHovered(-1),
+            onSelect: (row) => {
+              if (row >= 0) chooseRef.current(row % map.points.count);
+            },
           }),
         );
         setReady(true);
@@ -397,19 +402,27 @@ export function AtlasView({
       placeGroupLabels();
       return;
     }
-    const placed = atlas.focusRow(focusedRow, {
-      reducedMotion: window.matchMedia(REDUCED_MOTION).matches,
-    });
+    const placed = atlas.focusRow(focusedRow, motion());
     if (!placed) {
-      if (fitUnplacedStep) atlas.fit();
+      if (fitUnplacedStep) atlas.fit(motion());
       placeGroupLabels();
     }
   }, [ready, focusedRow, fitUnplacedStep, placeGroupLabels]);
 
   useEffect(() => {
-    atlasRef.current?.setHighlight(active);
-    placeHoverLabel();
-  }, [active, placeHoverLabel]);
+    atlasRef.current?.setHighlight(highlighted);
+  }, [highlighted]);
+
+  // The label moves to the protein it names whenever that changes.
+  useEffect(() => {
+    placeHoverLabel(labelled);
+  }, [labelled, placeHoverLabel]);
+
+  // Moving to the map from the keyboard reads out the protein at the centre at once.
+  useEffect(() => {
+    const atlas = atlasRef.current;
+    if (ready && keyboard && atlas !== null) setCentred(centreRow(atlas));
+  }, [ready, keyboard]);
 
   // Group labels appear when the groups arrive, without waiting for the camera to move.
   useEffect(() => {
@@ -420,11 +433,6 @@ export function AtlasView({
   const categories = map.manifest.categories;
   const focusedProtein = proteinAt(focusedRow);
   const centredProtein = keyboard ? proteinAt(centred) : undefined;
-
-  const local = (event: { clientX: number; clientY: number }) => {
-    const rect = surfaceRef.current?.getBoundingClientRect();
-    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
-  };
 
   return (
     <>
@@ -438,20 +446,9 @@ export function AtlasView({
           aria-roledescription="map"
           aria-label={`Map of ${formatCount(map.manifest.placedCount)} proteins, coloured by broad role`}
           aria-describedby="atlas-keys"
-          className="absolute inset-0 touch-none outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-4"
+          className="map-surface absolute inset-0 touch-none outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-4"
           onFocus={(event) => setKeyboard(event.currentTarget.matches(":focus-visible"))}
           onBlur={() => setKeyboard(false)}
-          onPointerDown={(event) => {
-            pressRef.current = local(event);
-          }}
-          onClick={(event) => {
-            const press = pressRef.current;
-            const at = local(event);
-            pressRef.current = null;
-            if (press === null || Math.hypot(at.x - press.x, at.y - press.y) > CLICK_SLOP) return;
-            const row = atlasRef.current?.pick(at.x, at.y) ?? -1;
-            if (row >= 0) onChoose(row % map.points.count);
-          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && centred >= 0) {
               event.preventDefault();
@@ -524,19 +521,19 @@ export function AtlasView({
               if (!focusedProtein) return;
               const checked = onCompare(focusedProtein.accession);
               if (checked?.ok && checked.command.type === "compare-shapes")
-                atlasRef.current?.compareRow(checked.command.row);
+                atlasRef.current?.compareRow(checked.command.row, motion());
             }}
           >
             Compare shapes
           </button>
         ) : null}
-        <MapButton label="Zoom in" onClick={() => atlasRef.current?.zoomBy(1.25)}>
+        <MapButton label="Zoom in" onClick={() => atlasRef.current?.zoomAround(1.25, motion())}>
           +
         </MapButton>
-        <MapButton label="Zoom out" onClick={() => atlasRef.current?.zoomBy(0.8)}>
+        <MapButton label="Zoom out" onClick={() => atlasRef.current?.zoomAround(0.8, motion())}>
           −
         </MapButton>
-        <MapButton label="Show every protein" onClick={() => atlasRef.current?.fit()}>
+        <MapButton label="Show every protein" onClick={() => atlasRef.current?.fit(motion())}>
           ⤢
         </MapButton>
       </div>

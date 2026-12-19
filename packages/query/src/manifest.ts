@@ -61,7 +61,9 @@ export interface Manifest {
 export const RELEASE_FORMAT = "release/1";
 export const POINTS_FORMAT = "points/1";
 export const INDEX_FORMAT = "protein-index/1";
-export const GROUPS_FORMAT = "groups/0";
+/** The groups format this code writes; GROUPS_FORMATS lists every one it reads. */
+export const GROUPS_FORMAT = "groups/1";
+export const GROUPS_FORMATS = ["groups/0", GROUPS_FORMAT] as const;
 export const UNPLACED_FORMAT = "unplaced/0";
 
 // A file name, never a path: no separator, no "..", so a manifest cannot point
@@ -117,6 +119,15 @@ export function parseFile(value: unknown, field: string, format: string | null):
   const actual = nonEmptyString(file.format, `${field}.format`);
   if (format !== null && actual !== format) invalid(`${field}.format is not ${format}`);
   return { path, bytes: count(file.bytes, `${field}.bytes`), sha256, format: actual };
+}
+
+/** An older edition's groups stay readable (decision record 15), so any known version passes. */
+function parseGroupsFile(value: unknown): ReleaseFile {
+  const file = parseFile(value, "files.groups", null);
+  if (!GROUPS_FORMATS.some((f) => f === file.format)) {
+    invalid(`files.groups.format is not one of ${GROUPS_FORMATS.join(", ")}`);
+  }
+  return file;
 }
 
 /**
@@ -224,7 +235,7 @@ export function parseManifest(value: unknown): Manifest {
     files: {
       points: parseFile(files.points, "files.points", POINTS_FORMAT),
       proteins: parseFile(files.proteins, "files.proteins", INDEX_FORMAT),
-      groups: parseFile(files.groups, "files.groups", GROUPS_FORMAT),
+      groups: parseGroupsFile(files.groups),
       unplaced: parseFile(files.unplaced, "files.unplaced", UNPLACED_FORMAT),
     },
   };

@@ -11,7 +11,7 @@ test("finds TP53 from the keyboard: focused, in the address, restored on reload,
   page,
 }) => {
   const canvas = await openAtlas(page);
-  const before = cameraOf(await canvas.getAttribute("data-camera"));
+  const before = await cameraOf(canvas);
   const find = page.getByLabel("Find a protein");
   await expect(find).toBeEnabled();
   await find.focus();
@@ -34,9 +34,7 @@ test("finds TP53 from the keyboard: focused, in the address, restored on reload,
   await expect(focused).toContainText("not how reliable it is");
   await expect(focused).toContainText("not yet reviewed by a biologist");
   // The camera went to it: centred on TP53's position, beside the panel.
-  await expect
-    .poll(async () => cameraOf(await canvas.getAttribute("data-camera"))[2])
-    .toBeGreaterThan(before[2]);
+  await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before[2]);
 
   await page.reload();
   await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
@@ -51,7 +49,7 @@ test("finds titin: it is not on the map, the release says why, and the camera st
 }) => {
   const canvas = await openAtlas(page);
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
-  const before = await canvas.getAttribute("data-camera");
+  const before = await cameraOf(canvas);
   await page.getByLabel("Find a protein").fill(TITIN);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`focus=${TITIN}`));
@@ -61,7 +59,7 @@ test("finds titin: it is not on the map, the release says why, and the camera st
   await expect(note).toContainText(reason);
   await expect(page.getByTestId("focus-pin")).toBeHidden();
   await page.waitForTimeout(500);
-  expect(await canvas.getAttribute("data-camera")).toBe(before);
+  expect(await cameraOf(canvas)).toEqual(before);
 });
 
 test("refuses, in plain words, an address that focuses an identifier not in the release", async ({
@@ -94,7 +92,7 @@ test("a click on a point focuses that protein, through the address", async ({ pa
   const canvas = await openAtlas(page);
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
   const row = loneliestRow(release);
-  const [cx, cy, zoom] = cameraOf(await canvas.getAttribute("data-camera"));
+  const [cx, cy, zoom] = await cameraOf(canvas);
   const box = await canvas.boundingBox();
   if (box === null) throw new Error("the canvas has no box");
   await page.mouse.click(
