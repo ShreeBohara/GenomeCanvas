@@ -334,6 +334,10 @@ test("draws the same proteins at the same places after the GPU is taken away and
   await page.evaluate(() => {
     (window as unknown as { sameDocument: boolean }).sameDocument = true;
   });
+  // The pictures compare what the GPU draws. Region labels are page text over the
+  // map: where a label's translucent background covers a dot, Chromium can round one
+  // channel of that pixel differently once the context is new, though nothing moved.
+  await page.addStyleTag({ content: ".group-label { visibility: hidden; }" });
   const before = await settled(canvas);
   const shotBefore = await canvas.screenshot();
   await loseAndRestoreContext(canvas);
