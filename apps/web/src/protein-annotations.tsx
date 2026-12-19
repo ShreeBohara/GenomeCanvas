@@ -140,7 +140,7 @@ function Comments({ rows }: { rows: CuratedRecord["comments"] }) {
       {rows.map((r) => (
         <div className="an-statement" key={`${r.ordinal}-${r.textIndex}`}>
           {r.molecule && <strong>{r.molecule}</strong>}
-          <p>{r.text}</p>
+          <p className="an-prose">{r.text}</p>
           <Citations items={r.evidence} />
         </div>
       ))}
@@ -200,7 +200,7 @@ export const ProteinAnnotations = memo(function ProteinAnnotations({
             {first ? (
               <div className="an-function">
                 {first.molecule && <strong>{first.molecule}</strong>}
-                <p>{lead}</p>
+                <p className="an-prose">{lead}</p>
                 {first.text !== lead || functions.length > 1 ? (
                   <Disclosure sourceHref={sourceHref} label="Read complete function and evidence">
                     {() => <Comments rows={functions} />}
