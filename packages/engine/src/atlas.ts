@@ -533,15 +533,18 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     if (dirty) {
       dirty = false;
       render();
-      if (!painted && last.instances > 0) {
-        painted = true;
-        if (options.onPainted) {
-          hostCalls += 1;
-          options.onPainted();
-        }
-      }
+      notePainted();
     }
     return animating || dirty;
+  }
+
+  function notePainted(): void {
+    if (painted || last.instances === 0) return;
+    painted = true;
+    if (options.onPainted) {
+      hostCalls += 1;
+      options.onPainted();
+    }
   }
 
   function render(): void {
@@ -960,6 +963,8 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
             tellView();
           }
           render();
+          // A measured frame is on screen like any other, and the host waits for the first.
+          notePainted();
           maxDrawCalls = Math.max(maxDrawCalls, last.drawCalls);
           maxBufferBytes = Math.max(maxBufferBytes, last.bufferBytes);
           maxSegments = Math.max(maxSegments, last.segments);
