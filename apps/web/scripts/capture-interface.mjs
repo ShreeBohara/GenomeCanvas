@@ -1,7 +1,8 @@
 // Pictures of the screens the interface steps compare, in the same states before
 // and after a change: the map, the p53 page and the walkthrough's first step, at
-// desktop and phone sizes in both themes. Pass --pieces to add the development
-// page of shared pieces, which only the development server serves.
+// desktop and phone sizes in both themes. Pass --pieces instead for one picture
+// of the whole development page of shared pieces, which shows both themes side
+// by side and which only the development server serves.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
@@ -48,6 +49,11 @@ const views = {
   async pieces(page) {
     await page.goto(new URL("/dev/pieces", base).href);
     await page.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 60_000 });
+    // Show a tooltip in each theme: one by keyboard focus, one by pointer.
+    const about = page.getByRole("button", { name: "About positions" });
+    await about.last().focus();
+    await about.first().hover();
+    await page.waitForTimeout(500);
   },
 };
 
@@ -60,9 +66,11 @@ try {
   for (const view of chosen) {
     for (const [device, width, height, deviceScaleFactor] of sizes) {
       for (const colorScheme of themes) {
-        if (view === "pieces" && device === "phone") continue;
+        if (view === "pieces" && (device === "phone" || colorScheme === "dark")) continue;
         const page = await browser.newPage({
-          viewport: { width, height },
+          // The pieces page is taller than a desktop window. A full-page picture
+          // would resize the window and move the pointer off the open tooltip.
+          viewport: { width, height: view === "pieces" ? 1060 : height },
           deviceScaleFactor,
           colorScheme,
           reducedMotion: "reduce",
@@ -73,8 +81,7 @@ try {
           () => document.documentElement.scrollWidth - window.innerWidth,
         );
         if (overflow > 0) console.warn(`${view} ${device} ${colorScheme}: ${overflow} px overflow`);
-        const name =
-          view === "pieces" ? `pieces-${colorScheme}` : `${view}-${device}-${colorScheme}`;
+        const name = view === "pieces" ? "pieces" : `${view}-${device}-${colorScheme}`;
         await page.screenshot({ path: join(directory, `${name}.png`) });
         console.log(`captured ${name}`);
         await page.close();
