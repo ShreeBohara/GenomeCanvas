@@ -37,10 +37,22 @@ const proteinRoute = createRoute({
   component: lazyRouteComponent(() => import("./protein-page.js"), "ProteinPage"),
 });
 
+// Development only: the shared pieces in both themes. Production builds see
+// import.meta.env.DEV as false and drop this route and its page.
+const devRoutes = import.meta.env.DEV
+  ? [
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/dev/pieces",
+        component: lazyRouteComponent(() => import("./dev-pieces-page.js"), "DevPiecesPage"),
+      }),
+    ]
+  : [];
+
 export const router = createRouter({
   parseSearch: readSearch,
   stringifySearch: writeSearch,
-  routeTree: rootRoute.addChildren([atlasRoute, proteinRoute]),
+  routeTree: rootRoute.addChildren([atlasRoute, proteinRoute, ...devRoutes]),
 });
 
 declare module "@tanstack/react-router" {
