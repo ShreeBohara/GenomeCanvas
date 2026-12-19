@@ -40,6 +40,8 @@ export const SURFACE_TOKENS = ["--gc-bg", "--gc-surface", "--gc-surface-hover"] 
 /** Text the app sets on something other than a surface: ink buttons and the structure plate. */
 export const OTHER_TEXT_PAIRS: readonly (readonly [text: string, surface: string])[] = [
   ["--gc-on-accent", "--gc-accent"],
+  ["--gc-text", "--gc-surface-selected"],
+  ["--gc-text-muted", "--gc-surface-selected"],
   ["--gc-plate-text", "--gc-plate-light"],
   ["--gc-plate-text-muted", "--gc-plate-light"],
   ["--gc-plate-text", "--gc-plate-control-hover"],

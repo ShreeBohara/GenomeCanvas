@@ -84,6 +84,8 @@
   /* Panels and bars that float over the field. */
   --gc-surface: #ffffff;
   --gc-surface-hover: #eef0f2;
+  /* The chosen row of a list, such as the search's highlighted result. */
+  --gc-surface-selected: #e3e3e4;
   --gc-text: #14181b;
   --gc-text-muted: #545c64;
   --gc-border: #dce0e3;
@@ -119,6 +121,7 @@
     --gc-bg: #0e1113;
     --gc-surface: #16191c;
     --gc-surface-hover: #20252a;
+    --gc-surface-selected: #2f3235;
     --gc-text: #e8ecee;
     --gc-text-muted: #a3acb3;
     --gc-border: #2a3136;
@@ -152,6 +155,7 @@
   --gc-bg: #0e1113;
   --gc-surface: #16191c;
   --gc-surface-hover: #20252a;
+  --gc-surface-selected: #2f3235;
   --gc-text: #e8ecee;
   --gc-text-muted: #a3acb3;
   --gc-border: #2a3136;
