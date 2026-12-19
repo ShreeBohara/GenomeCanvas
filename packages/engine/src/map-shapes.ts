@@ -1,5 +1,6 @@
 import type { Camera, Viewport } from "./camera.js";
 import type { AtlasPoints } from "./atlas.js";
+import { indexPoints, type PointIndex } from "./point-index.js";
 
 export interface TracePlacement {
   readonly row: number;
@@ -13,6 +14,20 @@ export const TRACE_LIMIT = 128;
 export const TRACE_MIN_ZOOM = 32;
 const GAP = TRACE_SIZE + 4;
 
+// One index per set of positions, built the first time it is asked about.
+const indexes = new WeakMap<Float32Array, PointIndex>();
+function indexOf(points: AtlasPoints): PointIndex {
+  let index = indexes.get(points.x);
+  if (index === undefined) {
+    index = indexPoints(points.x, points.y);
+    indexes.set(points.x, index);
+  }
+  return index;
+}
+
+// Centres this far outside the view, in CSS pixels, can still crowd a visible one.
+const MARGIN = 32 + 68;
+
 /** All placed centres participate in crowding, even when their protein has no shape. */
 export function visibleTraceRows(
   points: AtlasPoints,
@@ -24,10 +39,23 @@ export function visibleTraceRows(
   const cells = new Map<string, Centre[]>();
   const halfW = viewport.width / 2,
     halfH = viewport.height / 2;
-  for (let row = 0; row < points.x.length; row++) {
+  // One CSS pixel of slack, so rounding at the edge of the query cannot drop a
+  // centre the test in screen pixels below would keep.
+  const reachX = (halfW + MARGIN + 1) / camera.zoom;
+  const reachY = (halfH + MARGIN + 1) / camera.zoom;
+  const near: number[] = [];
+  indexOf(points).forEachInRect(
+    camera.cx - reachX,
+    camera.cy - reachY,
+    camera.cx + reachX,
+    camera.cy + reachY,
+    (row) => near.push(row),
+  );
+  near.sort((a, b) => a - b);
+  for (const row of near) {
     const x = ((points.x[row] as number) - camera.cx) * camera.zoom;
     const y = ((points.y[row] as number) - camera.cy) * camera.zoom;
-    if (!Number.isFinite(x) || Math.abs(x) > halfW + 32 + 68 || Math.abs(y) > halfH + 32 + 68)
+    if (!Number.isFinite(x) || Math.abs(x) > halfW + MARGIN || Math.abs(y) > halfH + MARGIN)
       continue;
     const key = `${Math.floor(x / GAP)},${Math.floor(y / GAP)}`;
     const entry = { row, x, y };
@@ -84,20 +112,18 @@ export function traceDistance(
 
 /** Fit readable outlines to the local density of the selected protein and its closest pair. */
 export function comparisonZoom(points: AtlasPoints, row: number): number {
+  const index = indexOf(points);
   const separation = (a: number, b: number) =>
     Math.max(
       Math.abs((points.x[a] as number) - (points.x[b] as number)),
       Math.abs((points.y[a] as number) - (points.y[b] as number)),
     );
-  const placed = Array.from(points.x.keys()).filter((i) => Number.isFinite(points.x[i]));
-  const closest = placed
-    .map((i) => ({ i, d: separation(row, i) }))
-    .sort((a, b) => a.d - b.d || a.i - b.i)
-    .slice(0, 3);
+  // The protein itself is among its three closest, at no distance.
+  const closest = index.nearestChebyshev(points.x[row] as number, points.y[row] as number, 3);
   let zoom = 40;
-  for (const { i } of closest) {
-    let nearest = Infinity;
-    for (const j of placed) if (i !== j) nearest = Math.min(nearest, separation(i, j));
+  for (const i of closest) {
+    const [other] = index.nearestChebyshev(points.x[i] as number, points.y[i] as number, 1, i);
+    const nearest = other === undefined ? Number.POSITIVE_INFINITY : separation(i, other);
     // Identical map positions remain dots at every magnification.
     if (nearest > 0) zoom = Math.max(zoom, Math.ceil((1.1 * GAP) / nearest));
   }
