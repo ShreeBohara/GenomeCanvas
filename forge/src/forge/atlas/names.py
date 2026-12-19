@@ -154,7 +154,9 @@ REWORDINGS: Final[Mapping[str, Rewording]] = {
         _ABBREVIATION,
     ),
     "family:tetraspanin (TM4SF) family": Rewording(
-        "tetraspanin (TM4SF) family", "Tetraspanin family", _ABBREVIATION
+        "tetraspanin (TM4SF) family",
+        "Tetraspanin family",
+        "drops TM4SF in brackets, another name for the same family (transmembrane 4 superfamily)",
     ),
     "family:TRAFAC class myosin-kinesin ATPase superfamily": Rewording(
         "TRAFAC class myosin-kinesin ATPase superfamily",

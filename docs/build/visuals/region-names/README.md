@@ -3,10 +3,12 @@
 Captures of the full edition served by `vite preview` from local storage, with
 `apps/web/scripts/capture-region-names.mjs`. "Before" is the previous reviewed
 full edition (manifest `73feecd1…`, `groups/0`), served as the current edition
-at the same camera; "after" is the edition built by this step (`4cbb0fcd…`,
-`groups/1`). Only the groups file and the manifest differ between the two. The
-names are placed by the app's existing label rules, largest group first, which
-this step did not change.
+at the same camera; "after" is the edition this step built at commit `645f9f6`
+(`4cbb0fcd…`, `groups/1`). Only the groups file and the manifest differ between
+the two. The final edition (`c0f0aaaa…`) differs from "after" only in the reason
+given for one rewording in the groups file's rule block, which no picture shows.
+The names are placed by the app's existing label rules, largest group first,
+which this step did not change.
 
 ## The map, light theme
 
