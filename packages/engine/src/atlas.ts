@@ -404,7 +404,12 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     new Float32Array(),
     new Uint8Array(),
   );
-  let index: PointIndex = indexPoints(placed.x, placed.y);
+  // Built when the pointer first needs it, so the first frame does not wait for it.
+  let index: PointIndex | null = null;
+  const pointIndex = (): PointIndex => {
+    index ??= indexPoints(placed.x, placed.y);
+    return index;
+  };
   let points: AtlasPoints = {
     x: new Float32Array(),
     y: new Float32Array(),
@@ -528,15 +533,18 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     if (dirty) {
       dirty = false;
       render();
-      if (!painted && last.instances > 0) {
-        painted = true;
-        if (options.onPainted) {
-          hostCalls += 1;
-          options.onPainted();
-        }
-      }
+      notePainted();
     }
     return animating || dirty;
+  }
+
+  function notePainted(): void {
+    if (painted || last.instances === 0) return;
+    painted = true;
+    if (options.onPainted) {
+      hostCalls += 1;
+      options.onPainted();
+    }
   }
 
   function render(): void {
@@ -663,7 +671,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       traces.hover.value = -1;
       geometry.dispose();
       placed = compactPlaced(next.x, next.y, next.category);
-      index = indexPoints(placed.x, placed.y);
+      index = null;
       bounds = boundsOf(placed.x, placed.y);
       geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x.slice(), 1));
       geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y.slice(), 1));
@@ -809,7 +817,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       const raised = shapeRows.has(highlight) ? -1 : instanceOf(highlight);
       const instance = pickDrawnPoint(
         {
-          index,
+          index: pointIndex(),
           camera,
           viewport,
           radius: pointRadius(bounds, placed.x.length, camera.zoom),
@@ -955,6 +963,8 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
             tellView();
           }
           render();
+          // A measured frame is on screen like any other, and the host waits for the first.
+          notePainted();
           maxDrawCalls = Math.max(maxDrawCalls, last.drawCalls);
           maxBufferBytes = Math.max(maxBufferBytes, last.bufferBytes);
           maxSegments = Math.max(maxSegments, last.segments);

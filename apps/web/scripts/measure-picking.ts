@@ -177,7 +177,7 @@ try {
       await page.waitForURL((url) => !url.searchParams.has("focus"));
     }
     await map.press("0");
-    await page.waitForFunction(
+    const returned = page.waitForFunction(
       (expected) => {
         const node = document.querySelector(".map-drawing canvas") as
           | (HTMLCanvasElement & { mapState?: () => { camera: number[] } })
@@ -192,6 +192,10 @@ try {
       fitted.join(","),
       { timeout: 10_000 },
     );
+    await returned.catch(async () => {
+      const now = await cameraOf(page);
+      throw new Error(`the whole map came back at ${now.join(",")}, not ${fitted.join(",")}`);
+    });
   }
   const share = (n: number, of: number) => (of ? `${((100 * n) / of).toFixed(1)}%` : "n/a");
   const visibleTotal = results.visible.self + results.visible.neighbour + results.visible.none;

@@ -66,12 +66,13 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 
 **The interface phase, from 2026-12-19.** The owner asked for the interface to become modern, unique and interactive, and handed the lead role to Claude (section 9). An independent review measured what was wrong ([pictures](docs/build/visuals/interface-before/README.md)). [Decision 18](docs/adr/0018-an-instrument-with-a-loupe.md) chose the direction from three prototypes ([pictures](docs/build/visuals/interface-direction/README.md)): an instrument whose map fills the window, a loupe that names the proteins under it, and a protein page set as a plate. The steps, each with its work order in `docs/build/briefs/`:
 
-1. **Readable region names** (`region-names`): verified and merged on 2026-12-19 ([record](docs/build/STATUS.md#readable-region-names-2026-12-19)). In the full edition 117 of the 135 groups have a name; no name is shared or broad. **A map engine that answers the hand and survives the device** (`map-engine`): section A, the mechanisms the map screen builds on, verified and merged on 2026-12-19 (`89d19c6`); the measurements are still running.
+1. **Readable region names** (`region-names`): verified and merged on 2026-12-19 ([record](docs/build/STATUS.md#readable-region-names-2026-12-19)). In the full edition 117 of the 135 groups have a name; no name is shared or broad. **A map engine that answers the hand and survives the device** (`map-engine`): verified and merged on 2026-12-19 ([record](docs/build/STATUS.md#a-map-engine-that-answers-the-hand-and-survives-the-device-2026-12-19)). A press on a dot now chooses the dot drawn there, the map draws only when something changes, and it survives losing the GPU.
 2. **The interface's foundation** (`interface-foundation`): typefaces, tokens, the frame and shared pieces.
 3. **The map screen** (`map-screen`) and **the protein page** (`protein-page-design`), in parallel.
 4. **The loupe** (`loupe`), which replaces "Compare shapes".
 5. **A walkthrough about biology** (`walkthrough-biology`), cut first if time runs short.
 6. **Measure and show:** the budgets at pixel ratios 1 and 2, before and after pictures, and a recording.
+7. **A lighter engine** (`engine-webgl2`): drawing with WebGL 2 directly instead of three.js, which is 92% of the engine's compressed bytes, about 130 KB less to fetch before the map appears. It replaces part of decision 3, so a decision record comes first. The slow-4G measurement in step 6 says how much it matters.
 
 The items below record how the earlier slices of the interface were reached.
 
@@ -215,7 +216,7 @@ On 2026-12-02 the owner approved one public staging deployment of the 200-protei
 
 ## 11. Handoff
 
-**Interface phase, 2026-12-19.** Section 4 lists the steps. Region names and the engine's section A are merged and pushed. The engine's measurements and the foundation are being built in their own worktrees. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
+**Interface phase, 2026-12-19.** Section 4 lists the steps. Region names and the map engine are merged and pushed. The foundation is being built in its own worktree; the map screen and the protein page start when it is merged, from the work orders in `docs/build/briefs/`. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
 
 Start with sections 3 and 4 and the [December 3 verification record](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). Run `corepack pnpm dev:full` for the p53 neighbourhood in the recording. The offline sample has a different neighbourhood. The owner is arranging reader and biologist feedback and will say when the staging secrets are ready.
 
