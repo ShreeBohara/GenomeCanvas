@@ -404,7 +404,12 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     new Float32Array(),
     new Uint8Array(),
   );
-  let index: PointIndex = indexPoints(placed.x, placed.y);
+  // Built when the pointer first needs it, so the first frame does not wait for it.
+  let index: PointIndex | null = null;
+  const pointIndex = (): PointIndex => {
+    index ??= indexPoints(placed.x, placed.y);
+    return index;
+  };
   let points: AtlasPoints = {
     x: new Float32Array(),
     y: new Float32Array(),
@@ -663,7 +668,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       traces.hover.value = -1;
       geometry.dispose();
       placed = compactPlaced(next.x, next.y, next.category);
-      index = indexPoints(placed.x, placed.y);
+      index = null;
       bounds = boundsOf(placed.x, placed.y);
       geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x.slice(), 1));
       geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y.slice(), 1));
@@ -809,7 +814,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       const raised = shapeRows.has(highlight) ? -1 : instanceOf(highlight);
       const instance = pickDrawnPoint(
         {
-          index,
+          index: pointIndex(),
           camera,
           viewport,
           radius: pointRadius(bounds, placed.x.length, camera.zoom),
