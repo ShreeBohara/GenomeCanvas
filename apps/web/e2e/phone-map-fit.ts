@@ -1,15 +1,15 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { cameraOf } from "./helpers.js";
+import { cameraOf, instancesDrawn } from "./helpers.js";
 import type { BuiltRelease } from "./release.js";
 
 export async function expectPhoneMapFit(page: Page, canvas: Locator, release: BuiltRelease) {
   const controls = page.getByRole("button", { name: "Show every protein" });
   await expect(controls).toBeInViewport({ ratio: 1 });
-  await expect(canvas).toHaveAttribute("data-instances", String(release.placedCount));
+  await expect.poll(() => instancesDrawn(canvas)).toBe(release.placedCount);
   const viewport = await canvas.boundingBox();
   const toolbar = await controls.locator("..").boundingBox();
   if (!viewport || !toolbar) throw new Error("The phone map and its controls must be visible");
-  const [cx, cy, zoom] = cameraOf(await canvas.getAttribute("data-camera"));
+  const [cx, cy, zoom] = await cameraOf(canvas);
   // Allow enough clearance for the largest ordinary mark.
   const radius = 5;
   let top = Number.POSITIVE_INFINITY;

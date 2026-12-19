@@ -14,36 +14,41 @@ export function traceBatch(uniforms: {
   uZoom: { value: number };
   uViewport: { value: number[] };
   uPalette: { value: Float32Array };
+  uStrength: { value: Float32Array };
   uRing: { value: number[] };
 }) {
   const highlight = { value: -1 };
+  const hover = { value: -1 };
   const material = new RawShaderMaterial({
     glslVersion: GLSL3,
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    uniforms: { ...uniforms, uActiveRow: highlight },
+    uniforms: { ...uniforms, uActiveRow: highlight, uHoverRow: hover },
     vertexShader: `precision highp float;
 in vec3 position; in float aSize; in vec4 aEnds; in vec4 aProtein;
 uniform vec2 uCenter,uViewport; uniform float uZoom;
-uniform int uActiveRow; uniform vec3 uPalette[16],uRing;
-out vec2 local; flat out float extent, radius; flat out vec3 colour;
+uniform int uActiveRow,uHoverRow; uniform vec3 uPalette[16],uRing; uniform float uStrength[16];
+out vec2 local; flat out float extent, radius, strength; flat out vec3 colour;
 void main(){
   vec2 a=aEnds.xy*(aSize*.5), b=aEnds.zw*(aSize*.5);
   vec2 edge=b-a; extent=length(edge);
   vec2 along=extent>0.?edge/extent:vec2(1.,0.);
-  bool selected=int(aProtein.w)==uActiveRow;
+  int row=int(aProtein.w);
+  bool selected=row==uActiveRow||row==uHoverRow;
+  strength=selected?1.:uStrength[int(aProtein.z)];
   radius=selected?1.25:.95;
   float endPad=radius+.55;
   local=vec2(mix(-endPad,extent+endPad,position.x),position.y*endPad);
   vec2 offset=a+along*local.x+vec2(-along.y,along.x)*local.y;
-  gl_Position=vec4(((aProtein.xy-uCenter)*uZoom+offset)/(uViewport*.5),0.,1.);
-  colour=uPalette[int(aProtein.z)];}`,
+  colour=uPalette[int(aProtein.z)];
+  // A hidden role's shape is moved outside the clip volume, so nothing is drawn.
+  gl_Position=strength<=0.?vec4(2.,2.,2.,1.):vec4(((aProtein.xy-uCenter)*uZoom+offset)/(uViewport*.5),0.,1.);}`,
     fragmentShader: `precision highp float;
-in vec2 local; flat in float extent,radius;flat in vec3 colour;out vec4 outColour;
+in vec2 local; flat in float extent,radius,strength;flat in vec3 colour;out vec4 outColour;
 void main(){float d=length(vec2(local.x-clamp(local.x,0.,extent),local.y));
 float aa=clamp(fwidth(d),.15,.7);float alpha=1.-smoothstep(radius-aa,radius+aa,d);
-if(alpha<=0.)discard;outColour=vec4(colour,alpha);}`,
+if(alpha<=0.)discard;outColour=vec4(colour,alpha*strength);}`,
   });
   const mesh = new Mesh(new InstancedBufferGeometry(), material);
   mesh.frustumCulled = false;
@@ -95,6 +100,7 @@ if(alpha<=0.)discard;outColour=vec4(colour,alpha);}`,
     mesh,
     set,
     highlight,
+    hover,
     bytes: () => bytes,
     dispose() {
       mesh.geometry.dispose();

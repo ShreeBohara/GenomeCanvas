@@ -4,7 +4,7 @@
 // and the full release alike, and fails here.
 import { expect, test } from "@playwright/test";
 import { alteredRelease } from "./altered-release.js";
-import { openAtlas } from "./helpers.js";
+import { instancesDrawn, openAtlas } from "./helpers.js";
 import { readBuiltRelease } from "./release.js";
 
 const altered = alteredRelease();
@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
 test("the counts on the page are the release's", async ({ page }) => {
   expect(altered.placedCount).not.toBe(real.placedCount);
   const canvas = await openAtlas(page);
-  await expect(canvas).toHaveAttribute("data-instances", String(altered.placedCount));
+  await expect.poll(() => instancesDrawn(canvas)).toBe(altered.placedCount);
   await expect(page.getByTestId("what-this-is")).toContainText(
     `${count(altered.placedCount)} of the ${count(altered.rowCount)} reviewed human proteins`,
   );

@@ -66,7 +66,7 @@ try {
   // Zoom around the selected protein, preserving the camera's actual insets and neighbours.
   const projected = async () => {
     const box = await canvas.boundingBox();
-    const [cx, cy, zoom] = (await canvas.getAttribute("data-camera")).split(",").map(Number);
+    const [cx, cy, zoom] = await canvas.evaluate((node) => node.mapState().camera);
     return {
       x: box.x + box.width / 2 + (map.points.x[row] - cx) * zoom,
       y: box.y + box.height / 2 - (map.points.y[row] - cy) * zoom,
@@ -77,8 +77,7 @@ try {
   await page.mouse.move(start.x, start.y);
   await page.mouse.wheel(0, -600);
   await page.waitForFunction(
-    (old) =>
-      Number(document.querySelector(".map-drawing canvas").dataset.camera.split(",")[2]) > old,
+    (old) => document.querySelector(".map-drawing canvas").mapState().camera[2] > old,
     start.zoom,
   );
   await page.mouse.move(0, 0);

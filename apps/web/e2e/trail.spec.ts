@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import { axeViolations, openAtlas, recordedCameras, startRecordingCameras } from "./helpers.js";
+import {
+  axeViolations,
+  cameraOf,
+  openAtlas,
+  recordedCameras,
+  startRecordingCameras,
+} from "./helpers.js";
 import { expectPhoneMapFit } from "./phone-map-fit.js";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
 
@@ -321,15 +327,14 @@ test.describe("phone with dark theme and reduced motion", () => {
     const canvas = await openAtlas(page, stepPath("titin"));
     await expectStep(page, "titin");
     await expectPhoneMapFit(page, canvas, readBuiltRelease());
-    const overview = await canvas.getAttribute("data-camera");
-    if (overview === null) throw new Error("The atlas has not reported its camera");
+    const overview = await cameraOf(canvas);
     const trail = trailOf(page);
     await trail.getByRole("button", { name: "Previous" }).click();
     await expectStep(page, "p53");
-    await expect(canvas).not.toHaveAttribute("data-camera", overview);
+    await expect.poll(() => cameraOf(canvas)).not.toEqual(overview);
     await trail.getByRole("button", { name: "Next" }).click();
     await expectStep(page, "titin");
-    await expect(canvas).toHaveAttribute("data-camera", overview);
+    await expect.poll(() => cameraOf(canvas)).toEqual(overview);
     await expect(page.getByTestId("focus-pin")).toBeHidden();
   });
 
@@ -360,17 +365,16 @@ test.describe("phone with dark theme and reduced motion", () => {
     });
     await expectTitleAboveNavigation();
 
-    const overview = await canvas.getAttribute("data-camera");
-    if (overview === null) throw new Error("The atlas has not reported its camera");
+    const overview = await cameraOf(canvas);
     const map = page.getByRole("application", { name: /^Map of/ });
     await page.getByRole("button", { name: "Zoom in" }).click();
-    await expect(canvas).not.toHaveAttribute("data-camera", overview);
+    await expect.poll(() => cameraOf(canvas)).not.toEqual(overview);
     await map.press("0");
-    await expect(canvas).toHaveAttribute("data-camera", overview);
+    await expect.poll(() => cameraOf(canvas)).toEqual(overview);
     await map.press("+");
-    await expect(canvas).not.toHaveAttribute("data-camera", overview);
+    await expect.poll(() => cameraOf(canvas)).not.toEqual(overview);
     await page.getByRole("button", { name: "Show every protein" }).click();
-    await expect(canvas).toHaveAttribute("data-camera", overview);
+    await expect.poll(() => cameraOf(canvas)).toEqual(overview);
   });
 
   test("reads and navigates steps by keyboard with an immediate map focus", async ({ page }) => {

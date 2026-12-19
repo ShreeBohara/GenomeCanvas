@@ -174,9 +174,122 @@ export function fitBoundsInside(
   padding: number,
   insets: Insets,
 ): Camera {
-  const inner = {
+  return offsetForInsets(fitBounds(bounds, uncovered(viewport, insets), padding), insets);
+}
+
+function uncovered(viewport: Viewport, insets: Insets): Viewport {
+  return {
     width: Math.max(1, viewport.width - insets.left - insets.right),
     height: Math.max(1, viewport.height - insets.top - insets.bottom),
   };
-  return offsetForInsets(fitBounds(bounds, inner, padding), insets);
+}
+
+/** A part of the map: its centre and its extent, in map units. */
+export interface Region {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The part of the map shown in the area the insets leave uncovered. */
+export function regionInView(camera: Camera, viewport: Viewport, insets: Insets): Region {
+  const inner = uncovered(viewport, insets);
+  const [x, y] = screenToWorld(
+    camera,
+    viewport,
+    insets.left + inner.width / 2,
+    insets.top + inner.height / 2,
+  );
+  return { x, y, width: inner.width / camera.zoom, height: inner.height / camera.zoom };
+}
+
+/**
+ * The camera that shows all of `region`, as large as it fits, centred in the
+ * area the insets leave uncovered. On a screen of another shape the same
+ * region shows more of the map along one axis, never less along either.
+ */
+export function cameraForRegion(
+  region: Region,
+  viewport: Viewport,
+  insets: Insets,
+  limits: ZoomLimits,
+): Camera {
+  const inner = uncovered(viewport, insets);
+  const zoom = clampZoom(
+    Math.min(inner.width / region.width, inner.height / region.height),
+    limits,
+  );
+  return offsetForInsets({ cx: region.x, cy: region.y, zoom }, insets);
+}
+
+const RHO = Math.SQRT2;
+
+/**
+ * How the camera travels from `a` to `b`, as a function of progress from 0 to 1
+ * that starts exactly at `a` and ends exactly at `b`.
+ *
+ * A move that is mostly a zoom turns about the one map point that is at the
+ * same place on screen before and after, so a zoom about the pointer or the
+ * centre keeps that point still and a focused protein never drifts outward on
+ * its way in. A short pan at one zoom, such as an arrow key's, slides straight.
+ * A longer move, or one whose still point is far off screen, follows van Wijk
+ * and Nuij's path ("Smooth and efficient zooming and panning", 2003), which
+ * zooms out just enough to keep the journey legible.
+ */
+export function cameraPath(a: Camera, b: Camera, viewport: Viewport): (t: number) => Camera {
+  const span = (t: number, inner: (t: number) => Camera) => (t <= 0 ? a : t >= 1 ? b : inner(t));
+  if (a.cx === b.cx && a.cy === b.cy && a.zoom === b.zoom) return () => b;
+  const ratio = Math.log(b.zoom / a.zoom);
+  if (Math.abs(ratio) > 1e-9) {
+    // The fixed point of the change: (p - a.c) * a.zoom === (p - b.c) * b.zoom on both axes.
+    const px = (a.cx * a.zoom - b.cx * b.zoom) / (a.zoom - b.zoom);
+    const py = (a.cy * a.zoom - b.cy * b.zoom) / (a.zoom - b.zoom);
+    const [sx, sy] = worldToScreen(a, viewport, px, py);
+    const near =
+      sx >= -viewport.width / 2 &&
+      sx <= viewport.width * 1.5 &&
+      sy >= -viewport.height / 2 &&
+      sy <= viewport.height * 1.5;
+    if (near)
+      return (t) =>
+        span(t, (c) => {
+          const zoom = a.zoom * Math.exp(ratio * c);
+          const scale = a.zoom / zoom;
+          return { cx: px - (px - a.cx) * scale, cy: py - (py - a.cy) * scale, zoom };
+        });
+  }
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
+  // A step to a place already on screen, at the same zoom, slides straight there.
+  if (a.zoom === b.zoom && Math.hypot(dx, dy) * a.zoom <= Math.max(viewport.width, viewport.height))
+    return (t) => span(t, (c) => ({ cx: a.cx + c * dx, cy: a.cy + c * dy, zoom: a.zoom }));
+  const w0 = viewport.width / a.zoom;
+  const w1 = viewport.width / b.zoom;
+  const d2 = dx * dx + dy * dy;
+  const d1 = Math.sqrt(d2);
+  if (d1 <= 1e-12 * Math.min(w0, w1)) {
+    const s = Math.log(w1 / w0) / RHO;
+    return (t) =>
+      span(t, (c) => ({
+        cx: a.cx + c * dx,
+        cy: a.cy + c * dy,
+        zoom: viewport.width / (w0 * Math.exp(RHO * c * s)),
+      }));
+  }
+  const rho2 = RHO * RHO;
+  const rho4 = rho2 * rho2;
+  const b0 = (w1 * w1 - w0 * w0 + rho4 * d2) / (2 * w0 * rho2 * d1);
+  const b1 = (w1 * w1 - w0 * w0 - rho4 * d2) / (2 * w1 * rho2 * d1);
+  const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0);
+  const r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+  const s = (r1 - r0) / RHO;
+  const coshR0 = Math.cosh(r0);
+  return (t) =>
+    span(t, (c) => {
+      const at = RHO * c * s + r0;
+      const u = (w0 / (rho2 * d1)) * (coshR0 * Math.tanh(at) - Math.sinh(r0));
+      const w = (w0 * coshR0) / Math.cosh(at);
+      return { cx: a.cx + u * dx, cy: a.cy + u * dy, zoom: viewport.width / w };
+    });
 }

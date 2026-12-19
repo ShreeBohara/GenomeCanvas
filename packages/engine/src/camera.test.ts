@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   boundsOf,
   type Camera,
+  cameraForRegion,
+  cameraPath,
   fitBounds,
   fitBoundsInside,
+  NO_INSETS,
   panByPixels,
+  regionInView,
   screenToWorld,
   type Viewport,
   worldToScreen,
@@ -158,5 +162,104 @@ describe("fitting around a panel", () => {
       { left: 0, top: 400, right: 0, bottom: 0 },
     );
     expect(worldToScreen(camera, { width: 400, height: 800 }, 0, 0)[1]).toBeCloseTo(600, 9);
+  });
+});
+
+describe("regions of the map", () => {
+  const region = { x: 1.5, y: -2, width: 12, height: 5 };
+  const panel = { left: 320, top: 0, right: 0, bottom: 0 };
+  const screens: [string, Viewport, typeof panel][] = [
+    ["a laptop with a panel", { width: 1440, height: 900 }, panel],
+    ["a phone", { width: 375, height: 812 }, { left: 0, top: 0, right: 0, bottom: 260 }],
+    ["a square without panels", { width: 600, height: 600 }, NO_INSETS],
+  ];
+
+  for (const [name, screen, insets] of screens)
+    it(`shows all of a region, centred and as large as it fits, on ${name}`, () => {
+      const shown = regionInView(cameraForRegion(region, screen, insets, limits), screen, insets);
+      expect(shown.x).toBeCloseTo(region.x, 9);
+      expect(shown.y).toBeCloseTo(region.y, 9);
+      expect(shown.width).toBeGreaterThanOrEqual(region.width - 1e-9);
+      expect(shown.height).toBeGreaterThanOrEqual(region.height - 1e-9);
+      // It fills the uncovered area along one axis: nothing larger would fit.
+      const fill = Math.min(shown.width - region.width, shown.height - region.height);
+      expect(Math.abs(fill)).toBeLessThan(1e-9);
+    });
+
+  it("reports the region its own camera shows, so the two round-trip", () => {
+    const shown = regionInView(camera, viewport, panel);
+    const again = regionInView(cameraForRegion(shown, viewport, panel, limits), viewport, panel);
+    for (const key of ["x", "y", "width", "height"] as const)
+      expect(again[key]).toBeCloseTo(shown[key], 9);
+  });
+
+  it("shows more than a region too small for the closest zoom, never less", () => {
+    const tiny = { x: 0, y: 0, width: 0.01, height: 0.01 };
+    const shown = regionInView(
+      cameraForRegion(tiny, viewport, NO_INSETS, limits),
+      viewport,
+      NO_INSETS,
+    );
+    expect(shown.width).toBeCloseTo(viewport.width / limits.max, 9);
+  });
+});
+
+describe("the camera's path", () => {
+  const steps = Array.from({ length: 21 }, (_, i) => i / 20);
+
+  it("starts exactly at the first camera and ends exactly at the second", () => {
+    const a: Camera = { cx: 0.1, cy: 0.2, zoom: 3 };
+    for (const b of [
+      { cx: 0.1, cy: 0.2, zoom: 17 },
+      { cx: 40, cy: -12, zoom: 3 },
+      { cx: 7.7, cy: 1.3, zoom: 90 },
+    ]) {
+      const path = cameraPath(a, b, viewport);
+      expect(path(0)).toBe(a);
+      expect(path(1)).toBe(b);
+      expect(path(-1)).toBe(a);
+      expect(path(2)).toBe(b);
+    }
+  });
+
+  it("keeps the map point it zooms about still on screen the whole way", () => {
+    const b = zoomAt(camera, viewport, 6, 610, 140, limits);
+    const [wx, wy] = screenToWorld(camera, viewport, 610, 140);
+    const path = cameraPath(camera, b, viewport);
+    for (const t of steps) {
+      const [sx, sy] = worldToScreen(path(t), viewport, wx, wy);
+      expect(sx).toBeCloseTo(610, 6);
+      expect(sy).toBeCloseTo(140, 6);
+    }
+  });
+
+  it("slides straight for a short pan at one zoom, as an arrow key asks for", () => {
+    const b = panByPixels(camera, -80, 30);
+    const path = cameraPath(camera, b, viewport);
+    for (const t of steps) {
+      const at = path(t);
+      expect(at.zoom).toBe(camera.zoom);
+      // On the straight line between the two centres.
+      const along = (at.cx - camera.cx) / (b.cx - camera.cx);
+      expect(at.cy - camera.cy).toBeCloseTo(along * (b.cy - camera.cy), 12);
+    }
+  });
+
+  it("zooms out on a long pan, to keep the journey in sight, and moves smoothly", () => {
+    const a: Camera = { cx: 0, cy: 0, zoom: 100 };
+    const b: Camera = { cx: 60, cy: 25, zoom: 100 };
+    const path = cameraPath(a, b, viewport);
+    const middle = path(0.5);
+    expect(middle.zoom).toBeLessThan(a.zoom / 2);
+    let previous = path(0);
+    for (const t of steps.slice(1)) {
+      const next = path(t);
+      // No jumps: in screen pixels at the smaller zoom, no step crosses the screen.
+      const zoom = Math.min(previous.zoom, next.zoom);
+      expect(Math.hypot(next.cx - previous.cx, next.cy - previous.cy) * zoom).toBeLessThan(
+        viewport.width,
+      );
+      previous = next;
+    }
   });
 });

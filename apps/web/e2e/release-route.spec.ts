@@ -4,6 +4,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { expect, test } from "@playwright/test";
+import { instancesDrawn } from "./helpers.js";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
@@ -107,10 +108,7 @@ test("the page reads its release through the Worker route", async ({ page }) => 
     if (path.startsWith("/release/")) seen.set(path, response.headers()["cache-control"]);
   });
   await page.goto("/");
-  await expect(page.locator("canvas")).toHaveAttribute(
-    "data-instances",
-    String(release.placedCount),
-  );
+  await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBe(release.placedCount);
   expect(seen.get("/release/atlas-sample/manifest.json")).toBe("no-cache");
   expect(seen.get(POINTS_URL)).toBe("public, max-age=31536000, immutable");
 });

@@ -2,6 +2,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { instancesDrawn } from "./map-state.js";
+
+export { cameraOf, instancesDrawn, mapState, settled, startedState } from "./map-state.js";
 
 const require = createRequire(import.meta.url);
 
@@ -10,15 +13,9 @@ export async function openAtlas(page: Page, path = "/"): Promise<Locator> {
   const canvas = page
     .getByRole("application", { name: /^Map of [\d,]+ proteins/ })
     .locator("canvas");
-  // The canvas records each frame it draws; wait for the first.
-  await expect(canvas).toHaveAttribute("data-instances", /\d+/);
+  // Wait for the first frame with points on it.
+  await expect.poll(() => instancesDrawn(canvas)).toBeGreaterThan(0);
   return canvas;
-}
-
-export function cameraOf(value: string | null): [number, number, number] {
-  const parts = (value ?? "").split(",").map(Number);
-  expect(parts).toHaveLength(3);
-  return parts as [number, number, number];
 }
 
 export async function axeViolations(page: Page) {
@@ -59,7 +56,10 @@ export async function startRecordingCameras(
       const begun = performance.now();
       let changed = begun;
       const sample = () => {
-        const camera = document.querySelector("canvas")?.dataset.camera ?? "";
+        const node = document.querySelector(".map-drawing canvas") as
+          | (HTMLCanvasElement & { mapState?: () => { camera: readonly number[] } })
+          | null;
+        const camera = node?.mapState?.().camera.join(",") ?? "";
         const now = performance.now();
         if (seen.at(-1) !== camera) {
           seen.push(camera);
@@ -69,7 +69,8 @@ export async function startRecordingCameras(
         if (settled || now - begun > (max as number)) record.camerasDone = true;
         else requestAnimationFrame(sample);
       };
-      requestAnimationFrame(sample);
+      // The camera now, before the command: a jump can land before the next frame.
+      sample();
     },
     [stillMs, maxMs],
   );
