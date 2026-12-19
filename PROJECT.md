@@ -2,7 +2,7 @@
 
 **This is the single source of truth.** Whoever picks the project up, person or agent, of any make, starts here. It says what the project is, what the owner wants, where it stands, what comes next and what is still open. It is short on purpose and points to the detail.
 
-Updated **2026-12-03** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
+Updated **2026-12-19** by the current lead. Section 3 records what runs, section 4 is the build order, and section 9 records the owner’s decisions.
 
 ## 1. What this is
 
@@ -64,6 +64,17 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 
 ## 4. What comes next
 
+**The interface phase, from 2026-12-19.** The owner asked for the interface to become modern, unique and interactive, and handed the lead role to Claude (section 9). An independent review measured what was wrong ([pictures](docs/build/visuals/interface-before/README.md)). [Decision 18](docs/adr/0018-an-instrument-with-a-loupe.md) chose the direction from three prototypes ([pictures](docs/build/visuals/interface-direction/README.md)): an instrument whose map fills the window, a loupe that names the proteins under it, and a protein page set as a plate. The steps, each with its work order in `docs/build/briefs/`:
+
+1. **Readable region names** (`region-names`), and **a map engine that answers the hand and survives the device** (`map-engine`). Running in parallel.
+2. **The interface's foundation** (`interface-foundation`): typefaces, tokens, the frame and shared pieces.
+3. **The map screen** (`map-screen`) and **the protein page** (`protein-page-design`), in parallel.
+4. **The loupe**, which replaces "Compare shapes".
+5. **A walkthrough about biology**, cut first if time runs short.
+6. **Measure and show:** the budgets at pixel ratios 1 and 2, before and after pictures, and a recording.
+
+The items below record how the earlier slices of the interface were reached.
+
 1. **Make the atlas readable.** Complete. The new layout, point sizes, labels and contrast passed the checks in section 3.
 2. **Build one sourced walkthrough locally.** Complete. The p53 and titin example reads its evidence from the exact sample or full atlas and works as text. Following Next to titin and opening its link directly now restore the same map view.
 3. **Make the first reader tasks work.** Complete. Search returns the intended protein, a shared step can show its verified answer while graphics are unavailable, and older links reopen after an update. The lead checked ordinary exploration and recovery from missing or damaged evidence as well. [Decision 15](docs/adr/0015-retain-and-read-the-cited-edition.md)
@@ -85,7 +96,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 | 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built. The approved staging test awaits its deployment credentials. |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Protein, map and structure data are verified on macOS and Linux. The graph and dataset publication remain open. |
 | 3 | The Atlas engine | Draw available backbones at 60 frames a second | The production map draws verified backbones where neighbours have room. The M3 Pro measurements and limits are in the December 3 ledger. The M1 Air reference remains unmeasured. |
-| 4 | Product and design | The interface people actually use | The atlas layout, individual protein pages, shared-link previews and interactive structure view work locally. |
+| 4 | Product and design | The interface people actually use | Redesign under way, 2026-12-19: [decision 18](docs/adr/0018-an-instrument-with-a-loupe.md) and the steps in section 4. Before it: the atlas layout, individual protein pages, shared-link previews and interactive structure view work locally. |
 | 5 | Trails and stories | Shareable walkthroughs, a soft launch, **and a test of whether anyone wants them** | One authored walkthrough works locally. Reader sessions, authoring and launch remain open. |
 | 6 | The Guide | An agent that answers by authoring a walkthrough, with public evals | Not started |
 | 7 | Lenses | Variant effect, model features, structure comparison | Not started |
@@ -157,6 +168,8 @@ One lead, many workers. It has worked for six steps, and the reason is the fourt
 
 Move a task up when a worker comes back partial or fails verification twice, and down when a step turns out to be routine. Note the model each step used in the ledger, so the next choice is better informed. Until 2026-11-29 the lead ran on Claude Fable 5.2 and every worker on Claude Opus 5.5. The owner's Codex app then listed, in its own words: GPT-6.2 Astra, "our most capable model for complex coding and professional work"; GPT-6.2 Sol, "fast, go-to model for coding and everyday work"; GPT-6.1 Terra, "efficient model that excels at visual understanding and computer use"; and GPT-6 Luna, "fast and affordable model for easier tasks". Check your tool's current list; it will have moved on.
 
+**From 2026-12-19 the lead is Claude Opus 5.5 in Claude Code, and the workers are its subagents,** each in its own git worktree under `.claude/worktrees/`, on its own branch and with its own ports (`GC_DEV_PORT`, `GC_PREVIEW_PORT`; `docs/commands.md`). A worker commits on its branch and never pushes. The lead verifies the branch, merges it into `v2` and pushes. Each worker clones the lead's ignored build folder with `cp -cR` and never writes into the lead's checkout.
+
 **Where the tool has subagents, they are the workers.** In Codex a subagent inherits the lead's model and reasoning level unless told otherwise, so name both when delegating, or the routine work runs at the lead's price.
 
 **Two sessions never write to one checkout at once.** Run steps one after another, or in parallel only in separate worktrees or clones on files that do not overlap.
@@ -167,7 +180,7 @@ Move a task up when a worker comes back partial or fails verification twice, and
 
 **Allowed, both on 2026-11-25:** pushing branch `v2` and opening pull requests; downloading about 8 to 10 GB of public scientific datasets into the ignored `build/` folder. The licence (Apache-2.0 for code, CC BY 4.0 for data) is confirmed.
 
-On December 2 the owner chose the structure viewer. On December 3 the owner prioritised neighbourhood shapes and curated protein pages, independently of reader sessions.
+On December 19 the owner handed the lead role to Claude, allowed it to use subagents and further sessions, and asked it to plan and carry out the interface phase. The limits above and below still hold: no merge into `main`, no deployment, no account and no purchase without the owner. On December 2 the owner chose the structure viewer. On December 3 the owner prioritised neighbourhood shapes and curated protein pages, independently of reader sessions.
 
 On 2026-12-02 the owner approved one public staging deployment of the 200-protein sample from `v2` commit `94ddd34`. Once the Cloudflare secrets are available, the lead can run that deployment, check the public BRCA1 preview and give the owner the link to send to themselves in Slack.
 
@@ -201,6 +214,8 @@ On 2026-12-02 the owner approved one public staging deployment of the 200-protei
 | `infra/`, `.github/workflows/` | Cloud resources as code; CI, deploy, preview and the full data build |
 
 ## 11. Handoff
+
+**Interface phase, 2026-12-19.** Section 4 lists the steps. The region-names and map-engine workers are running in their own worktrees. The foundation starts next. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
 
 Start with sections 3 and 4 and the [December 3 verification record](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). Run `corepack pnpm dev:full` for the p53 neighbourhood in the recording. The offline sample has a different neighbourhood. The owner is arranging reader and biologist feedback and will say when the staging secrets are ready.
 

@@ -22,3 +22,4 @@ A decision changes by adding a new record that supersedes the old one.
 | [15](0015-retain-and-read-the-cited-edition.md) | Retain the cited edition and load its evidence first on a shared step | Accepted |
 | [16](0016-show-independent-alphafold-models.md) | Verify and show each AlphaFold model in its original frame | Accepted |
 | [17](0017-show-simplified-backbones-on-the-map.md) | Compare simplified backbones when map neighbours have room | Accepted, amends 16 for the map |
+| [18](0018-an-instrument-with-a-loupe.md) | The interface: an instrument with a loupe, neighbours named in callouts, the protein page as a plate | Accepted |
