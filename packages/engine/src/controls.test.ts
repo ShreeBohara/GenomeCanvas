@@ -102,6 +102,35 @@ describe("the map's controls", () => {
     expect(chosen).toEqual([42]);
   });
 
+  it("cancels the click a browser sends after a tap, which would land on what the tap moved", () => {
+    const page = surface();
+    const map = recorder();
+    const chosen: number[] = [];
+    attachControls(page.element, map.atlas, {
+      reducedMotion: () => true,
+      onSelect: (row) => chosen.push(row),
+    });
+    const touchEnd = () => {
+      let cancelled = false;
+      page.send("touchend", {
+        touches: [],
+        cancelable: true,
+        preventDefault: () => {
+          cancelled = true;
+        },
+      });
+      return cancelled;
+    };
+    page.click(30, 40, "touch");
+    expect(chosen).toEqual([42]);
+    expect(touchEnd()).toBe(true);
+    // Only the touch the map answered: a later one it never saw keeps its click.
+    expect(touchEnd()).toBe(false);
+    // A mouse press has no touch to end.
+    page.click(30, 40, "mouse");
+    expect(touchEnd()).toBe(false);
+  });
+
   it("drags the map instead of choosing when the press moves", () => {
     const page = surface();
     const map = recorder();

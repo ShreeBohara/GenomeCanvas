@@ -65,6 +65,8 @@ export function attachControls(
   // A second finger makes the gesture a pinch, never a tap.
   let several = false;
   let lastTap: Tap | null = null;
+  // Whether the touch that is ending was a gesture of the map's own.
+  let touchHandled = false;
 
   // Pointer events carry fractions of a pixel; click events are rounded down to
   // whole ones, which at whole-map zoom can be another protein's place.
@@ -195,8 +197,19 @@ export function attachControls(
       !pressed.dragging &&
       Math.hypot(at.x - pressed.x, at.y - pressed.y) <= TAP_SLOP;
     if (event.pointerType !== "touch" && !cancelled) atlas.setPointer(at.x, at.y);
+    touchHandled = event.pointerType === "touch" && !cancelled;
     if (isTap) tap(at.x, at.y, event.pointerType, pressed.world, pressed.camera);
     else startGlide();
+  };
+  // A browser follows a tap with a click at the same place, after the page has
+  // answered the tap. Choosing a protein moves the page (a sheet opens on a
+  // phone), so that click would land on whatever moved under the finger: a
+  // button or a link the reader never touched. The map has handled the tap, so
+  // the click is cancelled.
+  const onTouchEnd = (event: TouchEvent) => {
+    if (!touchHandled || event.touches.length > 0) return;
+    touchHandled = false;
+    if (event.cancelable) event.preventDefault();
   };
   const onPointerUp = (event: PointerEvent) => release(event, false);
   const onPointerCancel = (event: PointerEvent) => release(event, true);
@@ -235,6 +248,7 @@ export function attachControls(
   element.addEventListener("pointercancel", onPointerCancel);
   element.addEventListener("pointerleave", onPointerLeave);
   element.addEventListener("wheel", onWheel, { passive: false });
+  element.addEventListener("touchend", onTouchEnd, { passive: false });
   element.addEventListener("keydown", onKeyDown);
 
   return () => {
@@ -245,6 +259,7 @@ export function attachControls(
     element.removeEventListener("pointercancel", onPointerCancel);
     element.removeEventListener("pointerleave", onPointerLeave);
     element.removeEventListener("wheel", onWheel);
+    element.removeEventListener("touchend", onTouchEnd);
     element.removeEventListener("keydown", onKeyDown);
   };
 }
