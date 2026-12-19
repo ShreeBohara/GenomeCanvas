@@ -18,6 +18,19 @@ describe("a flight", () => {
     expect(move.step(5000).camera).toBe(to);
   });
 
+  it("shows the target itself in the frame that arrives, whenever the frames fall", () => {
+    for (const interval of [16.7, 33.3, 47]) {
+      const move = flight(from, to, viewport, 360);
+      let now = 500;
+      let step = move.step(now);
+      while (!step.arrived) {
+        now += interval;
+        step = move.step(now);
+      }
+      expect(step.camera).toBe(to);
+    }
+  });
+
   it("passes through the frames in between", () => {
     const move = flight(from, to, viewport, 360);
     move.step(0);
