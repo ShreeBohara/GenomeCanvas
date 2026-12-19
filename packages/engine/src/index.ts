@@ -6,15 +6,19 @@ export {
   AtlasUnavailableError,
   type Counters,
   createAtlas,
-  type FrameInfo,
   type FocusOptions,
   type FrameMeasurement,
+  MAX_PIXEL_RATIO,
+  type MoveOptions,
+  type WorldPoint,
 } from "./atlas.js";
 export {
   type Bounds,
   boundsOf,
   type Camera,
+  cameraForRegion,
   cameraOnPoint,
+  cameraPath,
   easeInOut,
   fitBounds,
   fitBoundsInside,
@@ -23,6 +27,8 @@ export {
   NO_INSETS,
   offsetForInsets,
   panByPixels,
+  type Region,
+  regionInView,
   screenToWorld,
   type Viewport,
   worldToScreen,
@@ -32,7 +38,11 @@ export { attachControls, type ControlsOptions } from "./controls.js";
 export { actionForKey, glideSpeed, type MapAction } from "./keys.js";
 export { type LabelArea, type LabelCandidate, type PlacedLabel, placeLabels } from "./labels.js";
 export { pointRadius } from "./mark-size.js";
-export { nearestPoint, nearestPointOnScreen } from "./picking.js";
+export { type FrameLoop, frameLoop } from "./frame-loop.js";
+export { easeOut, type Flight, flight, MOVE_MS, STEP_MS, timeline } from "./motion.js";
+export { type DrawnPoints, nearestPoint, nearestPointOnScreen, pickDrawnPoint } from "./picking.js";
+export { indexPoints, type PointIndex } from "./point-index.js";
+export { blendStrengths, DIM_STRENGTH, type RoleFilter, roleStrengths } from "./roles.js";
 export { compactPlaced, type PlacedInstances } from "./placed.js";
 
 export {

@@ -13,26 +13,41 @@ import {
   type Bounds,
   boundsOf,
   type Camera,
+  cameraForRegion,
   cameraOnPoint,
-  easeInOut,
+  clampZoom,
   fitBoundsInside,
   type Insets,
-  interpolateCamera,
   NO_INSETS,
   offsetForInsets,
   panByPixels,
+  type Region,
+  regionInView,
+  screenToWorld,
   type Viewport,
   worldToScreen,
   type ZoomLimits,
   zoomAt,
 } from "./camera.js";
 import { parseHexColour } from "./colour.js";
+import { frameLoop } from "./frame-loop.js";
 import { type GlCounter, instrumentDrawCalls } from "./gl-counter.js";
-import { type MapTrace, TRACE_LIMIT, comparisonZoom, traceDistance } from "./map-shapes.js";
-import { traceBatch } from "./trace-batch.js";
+import { comparisonZoom, type MapTrace, TRACE_LIMIT, traceDistance } from "./map-shapes.js";
 import { pointRadius } from "./mark-size.js";
-import { nearestPointOnScreen } from "./picking.js";
+import {
+  easeOut,
+  FADE_MS,
+  type Flight,
+  flight as startFlight,
+  MOVE_MS,
+  type MoveOptions,
+  timeline,
+} from "./motion.js";
+import { pickDrawnPoint } from "./picking.js";
 import { compactPlaced, type PlacedInstances } from "./placed.js";
+import { indexPoints, type PointIndex } from "./point-index.js";
+import { blendStrengths, type RoleFilter, roleStrengths } from "./roles.js";
+import { traceBatch } from "./trace-batch.js";
 
 /** One entry per release row. A row whose x and y are NaN has no position and is not drawn. */
 export interface AtlasPoints {
@@ -42,17 +57,16 @@ export interface AtlasPoints {
   readonly category: Uint8Array;
 }
 
-export interface FocusOptions {
-  /** Jump instead of moving, when the system asks for reduced motion. */
-  readonly reducedMotion: boolean;
-}
+export type { MoveOptions } from "./motion.js";
+/** How to bring a protein into view: the options of every programmatic move. */
+export type FocusOptions = MoveOptions;
 
 export interface AtlasStyle {
   /** One "#rrggbb" per category. */
   readonly palette: readonly string[];
   /** Drawn around larger points to help separate them from one another. */
   readonly outline: string;
-  /** The ring around the highlighted point. */
+  /** The ring around the highlighted point, and around the one under the pointer. */
   readonly highlight: string;
 }
 
@@ -62,22 +76,35 @@ export interface Counters {
   /** Draw calls in the last frame, as three.js's renderer counts them. */
   readonly drawCalls: number;
   readonly triangles: number;
+  /** Frames drawn so far. */
   readonly frames: number;
   readonly points: number;
   readonly shapes: number;
   readonly segments: number;
   readonly bufferBytes: number;
-}
-
-export interface FrameInfo {
-  readonly counters: Counters;
-  readonly camera: Camera;
+  /** Animation frames the engine has run, drawn or not: none while nothing changes. */
+  readonly ticks: number;
+  /** Calls the engine has made to its host: onView, onHover and onPainted. */
+  readonly hostCalls: number;
+  /** Times the map has been drawn again after its GPU context was lost and given back. */
+  readonly restorations: number;
 }
 
 export interface AtlasOptions {
-  readonly beforeFrame?: (camera: Camera, viewport: Viewport) => void;
-  /** Called after every frame is drawn. */
-  readonly onFrame?: (frame: FrameInfo) => void;
+  /**
+   * What is drawn moved: the camera, the viewport or the part panels cover
+   * changed, or proteins began or stopped being drawn as shapes. Anything the
+   * host places over the map should be placed again. Called once before the
+   * frame that shows the change, however many changes it holds, and never
+   * when nothing moved.
+   */
+  readonly onView?: (camera: Camera, viewport: Viewport) => void;
+  /** The protein under the pointer changed: a row, or -1 for none. */
+  readonly onHover?: (row: number) => void;
+  /** The first frame with points on it has been drawn. */
+  readonly onPainted?: () => void;
+  /** The most device pixels per CSS pixel the drawing buffer uses: MAX_PIXEL_RATIO unless given. */
+  readonly maxPixelRatio?: number;
 }
 
 export interface FrameMeasurement {
@@ -104,38 +131,93 @@ export interface Atlas {
   setShapes(shapes: readonly MapTrace[]): void;
   hasShape(row: number): boolean;
   shapeRows(): ReadonlyMap<number, number>;
-  compareRow(row: number): void;
   setStyle(style: AtlasStyle): void;
   /** Highlight one row, or none with -1. A row without a position highlights nothing. */
   setHighlight(row: number): void;
-  /** Size in CSS pixels, and the device pixel ratio. */
+  /**
+   * Draw every point outside the given roles faintly, or not at all, or every
+   * point in full with null. Hidden points cannot be picked. A highlighted
+   * point, or the one under the pointer, is always drawn in full.
+   */
+  setRoleFilter(filter: RoleFilter | null, options: MoveOptions): void;
+  /** How strongly each role is drawn now: 1 in full, 0 not at all. */
+  roleStrengths(): Float32Array;
+  /**
+   * Size in CSS pixels, and the device pixel ratio. The drawing buffer's ratio
+   * is capped: see MAX_PIXEL_RATIO and AtlasOptions.maxPixelRatio.
+   */
   resize(width: number, height: number, pixelRatio: number): void;
+  /** The pixel ratio the drawing buffer uses, after the cap. */
+  pixelRatio(): number;
   /** Parts of the canvas covered by panels: fitting and focusing aim at the rest. */
   setInsets(insets: Insets): void;
   insets(): Insets;
-  /** The placed row within `maxPixels` of a screen position, or -1. Never a row without a position. */
+
+  /** Where a mouse or pen is over the map, in CSS pixels; the engine finds the protein there. */
+  setPointer(sx: number, sy: number): void;
+  /** The pointer left the map, or began to drag it. */
+  clearPointer(): void;
+  /** The row under the pointer, or -1. Moves of the camera are taken into account. */
+  hovered(): number;
+  /**
+   * The row a click at a screen position selects, by the rule hovering uses:
+   * the dot drawn on top there, else the nearest visible one within
+   * `maxPixels`, or -1. Never a row without a position.
+   */
   pick(sx: number, sy: number, maxPixels?: number): number;
   /** Where a row is drawn, in CSS pixels from the canvas's top left; null if it has no position. */
   project(row: number): { x: number; y: number } | null;
   /** Where a world position is drawn, in CSS pixels. */
   projectWorld(wx: number, wy: number): { x: number; y: number };
+  /** The map position drawn at a screen position. */
+  toWorld(sx: number, sy: number): { x: number; y: number };
+
   /**
    * Bring a row into view: the engine decides how. Returns false, and leaves
    * the camera where it is, for a row without a position.
    */
-  focusRow(row: number, options: FocusOptions): boolean;
+  focusRow(row: number, options: MoveOptions): boolean;
+  /** Close enough to a row to compare the shapes around it. False for a row without a position. */
+  compareRow(row: number, options: MoveOptions): boolean;
+  /** Show all of a region of the map, as large as it fits in the uncovered part of the viewport. */
+  showRegion(region: Region, options: MoveOptions): void;
+  /** The region of the map the uncovered part of the viewport shows. */
+  region(): Region;
+  /** Show every point; animated when options are given, at once otherwise. */
+  fit(options?: MoveOptions): void;
+  /**
+   * Zoom by `factor`, animated, keeping a map point where it is on screen: by
+   * default the one at the centre of the uncovered area. It starts from
+   * `from`, or else from where a move under way was going, or else from here.
+   */
+  zoomAround(
+    factor: number,
+    options: MoveOptions & { readonly about?: WorldPoint; readonly from?: Camera },
+  ): void;
+  /** Pan by screen pixels, animated, continuing from where a move under way was going. */
+  moveBy(dx: number, dy: number, options: MoveOptions): void;
+  /** True while the camera or the roles' strengths are changing. */
+  moving(): boolean;
+
   camera(): Camera;
   viewport(): Viewport;
+  /** Put the camera somewhere at once: the hand's moves. */
   setCamera(camera: Camera): void;
   panBy(dx: number, dy: number): void;
-  /** Zoom by a factor about a screen position, the centre by default. */
+  /** Zoom by a factor about a screen position, the centre by default, at once. */
   zoomBy(factor: number, sx?: number, sy?: number): void;
-  /** Show every point. */
-  fit(): void;
+
   counters(): Counters;
+  /** False while the device has taken the GPU context away. */
+  hasContext(): boolean;
   /** Draw `frames` frames back to back and time them. For measurement only. */
   measure(frames: number, moving?: boolean): Promise<FrameMeasurement>;
   dispose(): void;
+}
+
+export interface WorldPoint {
+  readonly x: number;
+  readonly y: number;
 }
 
 /** Thrown when the browser cannot give a WebGL 2 context. */
@@ -143,13 +225,20 @@ export class AtlasUnavailableError extends Error {
   override readonly name = "AtlasUnavailableError";
 }
 
+/**
+ * The drawing buffer never uses more device pixels per CSS pixel than this. A
+ * 3× phone would otherwise fill 2.25 times the pixels of 2×, for dots the
+ * compositor's upscaling barely softens (see the map engine report).
+ */
+export const MAX_PIXEL_RATIO = 2;
+
 const MAX_PALETTE = 16;
 const PICK_RADIUS = 15;
 const FIT_PADDING = 48;
-// Motion explains and stays under 400 ms (plan section 3.6, rule 6).
-const FOCUS_MS = 360;
 // Close enough to a focused protein to see its neighbourhood, from the whole-map zoom.
 const FOCUS_ZOOM_FACTOR = 6;
+// The highlighted point and the one under the pointer are drawn this large, in CSS pixels.
+const MARKED_RADIUS = 9;
 
 const VERTEX_SHADER = /* glsl */ `
 precision highp float;
@@ -165,23 +254,38 @@ uniform float uZoom;
 uniform vec2 uViewport;
 uniform float uRadius;
 uniform int uHighlight;
+uniform int uHover;
 uniform vec3 uPalette[${MAX_PALETTE}];
+uniform float uStrength[${MAX_PALETTE}];
 
 out vec2 vCorner;
 flat out vec3 vColour;
-flat out int vHighlight;
+flat out int vMarked;
 flat out float vRadius;
+flat out float vStrength;
 
 void main() {
   bool highlighted = gl_InstanceID == uHighlight;
-  float radius = highlighted ? 9.0 : uRadius;
-  vec2 fromCentre = (vec2(aX, aY) - uCenter) * uZoom + position.xy * radius;
-  // The highlighted point sits nearer the viewer, so it is drawn over its neighbours.
-  gl_Position = vec4(fromCentre / (uViewport * 0.5), highlighted ? -0.5 : 0.0, 1.0);
+  bool hovered = gl_InstanceID == uHover;
+  bool marked = highlighted || hovered;
+  int category = int(aCategory);
+  float strength = marked ? 1.0 : uStrength[category];
   vCorner = position.xy;
-  vColour = uPalette[int(aCategory)];
-  vHighlight = highlighted ? 1 : 0;
+  vColour = uPalette[category];
+  vMarked = marked ? 1 : 0;
+  vStrength = strength;
+  float radius = marked ? ${MARKED_RADIUS.toFixed(1)} : uRadius;
   vRadius = radius;
+  if (strength <= 0.0) {
+    // A hidden role: every corner outside the clip volume, so nothing is drawn.
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  vec2 fromCentre = (vec2(aX, aY) - uCenter) * uZoom + position.xy * radius;
+  // Marked points sit nearest the viewer, the hovered one nearest of all, so
+  // they are drawn over their neighbours; faint points sit behind full ones.
+  float depth = hovered ? -0.6 : highlighted ? -0.5 : strength < 1.0 ? 0.3 : 0.0;
+  gl_Position = vec4(fromCentre / (uViewport * 0.5), depth, 1.0);
 }
 `;
 
@@ -191,8 +295,9 @@ precision highp int;
 
 in vec2 vCorner;
 flat in vec3 vColour;
-flat in int vHighlight;
+flat in int vMarked;
 flat in float vRadius;
+flat in float vStrength;
 
 uniform vec3 uOutline;
 uniform vec3 uRing;
@@ -204,13 +309,13 @@ void main() {
   float feather = clamp(fwidth(d), 0.001, vRadius * 0.5);
   if (d >= vRadius) discard;
   float alpha = 1.0 - smoothstep(vRadius - feather, vRadius, d);
-  bool highlighted = vHighlight == 1;
+  bool marked = vMarked == 1;
   // Reserve the smallest silhouettes for the category colour and retain a high-contrast focus ring.
-  float rimStrength = highlighted ? 1.0 : smoothstep(2.0, 4.0, vRadius);
-  float rimStart = vRadius - (highlighted ? 2.5 : 1.0);
+  float rimStrength = marked ? 1.0 : smoothstep(2.0, 4.0, vRadius);
+  float rimStart = vRadius - (marked ? 2.5 : 1.0);
   float rimMix = rimStrength * smoothstep(rimStart - feather * 0.5, rimStart + feather * 0.5, d);
-  vec3 rim = highlighted ? uRing : uOutline;
-  outColour = vec4(mix(vColour, rim, rimMix), alpha);
+  vec3 rim = marked ? uRing : uOutline;
+  outColour = vec4(mix(vColour, rim, rimMix), alpha * vStrength);
 }
 `;
 
@@ -229,10 +334,18 @@ function colourOrThrow(value: string): [number, number, number] {
   return rgb;
 }
 
+function sameCamera(a: Camera, b: Camera): boolean {
+  return a.cx === b.cx && a.cy === b.cy && a.zoom === b.zoom;
+}
+
 export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {}): Atlas {
+  const maxRatio = options.maxPixelRatio ?? MAX_PIXEL_RATIO;
+  if (!(maxRatio > 0)) throw new Error(`not a pixel ratio: ${maxRatio}`);
   const context = canvas.getContext("webgl2", { antialias: true, alpha: true });
   if (context === null) throw new AtlasUnavailableError("WebGL 2 is not available");
 
+  // three.js keeps every attribute's array, listens for a lost context, and
+  // uploads everything again from those arrays when the context comes back.
   const renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: true });
   renderer.setClearColor(0x000000, 0);
   const glCounter: GlCounter = instrumentDrawCalls(context);
@@ -250,13 +363,16 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   geometry.instanceCount = 0;
 
   const palette = new Float32Array(MAX_PALETTE * 3);
+  const strengths = new Float32Array(MAX_PALETTE).fill(1);
   const uniforms = {
     uCenter: { value: [0, 0] },
     uZoom: { value: 1 },
     uViewport: { value: [1, 1] },
     uRadius: { value: 0 },
     uHighlight: { value: -1 },
+    uHover: { value: -1 },
     uPalette: { value: palette },
+    uStrength: { value: strengths },
     uOutline: { value: [0, 0, 0] },
     uRing: { value: [1, 1, 1] },
   };
@@ -288,6 +404,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     new Float32Array(),
     new Uint8Array(),
   );
+  let index: PointIndex = indexPoints(placed.x, placed.y);
   let points: AtlasPoints = {
     x: new Float32Array(),
     y: new Float32Array(),
@@ -296,37 +413,24 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   let activeShapes: readonly MapTrace[] = [];
   let shapeRows = new Map<number, number>();
   let highlight = -1;
+  let hovered = -1;
+  let pointer: { x: number; y: number } | null = null;
   let pointInstance = new Int32Array(0);
-  function writePoints() {
-    const xs = geometry.getAttribute("aX"),
-      ys = geometry.getAttribute("aY"),
-      cats = geometry.getAttribute("aCategory");
-    let next = 0;
-    pointInstance.fill(-1);
-    for (let j = 0; j < placed.x.length; j++) {
-      const row = placed.rowOfInstance[j] as number;
-      if (shapeRows.has(row)) continue;
-      xs.setX(next, placed.x[j] as number);
-      ys.setX(next, placed.y[j] as number);
-      cats.setX(next, placed.category[j] as number);
-      pointInstance[row] = next++;
-    }
-    xs.needsUpdate = true;
-    ys.needsUpdate = true;
-    cats.needsUpdate = true;
-    geometry.instanceCount = next;
-    uniforms.uHighlight.value = pointInstance[highlight] ?? -1;
-  }
   let bounds: Bounds | null = null;
   let fitted: Camera = { cx: 0, cy: 0, zoom: 1 };
   let insets: Insets = NO_INSETS;
-  let flight = 0;
   let viewport: Viewport = { width: 1, height: 1 };
-  let requestedPixelRatio = 0;
+  let ratio = 0;
   let resizePending = false;
   let camera: Camera = { cx: 0, cy: 0, zoom: 1 };
   let limits: ZoomLimits = { min: 1e-6, max: 1e6 };
+  let journey: Flight | null = null;
+  let fade: { from: Float32Array; to: Float32Array; progress: (now: number) => number } | null =
+    null;
+  let targetStrengths: Float32Array = strengths.slice();
   let frames = 0;
+  let hostCalls = 0;
+  let restorations = 0;
   let last: Counters = {
     instances: 0,
     drawCalls: 0,
@@ -336,26 +440,111 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     shapes: 0,
     segments: 0,
     bufferBytes: 0,
+    ticks: 0,
+    hostCalls: 0,
+    restorations: 0,
   };
-  let pending = 0;
+  // Something drawn has changed since the last frame.
+  let dirty = false;
+  // What is drawn has moved since the host was last told.
+  let viewVersion = 0;
+  let toldVersion = -1;
+  // The protein under the pointer may have changed.
+  let hoverStale = false;
+  let painted = false;
+  let lost = false;
   let disposed = false;
+  let measuring = false;
   // Until the reader moves the map, a resize fits everything again, so a canvas
   // measured before its styles arrived still ends up showing every point.
   let moved = false;
 
-  let preparingFrame = false;
+  const loop = frameLoop(tick);
+
+  function requestFrame(): void {
+    dirty = true;
+    if (!lost && !disposed && !measuring) loop.request();
+  }
+
+  function setView(next: Camera): void {
+    const clamped = { ...next, zoom: clampZoom(next.zoom, limits) };
+    if (sameCamera(clamped, camera)) return;
+    camera = clamped;
+    viewVersion += 1;
+    hoverStale = true;
+    requestFrame();
+  }
+
+  function tellView(): void {
+    // The host may move what is drawn while it is told; tell it again, a few times at most.
+    for (let i = 0; i < 3 && toldVersion !== viewVersion; i++) {
+      toldVersion = viewVersion;
+      if (options.onView) {
+        hostCalls += 1;
+        options.onView(camera, viewport);
+      }
+    }
+  }
+
+  function setHovered(row: number): void {
+    if (row === hovered) return;
+    hovered = row;
+    uniforms.uHover.value = pointInstance[row] ?? -1;
+    traces.hover.value = row;
+    requestFrame();
+    if (options.onHover) {
+      hostCalls += 1;
+      options.onHover(row);
+    }
+  }
+
+  function updateHover(): void {
+    hoverStale = false;
+    setHovered(pointer === null ? -1 : atlas.pick(pointer.x, pointer.y));
+  }
+
+  function tick(now: number): boolean {
+    if (disposed || lost) return false;
+    let animating = false;
+    if (journey !== null) {
+      const { camera: next, arrived } = journey.step(now);
+      setView(next);
+      if (arrived) {
+        journey = null;
+        hoverStale = true;
+      } else animating = true;
+    }
+    if (fade !== null) {
+      const t = fade.progress(now);
+      blendStrengths(fade.from, fade.to, t, strengths);
+      hoverStale = true;
+      dirty = true;
+      if (t >= 1) fade = null;
+      else animating = true;
+    }
+    tellView();
+    // The pointer's protein waits for a flight to land, so it does not flicker past.
+    if (hoverStale && journey === null) updateHover();
+    if (dirty) {
+      dirty = false;
+      render();
+      if (!painted && last.instances > 0) {
+        painted = true;
+        if (options.onPainted) {
+          hostCalls += 1;
+          options.onPainted();
+        }
+      }
+    }
+    return animating || dirty;
+  }
+
   function render(): void {
     // Changing bitmap dimensions clears WebGL. Resize and draw in the same
     // frame so opening a reading pane cannot expose an empty bitmap.
     if (resizePending) {
-      renderer.setDrawingBufferSize(viewport.width, viewport.height, requestedPixelRatio);
+      renderer.setDrawingBufferSize(viewport.width, viewport.height, ratio);
       resizePending = false;
-    }
-    preparingFrame = true;
-    try {
-      options.beforeFrame?.(camera, viewport);
-    } finally {
-      preparingFrame = false;
     }
     uniforms.uCenter.value = [camera.cx, camera.cy];
     uniforms.uZoom.value = camera.zoom;
@@ -379,32 +568,57 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         placed.category.byteLength +
         60 +
         traces.bytes(),
+      ticks: loop.ticks,
+      hostCalls,
+      restorations,
     };
-    options.onFrame?.({ counters: last, camera });
   }
 
-  function requestRender(): void {
-    if (pending !== 0 || disposed || preparingFrame) return;
-    pending = requestAnimationFrame(() => {
-      pending = 0;
-      if (!disposed) render();
-    });
+  function writePoints() {
+    const xs = geometry.getAttribute("aX"),
+      ys = geometry.getAttribute("aY"),
+      cats = geometry.getAttribute("aCategory");
+    let next = 0;
+    pointInstance.fill(-1);
+    for (let j = 0; j < placed.x.length; j++) {
+      const row = placed.rowOfInstance[j] as number;
+      if (shapeRows.has(row)) continue;
+      xs.setX(next, placed.x[j] as number);
+      ys.setX(next, placed.y[j] as number);
+      cats.setX(next, placed.category[j] as number);
+      pointInstance[row] = next++;
+    }
+    xs.needsUpdate = true;
+    ys.needsUpdate = true;
+    cats.needsUpdate = true;
+    geometry.instanceCount = next;
+    uniforms.uHighlight.value = pointInstance[highlight] ?? -1;
+    uniforms.uHover.value = pointInstance[hovered] ?? -1;
   }
 
-  function place(next: Camera): void {
-    camera = { ...next, zoom: Math.min(limits.max, Math.max(limits.min, next.zoom)) };
-    requestRender();
+  function stopJourney(): void {
+    if (journey === null) return;
+    journey = null;
+    hoverStale = true;
   }
 
-  function stopFlight(): void {
-    if (flight !== 0) cancelAnimationFrame(flight);
-    flight = 0;
+  function flyTo(target: Camera, move: MoveOptions): void {
+    const to = { ...target, zoom: clampZoom(target.zoom, limits) };
+    const duration = move.durationMs ?? MOVE_MS;
+    if (move.reducedMotion || duration <= 0 || sameCamera(to, camera)) {
+      stopJourney();
+      setView(to);
+      return;
+    }
+    // Taking over from a move under way keeps its speed instead of pausing.
+    journey = startFlight(camera, to, viewport, duration, journey === null ? undefined : easeOut);
+    setHovered(-1);
+    requestFrame();
   }
 
-  // Only placed rows are in `placed`, so a row without a position cannot move the fit.
-  function fitAll(): void {
-    if (bounds) place(fitted);
-    else requestRender();
+  // Where a relative move starts from: where the camera is going, if it is moving.
+  function destination(): Camera {
+    return journey?.to ?? camera;
   }
 
   function updateLimits(): void {
@@ -412,17 +626,44 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     limits = { min: fitted.zoom / 8, max: Math.max(fitted.zoom * 64, 1024) };
   }
 
+  function instanceOf(row: number): number {
+    return row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
+  }
+
+  function strengthOf(instance: number): number {
+    return strengths[placed.category[instance] as number] ?? 1;
+  }
+
+  const onContextLost = () => {
+    lost = true;
+    loop.cancel();
+  };
+  const onContextRestored = () => {
+    // three.js has made its GPU objects again by now; it fills them from the
+    // arrays it kept, the same positions as before. Draw them once.
+    lost = false;
+    restorations += 1;
+    resizePending = true;
+    requestFrame();
+  };
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  canvas.addEventListener("webglcontextrestored", onContextRestored);
+
   const atlas: Atlas = {
     setPoints(next) {
-      stopFlight();
+      stopJourney();
+      fade = null;
       points = next;
       activeShapes = [];
       shapeRows.clear();
       traces.set([], points);
       highlight = -1;
+      hovered = -1;
       traces.highlight.value = -1;
+      traces.hover.value = -1;
       geometry.dispose();
       placed = compactPlaced(next.x, next.y, next.category);
+      index = indexPoints(placed.x, placed.y);
       bounds = boundsOf(placed.x, placed.y);
       geometry.setAttribute("aX", new InstancedBufferAttribute(placed.x.slice(), 1));
       geometry.setAttribute("aY", new InstancedBufferAttribute(placed.y.slice(), 1));
@@ -430,7 +671,9 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       pointInstance = placed.instanceOfRow.slice();
       geometry.instanceCount = placed.x.length;
       uniforms.uHighlight.value = -1;
+      uniforms.uHover.value = -1;
       updateLimits();
+      viewVersion += 1;
       atlas.fit();
     },
     setShapes(shapes) {
@@ -462,53 +705,60 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       shapeRows = unique;
       traces.set(shapes, points);
       writePoints();
-      requestRender();
+      viewVersion += 1;
+      hoverStale = true;
+      requestFrame();
     },
     hasShape: (row) => shapeRows.has(row),
     shapeRows: () => shapeRows,
-    compareRow(row) {
-      if ((placed.instanceOfRow[row] ?? -1) < 0) return;
-      atlas.setCamera(
-        offsetForInsets(
-          {
-            cx: points.x[row] as number,
-            cy: points.y[row] as number,
-            zoom: comparisonZoom(points, row),
-          },
-          insets,
-        ),
-      );
-    },
     setStyle(style) {
       if (style.palette.length > MAX_PALETTE) throw new Error(`at most ${MAX_PALETTE} categories`);
       palette.fill(0);
       for (const [i, c] of style.palette.entries()) palette.set(colourOrThrow(c), i * 3);
       uniforms.uOutline.value = colourOrThrow(style.outline);
       uniforms.uRing.value = colourOrThrow(style.highlight);
-      requestRender();
+      requestFrame();
     },
     setHighlight(row) {
       if (highlight === row) return;
       highlight = row;
       traces.highlight.value = row;
       uniforms.uHighlight.value = pointInstance[row] ?? -1;
-      requestRender();
+      // The highlighted dot is drawn larger, over its neighbours, and picked there.
+      hoverStale = true;
+      requestFrame();
     },
+    setRoleFilter(filter, move) {
+      const target = roleStrengths(filter, MAX_PALETTE);
+      if (target.every((s, i) => s === targetStrengths[i])) return;
+      targetStrengths = target;
+      const duration = move.durationMs ?? FADE_MS;
+      if (move.reducedMotion || duration <= 0) {
+        fade = null;
+        strengths.set(target);
+        hoverStale = true;
+        requestFrame();
+        return;
+      }
+      fade = { from: strengths.slice(), to: target, progress: timeline(duration) };
+      requestFrame();
+    },
+    roleStrengths: () => strengths.slice(),
     resize(width, height, pixelRatio) {
       const next = { width: Math.max(1, width), height: Math.max(1, height) };
-      if (
-        next.width === viewport.width &&
-        next.height === viewport.height &&
-        pixelRatio === requestedPixelRatio
-      )
+      const capped = Math.min(pixelRatio, maxRatio);
+      if (next.width === viewport.width && next.height === viewport.height && capped === ratio)
         return;
       viewport = next;
-      requestedPixelRatio = pixelRatio;
+      ratio = capped;
       resizePending = true;
       updateLimits();
-      if (moved) requestRender();
-      else fitAll();
+      viewVersion += 1;
+      hoverStale = true;
+      if (moved) requestFrame();
+      else atlas.fit();
     },
+    pixelRatio: () => ratio,
     setInsets(next) {
       if (
         next.left === insets.left &&
@@ -519,14 +769,29 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         return;
       insets = next;
       updateLimits();
-      if (moved) requestRender();
-      else fitAll();
+      viewVersion += 1;
+      if (moved) requestFrame();
+      else atlas.fit();
     },
     insets: () => insets,
+    setPointer(sx, sy) {
+      pointer = { x: sx, y: sy };
+      // Answer at once, so the ring and the cursor follow the hand in the next frame.
+      if (journey === null) updateHover();
+      else hoverStale = true;
+    },
+    clearPointer() {
+      pointer = null;
+      hoverStale = false;
+      setHovered(-1);
+    },
+    hovered: () => hovered,
     pick(sx, sy, maxPixels = PICK_RADIUS) {
       let best = -1;
       let distance = Math.min(maxPixels, 5);
       for (const s of activeShapes) {
+        const instance = instanceOf(s.row);
+        if (instance < 0 || (s.row !== highlight && strengthOf(instance) <= 0)) continue;
         const at = atlas.project(s.row);
         if (
           !at ||
@@ -541,11 +806,17 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         }
       }
       if (best >= 0) return best;
-      const instance = nearestPointOnScreen(
-        camera,
-        viewport,
-        placed.x,
-        placed.y,
+      const raised = shapeRows.has(highlight) ? -1 : instanceOf(highlight);
+      const instance = pickDrawnPoint(
+        {
+          index,
+          camera,
+          viewport,
+          radius: pointRadius(bounds, placed.x.length, camera.zoom),
+          raised: raised < 0 ? null : { instance: raised, radius: MARKED_RADIUS },
+          strength: strengthOf,
+          hasDisc: (i) => !shapeRows.has(placed.rowOfInstance[i] as number),
+        },
         sx,
         sy,
         maxPixels,
@@ -553,7 +824,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       return instance < 0 ? -1 : (placed.rowOfInstance[instance] as number);
     },
     project(row) {
-      const instance = row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
+      const instance = instanceOf(row);
       if (instance < 0) return null;
       return atlas.projectWorld(placed.x[instance] as number, placed.y[instance] as number);
     },
@@ -561,44 +832,90 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       const [x, y] = worldToScreen(camera, viewport, wx, wy);
       return { x, y };
     },
-    focusRow(row, { reducedMotion }) {
-      const instance = row < 0 ? -1 : (placed.instanceOfRow[row] ?? -1);
+    toWorld(sx, sy) {
+      const [x, y] = screenToWorld(camera, viewport, sx, sy);
+      return { x, y };
+    },
+    focusRow(row, move) {
+      const instance = instanceOf(row);
       if (instance < 0) return false;
-      stopFlight();
       moved = true;
-      const from = camera;
-      const to = offsetForInsets(
-        cameraOnPoint(
-          from,
-          placed.x[instance] as number,
-          placed.y[instance] as number,
-          fitted.zoom * FOCUS_ZOOM_FACTOR,
-          limits,
+      flyTo(
+        offsetForInsets(
+          cameraOnPoint(
+            camera,
+            placed.x[instance] as number,
+            placed.y[instance] as number,
+            fitted.zoom * FOCUS_ZOOM_FACTOR,
+            limits,
+          ),
+          insets,
         ),
-        insets,
+        move,
       );
-      if (reducedMotion) {
-        place(to);
-        return true;
-      }
-      // The clock starts at the first frame, not at the call: a page busy
-      // re-rendering, or a tab in the background, must not use up the motion.
-      let started = Number.NaN;
-      const step = (now: number) => {
-        if (Number.isNaN(started)) started = now;
-        const t = Math.min(1, (now - started) / FOCUS_MS);
-        place(interpolateCamera(from, to, easeInOut(t)));
-        flight = t < 1 && !disposed ? requestAnimationFrame(step) : 0;
-      };
-      flight = requestAnimationFrame(step);
       return true;
     },
+    compareRow(row, move) {
+      const instance = instanceOf(row);
+      if (instance < 0) return false;
+      moved = true;
+      flyTo(
+        offsetForInsets(
+          {
+            cx: placed.x[instance] as number,
+            cy: placed.y[instance] as number,
+            zoom: clampZoom(comparisonZoom(points, row), limits),
+          },
+          insets,
+        ),
+        move,
+      );
+      return true;
+    },
+    showRegion(region, move) {
+      if (!(region.width > 0 && region.height > 0 && Number.isFinite(region.x + region.y)))
+        throw new Error(`not a region of the map: ${JSON.stringify(region)}`);
+      moved = true;
+      flyTo(cameraForRegion(region, viewport, insets, limits), move);
+    },
+    region: () => regionInView(camera, viewport, insets),
+    fit(move) {
+      moved = false;
+      if (bounds === null) {
+        requestFrame();
+        return;
+      }
+      if (move) flyTo(fitted, move);
+      else {
+        stopJourney();
+        setView(fitted);
+        requestFrame();
+      }
+    },
+    zoomAround(factor, move) {
+      moved = true;
+      const base = move.from ?? destination();
+      const inner = {
+        x: insets.left + (viewport.width - insets.left - insets.right) / 2,
+        y: insets.top + (viewport.height - insets.top - insets.bottom) / 2,
+      };
+      const [sx, sy] =
+        move.about === undefined
+          ? [inner.x, inner.y]
+          : worldToScreen(base, viewport, move.about.x, move.about.y);
+      flyTo(zoomAt(base, viewport, factor, sx, sy, limits), move);
+    },
+    moveBy(dx, dy, move) {
+      moved = true;
+      flyTo(panByPixels(destination(), dx, dy), move);
+    },
+    moving: () => journey !== null || fade !== null,
     camera: () => camera,
     viewport: () => viewport,
     setCamera(next) {
-      stopFlight();
+      stopJourney();
       moved = true;
-      place(next);
+      setView(next);
     },
     panBy(dx, dy) {
       atlas.setCamera(panByPixels(camera, dx, dy));
@@ -606,14 +923,12 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     zoomBy(factor, sx = viewport.width / 2, sy = viewport.height / 2) {
       atlas.setCamera(zoomAt(camera, viewport, factor, sx, sy, limits));
     },
-    fit() {
-      stopFlight();
-      moved = false;
-      fitAll();
-    },
-    counters: () => last,
-    async measure(count, moving = false) {
+    counters: () => ({ ...last, ticks: loop.ticks, hostCalls, restorations }),
+    hasContext: () => !lost,
+    async measure(count, movingPath = false) {
       const initial = camera;
+      measuring = true;
+      loop.cancel();
       let maxDrawCalls = 0,
         maxBufferBytes = 0,
         maxSegments = 0;
@@ -628,13 +943,16 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
           if (previous >= 0) frameTimes.push(now - previous);
           previous = now;
           const start = performance.now();
-          if (moving) {
+          if (movingPath) {
             const t = (2 * Math.PI * renderTimes.length) / count;
             camera = {
               cx: initial.cx + (12 * Math.sin(t)) / initial.zoom,
               cy: initial.cy + (8 * (1 - Math.cos(t))) / initial.zoom,
               zoom: initial.zoom * (1 + 0.03 * Math.sin(t)),
             };
+            viewVersion += 1;
+            // A moving frame includes what the host does to follow it.
+            tellView();
           }
           render();
           maxDrawCalls = Math.max(maxDrawCalls, last.drawCalls);
@@ -648,13 +966,16 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         };
         requestAnimationFrame(step);
       });
+      measuring = false;
       const sorted = [...frameTimes].sort((a, b) => a - b);
       const slow = sorted.slice(-Math.max(1, Math.ceil(frameTimes.length * 0.01)));
       const renders = [...renderTimes].sort((a, b) => a - b);
-      if (moving && !disposed) {
+      if (movingPath && !disposed) {
         camera = initial;
-        requestRender();
+        viewVersion += 1;
+        hoverStale = true;
       }
+      requestFrame();
       return {
         maxDrawCalls,
         maxBufferBytes,
@@ -668,13 +989,17 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         medianRenderMs: median(renderTimes),
         p99RenderMs: renders[Math.ceil(renders.length * 0.99) - 1] ?? 0,
         maxRenderMs: renders.at(-1) ?? 0,
-        counters: last,
+        counters: atlas.counters(),
       };
     },
     dispose() {
       disposed = true;
-      stopFlight();
-      if (pending !== 0) cancelAnimationFrame(pending);
+      pointer = null;
+      journey = null;
+      fade = null;
+      loop.cancel();
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
       glCounter.restore();
       traces.dispose();
       geometry.dispose();

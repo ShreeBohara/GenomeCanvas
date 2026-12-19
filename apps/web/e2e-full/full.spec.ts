@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { cameraOf, openAtlas } from "../e2e/helpers.js";
+import { cameraOf, instancesDrawn, openAtlas, startedState } from "../e2e/helpers.js";
 import { expectPhoneMapFit } from "../e2e/phone-map-fit.js";
 import {
   type BuiltRelease,
@@ -18,9 +18,9 @@ const full = () => release as BuiltRelease;
 
 test("draws every placed protein of the proteome in at most two draw calls", async ({ page }) => {
   const canvas = await openAtlas(page);
-  await expect(canvas).toHaveAttribute("data-instances", String(full().placedCount));
+  await expect.poll(() => instancesDrawn(canvas)).toBe(full().placedCount);
   expect(full().placedCount).toBe(20_324);
-  expect(Number(await canvas.getAttribute("data-draw-calls"))).toBeLessThanOrEqual(2);
+  expect((await startedState(canvas)).counters.drawCalls).toBeLessThanOrEqual(2);
 });
 
 test("the cold map draws within its release data budget", async ({ page }) => {
@@ -90,10 +90,10 @@ test("opens p53 from the keyboard even when an inducible protein also matches", 
 
 test("says titin is not on the map, with the release's reason", async ({ page }) => {
   const canvas = await openAtlas(page, "/?focus=Q8WZ42");
-  const before = await canvas.getAttribute("data-camera");
+  const before = await cameraOf(canvas);
   const reason = full().unplaced.find((u) => u.accession === "Q8WZ42")?.reason ?? "";
   await expect(page.getByTestId("not-on-map")).toContainText(reason, { timeout: 30_000 });
-  expect(await canvas.getAttribute("data-camera")).toBe(before);
+  expect(await cameraOf(canvas)).toEqual(before);
 });
 
 test("offers the same gene's placed protein as a way to go to it", async ({ page }) => {
@@ -103,12 +103,10 @@ test("offers the same gene's placed protein as a way to go to it", async ({ page
   const other = entry.same_gene_placed[0] as string;
   const link = page.getByTestId("not-on-map").getByRole("button", { name: new RegExp(other) });
   await expect(link).toBeVisible({ timeout: 30_000 });
-  const before = cameraOf(await canvas.getAttribute("data-camera"));
+  const before = await cameraOf(canvas);
   await link.click();
   await expect(page).toHaveURL(new RegExp(`focus=${other}`));
-  await expect
-    .poll(async () => cameraOf(await canvas.getAttribute("data-camera"))[2])
-    .toBeGreaterThan(before[2]);
+  await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before[2]);
 });
 
 test("shows a q-value stored as 0 as below 1e-300, never as 0", async ({ page }) => {
@@ -160,13 +158,9 @@ for (const [name, conditions] of [
     await session.send("Network.setCacheDisabled", { cacheDisabled: true });
     if (conditions !== null) await session.send("Network.emulateNetworkConditions", conditions);
     await page.goto("/");
-    await expect(page.locator("canvas")).toHaveAttribute(
-      "data-instances",
-      String(full().placedCount),
-      {
-        timeout: 90_000,
-      },
-    );
+    await expect
+      .poll(() => instancesDrawn(page.locator("canvas")), { timeout: 90_000 })
+      .toBe(full().placedCount);
     await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 90_000 });
     const measured = await page.evaluate(() => {
       const mark = (n: string) => performance.getEntriesByName(n)[0]?.startTime ?? Number.NaN;

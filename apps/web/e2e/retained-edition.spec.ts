@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { instancesDrawn } from "./helpers.js";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 // A disposable local bucket can exercise this same test after two actual uploads.
@@ -72,7 +73,7 @@ test("a fresh reader follows archived evidence then returns to the changed curre
   if (profile === "atlas-full") {
     await expect(page.getByRole("combobox")).toHaveCount(0);
     const surface = page.getByRole("application");
-    await expect(surface.locator("canvas")).toHaveAttribute("data-instances", /\d+/);
+    await expect.poll(() => instancesDrawn(surface.locator("canvas"))).toBeGreaterThan(0);
     await page.keyboard.press("Tab");
     await surface.focus();
     await surface.press("ArrowRight");

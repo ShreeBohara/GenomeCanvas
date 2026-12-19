@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { axeViolations, cameraOf, openAtlas } from "./helpers.js";
+import { axeViolations, cameraOf, instancesDrawn, openAtlas, startedState } from "./helpers.js";
 import { isPlacedRow, loneliestRow, readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
@@ -9,16 +9,16 @@ test("draws one instance per placed protein, and none for the proteins without a
 }) => {
   const canvas = await openAtlas(page);
   expect(release.placedCount).toBeLessThan(release.rowCount);
-  await expect(canvas).toHaveAttribute("data-instances", String(release.placedCount));
+  await expect.poll(() => instancesDrawn(canvas)).toBe(release.placedCount);
 });
 
 test("draws the whole atlas in at most two draw calls", async ({ page }) => {
   const canvas = await openAtlas(page);
-  const calls = Number(await canvas.getAttribute("data-draw-calls"));
-  expect(calls).toBeGreaterThanOrEqual(1);
-  expect(calls).toBeLessThanOrEqual(2);
+  const { counters } = await startedState(canvas);
+  expect(counters.drawCalls).toBeGreaterThanOrEqual(1);
+  expect(counters.drawCalls).toBeLessThanOrEqual(2);
   // Two triangles per instanced point: the counter comes from the renderer, not the app.
-  await expect(canvas).toHaveAttribute("data-triangles", String(2 * release.placedCount));
+  expect(counters.triangles).toBe(2 * release.placedCount);
 });
 
 test("puts coloured points on the canvas", async ({ page }) => {
@@ -81,12 +81,10 @@ test("redraws the coloured map in the frame that resizes its bitmap", async ({ p
 test("moves the camera with an arrow key", async ({ page }) => {
   const canvas = await openAtlas(page);
   await page.getByRole("application").focus();
-  const before = cameraOf(await canvas.getAttribute("data-camera"));
+  const before = await cameraOf(canvas);
   await page.keyboard.press("ArrowRight");
-  await expect
-    .poll(async () => cameraOf(await canvas.getAttribute("data-camera"))[0])
-    .toBeGreaterThan(before[0]);
-  const after = cameraOf(await canvas.getAttribute("data-camera"));
+  await expect.poll(async () => (await cameraOf(canvas))[0]).toBeGreaterThan(before[0]);
+  const after = await cameraOf(canvas);
   expect(after[1]).toBe(before[1]);
   expect(after[2]).toBe(before[2]);
 });
@@ -97,7 +95,7 @@ test("shows a protein's gene symbol and name when it is hovered", async ({ page 
   const row = loneliestRow(release);
   const protein = release.proteins[row];
   if (protein === undefined) throw new Error("no such row");
-  const [cx, cy, zoom] = cameraOf(await canvas.getAttribute("data-camera"));
+  const [cx, cy, zoom] = await cameraOf(canvas);
   const box = await canvas.boundingBox();
   if (box === null) throw new Error("the canvas has no box");
   const sx = box.x + ((release.x[row] as number) - cx) * zoom + box.width / 2;
@@ -174,12 +172,10 @@ test("fits every placed protein within the map again after the window is resized
   page,
 }) => {
   const canvas = await openAtlas(page);
-  const before = cameraOf(await canvas.getAttribute("data-camera"));
+  const before = await cameraOf(canvas);
   await page.setViewportSize({ width: 360, height: 740 });
-  await expect
-    .poll(async () => cameraOf(await canvas.getAttribute("data-camera"))[2])
-    .not.toBe(before[2]);
-  const [cx, cy, zoom] = cameraOf(await canvas.getAttribute("data-camera"));
+  await expect.poll(async () => (await cameraOf(canvas))[2]).not.toBe(before[2]);
+  const [cx, cy, zoom] = await cameraOf(canvas);
   const box = await canvas.boundingBox();
   const notes = await page.getByRole("button", { name: "Protein roles & map notes" }).boundingBox();
   if (box === null || notes === null) throw new Error("no box");

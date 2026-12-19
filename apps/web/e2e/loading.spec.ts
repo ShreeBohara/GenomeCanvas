@@ -1,6 +1,7 @@
 // Two stages: the map from the points alone, then the names. Failures in plain words.
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { instancesDrawn } from "./helpers.js";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
@@ -22,7 +23,7 @@ test("draws the map before the names arrive, and shows no name until they do", a
   });
   await page.goto("/");
   const canvas = page.locator("canvas");
-  await expect(canvas).toHaveAttribute("data-instances", String(release.placedCount));
+  await expect.poll(() => instancesDrawn(canvas)).toBe(release.placedCount);
   // The map is up; nothing named yet, and the search waits.
   await expect(page.getByLabel("Find a protein")).toBeDisabled();
   await expect(page.getByTestId("group-label")).toHaveCount(0);
@@ -44,10 +45,7 @@ test("keeps the map up when a later file does not arrive, says what is missing, 
     else await route.continue();
   });
   await page.goto("/");
-  await expect(page.locator("canvas")).toHaveAttribute(
-    "data-instances",
-    String(release.placedCount),
-  );
+  await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBe(release.placedCount);
   const notice = page.getByTestId("details-unavailable");
   await expect(notice).toContainText("did not arrive");
   await expect(notice).toContainText("The map data is available");
@@ -117,14 +115,11 @@ test("reads a verified shared step before downloading the renderer", async ({ pa
     await expect(reading).toContainText(reason);
     await reading.getByText("Evidence and sources", { exact: true }).click();
     await expect(reading.getByRole("link", { name: "Unplaced proteins" })).toBeVisible();
-    await expect(page.locator("canvas")).not.toHaveAttribute("data-instances", /\d+/);
+    expect(await instancesDrawn(page.locator("canvas"))).toBe(0);
   } finally {
     sendEngine();
   }
-  await expect(page.locator("canvas")).toHaveAttribute(
-    "data-instances",
-    String(release.placedCount),
-  );
+  await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBe(release.placedCount);
   const timing = await page.evaluate(() => {
     const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
     return {
@@ -198,10 +193,7 @@ test("retries failed evidence without reloading a walkthrough whose graphics fai
   rendererAvailable = true;
   await Promise.all([page.waitForEvent("framenavigated"), reload.click()]);
   await expect(explanation).toBeVisible();
-  await expect(page.locator("canvas")).toHaveAttribute(
-    "data-instances",
-    String(release.placedCount),
-  );
+  await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBe(release.placedCount);
   await expect(graphics).toHaveCount(0);
   await expect(page).toHaveURL(url);
   expect(await page.evaluate(() => performance.timeOrigin)).toBeGreaterThan(navigationStart);
@@ -216,7 +208,7 @@ test("loads the names in a tab that is in the background when it opens", async (
   });
   await page.goto("/?focus=P04637");
   // Nothing was painted, and still the names arrived and the link's focus resolved.
-  await expect(page.locator("canvas")).not.toHaveAttribute("data-instances", /\d/);
+  expect(await instancesDrawn(page.locator("canvas"))).toBe(0);
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
   await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
 });
