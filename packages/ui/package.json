@@ -1,7 +1,7 @@
 {
   "name": "@genomecanvas/ui",
   "version": "0.0.0",
-  "description": "Design tokens for GenomeCanvas, as CSS variables wired into Tailwind.",
+  "description": "Design tokens and typefaces for GenomeCanvas, as CSS variables wired into Tailwind.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": [
@@ -13,12 +13,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./fonts.css": "./src/fonts.css",
     "./tokens.css": "./src/tokens.css",
     "./tailwind.css": "./src/tailwind.css"
   },
   "files": [
     "dist",
-    "src/*.css"
+    "src/*.css",
+    "fonts"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

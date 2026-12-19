@@ -1,27 +1,42 @@
-/* Import after "tailwindcss": exposes the tokens as Tailwind's theme. */
+/* Import after "tailwindcss": serves the typefaces and exposes the tokens as Tailwind's theme. */
+@import "./fonts.css";
 @import "./tokens.css";
 
 @theme inline {
   --font-sans: var(--gc-font-sans);
+  --font-condensed: var(--gc-font-condensed);
   --font-mono: var(--gc-font-mono);
+  --font-serif: var(--gc-font-serif);
+  --font-weight-normal: var(--gc-weight-regular);
+  --font-weight-semibold: var(--gc-weight-strong);
 
+  --text-2xs: var(--gc-text-2xs);
   --text-xs: var(--gc-text-xs);
   --text-sm: var(--gc-text-sm);
   --text-base: var(--gc-text-base);
   --text-lg: var(--gc-text-lg);
   --text-xl: var(--gc-text-xl);
+  --text-2xl: var(--gc-text-2xl);
+  --text-3xl: var(--gc-text-3xl);
 
   --radius-sm: var(--gc-radius-sm);
+  --radius-control: var(--gc-radius-control);
   --radius-md: var(--gc-radius-md);
+  --radius-panel: var(--gc-radius-panel);
+  --shadow-panel: var(--gc-elevation-panel);
 
   --color-canvas: var(--gc-bg);
   --color-surface: var(--gc-surface);
+  --color-surface-hover: var(--gc-surface-hover);
   --color-ink: var(--gc-text);
   --color-muted: var(--gc-text-muted);
   --color-line: var(--gc-border);
+  --color-control: var(--gc-control-border);
   --color-accent: var(--gc-accent);
+  --color-on-accent: var(--gc-on-accent);
   --color-focus: var(--gc-focus);
 
+  --ease-standard: var(--gc-ease);
   --duration-fast: var(--gc-duration-fast);
   --duration-base: var(--gc-duration-base);
   --duration-slow: var(--gc-duration-slow);

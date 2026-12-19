@@ -1,0 +1,82 @@
+{
+  "note": "Typeface files served by GenomeCanvas, copied unchanged from these npm packages by scripts/fetch-fonts.mjs. Each file is a subset its maker publishes: IBM's Latin-1 split of Plex and Fontsource's Latin subset of Newsreader. Licences: docs/licensing.md.",
+  "packages": [
+    {
+      "name": "@ibm/plex-sans",
+      "version": "2.0.0",
+      "tarball": "https://registry.npmjs.org/@ibm/plex-sans/-/plex-sans-2.0.0.tgz",
+      "integrity": "sha512-iGvuyYd1nBw5ojlspC+uMKvQNd1rlbPR4LX9bzn6KsnXULPemANYmHyZPlrDGDBWaJb84crU/A4rNoH5dl3/Wg==",
+      "files": [
+        {
+          "from": "fonts/split/woff2/IBMPlexSans-Regular-Latin1.woff2",
+          "name": "IBMPlexSans-Regular-Latin1.woff2",
+          "sha256": "bdb53f2af84b15e0a742428f5e199dacc3e6fd60776f0aebd9f700e2c97c960f"
+        },
+        {
+          "from": "fonts/split/woff2/IBMPlexSans-SemiBold-Latin1.woff2",
+          "name": "IBMPlexSans-SemiBold-Latin1.woff2",
+          "sha256": "8251b7fc61b580c2f52550fa69b3c49fb94fc333815ad301ca6b1f6d15420f85"
+        },
+        {
+          "from": "LICENSE.txt",
+          "name": "LICENSE-IBM-Plex.txt",
+          "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+        }
+      ]
+    },
+    {
+      "name": "@ibm/plex-sans-condensed",
+      "version": "3.0.0",
+      "tarball": "https://registry.npmjs.org/@ibm/plex-sans-condensed/-/plex-sans-condensed-3.0.0.tgz",
+      "integrity": "sha512-vR+27eTFWH9HyGfjuOO0S/odWfe/pXW8FefSt8sGBK8kKVF2J5VlggUXHn1dKWrXwa5n7q0uc49kKqOXE3M8oQ==",
+      "files": [
+        {
+          "from": "fonts/split/woff2/IBMPlexSansCondensed-SemiBold-Latin1.woff2",
+          "name": "IBMPlexSansCondensed-SemiBold-Latin1.woff2",
+          "sha256": "f21ec2af242f62f72790e9a9ba16ef3f56e65a3d85b91195b47e8ea6865fce1b"
+        }
+      ]
+    },
+    {
+      "name": "@ibm/plex-mono",
+      "version": "2.5.0",
+      "tarball": "https://registry.npmjs.org/@ibm/plex-mono/-/plex-mono-2.5.0.tgz",
+      "integrity": "sha512-STBJIPxPomOYPmBMO7z5TKPJUotAF9u3gAUumTqVgwgrAO+K4FRNh0MlhsoJjKhJKsMbBJR10/bk4inkj/wc1w==",
+      "files": [
+        {
+          "from": "fonts/split/woff2/IBMPlexMono-Regular-Latin1.woff2",
+          "name": "IBMPlexMono-Regular-Latin1.woff2",
+          "sha256": "e8993d946649b9d01abb1ed06d574b19d8ea3e66b5c3948602db335c44c18e56"
+        },
+        {
+          "from": "fonts/split/woff2/IBMPlexMono-SemiBold-Latin1.woff2",
+          "name": "IBMPlexMono-SemiBold-Latin1.woff2",
+          "sha256": "b7acd05041ab65f3b7039e218ddd893065e11a07e85ea85019473152a51b6b7d"
+        }
+      ]
+    },
+    {
+      "name": "@fontsource/newsreader",
+      "version": "5.3.1",
+      "tarball": "https://registry.npmjs.org/@fontsource/newsreader/-/newsreader-5.3.1.tgz",
+      "integrity": "sha512-J5p6/1kMOBRwz09Jg+7S2TI3nIe/zYrIIW9ZK1LA4Xm2onRR2vd5BYMoisQ3/jeu/i9bzbTuf6i8b6BJCrdRdw==",
+      "files": [
+        {
+          "from": "files/newsreader-latin-400-normal.woff2",
+          "name": "Newsreader-Regular-Latin.woff2",
+          "sha256": "e66067814f1c672d33a457e4f4d102c818b481420e2234cf685ebdbf2f443904"
+        },
+        {
+          "from": "files/newsreader-latin-400-italic.woff2",
+          "name": "Newsreader-Italic-Latin.woff2",
+          "sha256": "fa9b900403949d9a723106752a5c8ad2797012a0c9057427b1da2db72d552148"
+        },
+        {
+          "from": "LICENSE",
+          "name": "LICENSE-Newsreader.txt",
+          "sha256": "26028ec4e13b650065fa525a09532176f8a668b76ff849ea01c564a7480f91e7"
+        }
+      ]
+    }
+  ]
+}

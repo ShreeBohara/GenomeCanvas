@@ -73,7 +73,8 @@ try {
           () => document.documentElement.scrollWidth - window.innerWidth,
         );
         if (overflow > 0) console.warn(`${view} ${device} ${colorScheme}: ${overflow} px overflow`);
-        const name = view === "pieces" ? `pieces-${colorScheme}` : `${view}-${device}-${colorScheme}`;
+        const name =
+          view === "pieces" ? `pieces-${colorScheme}` : `${view}-${device}-${colorScheme}`;
         await page.screenshot({ path: join(directory, `${name}.png`) });
         console.log(`captured ${name}`);
         await page.close();
