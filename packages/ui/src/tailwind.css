@@ -18,6 +18,9 @@
   --text-xl: var(--gc-text-xl);
   --text-2xl: var(--gc-text-2xl);
   --text-3xl: var(--gc-text-3xl);
+  --leading-tight: var(--gc-leading-tight);
+  --leading-snug: var(--gc-leading-snug);
+  --leading-normal: var(--gc-leading-normal);
 
   --radius-sm: var(--gc-radius-sm);
   --radius-control: var(--gc-radius-control);
@@ -28,6 +31,7 @@
   --color-canvas: var(--gc-bg);
   --color-surface: var(--gc-surface);
   --color-surface-hover: var(--gc-surface-hover);
+  --color-surface-selected: var(--gc-surface-selected);
   --color-ink: var(--gc-text);
   --color-muted: var(--gc-text-muted);
   --color-line: var(--gc-border);
@@ -37,7 +41,18 @@
   --color-focus: var(--gc-focus);
 
   --ease-standard: var(--gc-ease);
-  --duration-fast: var(--gc-duration-fast);
-  --duration-base: var(--gc-duration-base);
-  --duration-slow: var(--gc-duration-slow);
+  --transition-duration-fast: var(--gc-duration-fast);
+  --transition-duration-base: var(--gc-duration-base);
+  --transition-duration-slow: var(--gc-duration-slow);
+  --transition-duration-lens: var(--gc-duration-lens);
+
+  --spacing: var(--gc-space-1);
+
+  --z-index-map: var(--gc-layer-map);
+  --z-index-labels: var(--gc-layer-labels);
+  --z-index-float: var(--gc-layer-float);
+  --z-index-bar: var(--gc-layer-bar);
+  --z-index-sheet: var(--gc-layer-sheet);
+  --z-index-popover: var(--gc-layer-popover);
+  --z-index-skip: var(--gc-layer-skip);
 }
