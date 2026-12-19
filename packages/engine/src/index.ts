@@ -31,6 +31,7 @@ export {
 export { attachControls, type ControlsOptions } from "./controls.js";
 export { actionForKey, glideSpeed, type MapAction } from "./keys.js";
 export { type LabelArea, type LabelCandidate, type PlacedLabel, placeLabels } from "./labels.js";
+export { pointRadius } from "./mark-size.js";
 export { nearestPoint, nearestPointOnScreen } from "./picking.js";
 export { compactPlaced, type PlacedInstances } from "./placed.js";
 
