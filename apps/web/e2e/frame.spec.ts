@@ -1,6 +1,6 @@
 // The frame every screen sits in: landmarks, the skip link, the theme and the type.
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { axeViolations, openAtlas } from "./helpers.js";
+import { axeViolations, instancesDrawn, openAtlas } from "./helpers.js";
 
 const MARK = "GenomeCanvas, the human proteome map";
 const DARK_BACKGROUND = "rgb(14, 17, 19)";
@@ -120,7 +120,7 @@ test.describe("the theme", () => {
     expect(await backgroundOf(page)).toBe(DARK_BACKGROUND);
     // The map reads its colours when it is drawn, so it is drawn again.
     await expect(page.locator("canvas[data-before-theme]")).toHaveCount(0);
-    await expect(page.locator("canvas")).toHaveAttribute("data-instances", /\d+/);
+    await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBeGreaterThan(0);
 
     // The choice outlasts a reload and applies before the app's script runs.
     await page.route("**/assets/index-*.js", (route) => route.abort());

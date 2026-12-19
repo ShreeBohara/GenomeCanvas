@@ -27,7 +27,12 @@ async function settle(page) {
 
 async function openMap(page) {
   await page.goto(new URL("/", base).href);
-  await page.locator("canvas[data-instances]").waitFor({ timeout: 60_000 });
+  // The first frame with points on it, as the map's engine reports it (src/map-state.ts).
+  await page.waitForFunction(
+    () => (document.querySelector(".map-drawing canvas")?.mapState?.().counters.instances ?? 0) > 0,
+    null,
+    { timeout: 60_000 },
+  );
 }
 
 const views = {
