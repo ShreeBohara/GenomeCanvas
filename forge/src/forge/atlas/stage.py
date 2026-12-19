@@ -6,9 +6,10 @@ import hashlib
 from typing import Final
 
 from forge.atlas import classes, embeddings, families
-from forge.atlas.groups import ranked_significant, term_tests
+from forge.atlas.groups import TermTest, ranked_significant, term_tests
 from forge.atlas.keyword_list import ARTIFACT as KEYWORD_ARTIFACT
 from forge.atlas.keyword_list import KEYWORD_LIST, keyword_table, read_keyword_list
+from forge.atlas.names import BROAD_TERMS, REWORDINGS, WORDINGS, GroupName, name_groups, unstable
 from forge.atlas.projection import COMPONENTS, compact_vectors, read_projection
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.tables import (
@@ -20,7 +21,7 @@ from forge.atlas.tables import (
     MAP_POSITIONS,
     PINNED_MAP,
 )
-from forge.atlas.terms import protein_terms
+from forge.atlas.terms import FAMILY, Term, protein_terms
 from forge.pipeline import sql
 from forge.pipeline.arrow import Table, build_table, read_parquet
 from forge.pipeline.stage import (
@@ -558,6 +559,7 @@ def _run_groups(inputs: StageInputs) -> StageOutput:
     tests = term_tests(membership, terms)
     ranked = ranked_significant(tests)
     rank_of = {(g, t.term): i + 1 for g, ts in ranked.items() for i, t in enumerate(ts)}
+    names = name_groups(ranked)
 
     xy = {
         str(a): (float(str(x)), float(str(y)))
@@ -572,17 +574,19 @@ def _run_groups(inputs: StageInputs) -> StageOutput:
     group_ids = sorted(members)
     columns: dict[str, list[object]] = {n: [] for n in GROUPS.column_names}
     for group in group_ids:
-        best = ranked.get(group, [])
-        label = best[0].term if best else None
+        name = names.get(group)
+        label = name.test.term if name else None
         sx = sum(xy[a][0] for a in members[group])
         sy = sum(xy[a][1] for a in members[group])
         columns["group"].append(group)
         columns["size"].append(len(members[group]))
         columns["centre_x"].append(sx / len(members[group]))
         columns["centre_y"].append(sy / len(members[group]))
-        columns["label"].append(label.name if label else None)
+        columns["label"].append(name.text if name else None)
         columns["label_term_id"].append(label.term_id if label else None)
         columns["label_source"].append(label.source if label else None)
+        columns["label_term"].append(label.name if label else None)
+        columns["label_wording"].append(name.wording if name else None)
     group_table = build_table(GROUPS, columns)
     term_table = build_table(
         GROUP_TERMS,
@@ -602,10 +606,11 @@ def _run_groups(inputs: StageInputs) -> StageOutput:
             "rank": [rank_of.get((t.group, t.term)) for t in tests],
         },
     )
-    labels = {g: (ranked[g][0].term.name if ranked.get(g) else None) for g in group_ids}
+    labels = {g: (names[g].text if g in names else None) for g in group_ids}
     report = {
         "groups": len(group_ids),
-        "labelled": sum(1 for g in group_ids if labels[g] is not None),
+        "named": len(names),
+        "reworded": sum(1 for n in names.values() if n.wording == "reworded"),
         "tests": len(tests),
         "significant_tests": sum(1 for t in tests if t.significant),
         "families": families.family_report(membership, terms, labels, inputs.table("proteins")),
@@ -615,24 +620,108 @@ def _run_groups(inputs: StageInputs) -> StageOutput:
     )
 
 
-def _labels_follow_the_test(context: CheckContext) -> CheckOutcome:
-    tables = {"g": context.table("groups"), "t": context.table("group_terms")}
+def _ranks_follow_the_test(context: CheckContext) -> CheckOutcome:
     found = sql.rows(
-        tables,
-        'select g."group" from g left join t on t."group" = g."group" and t.rank = 1 '
-        "where (g.label is null) <> (t.term_id is null) "
-        "or (g.label is not null and (g.label_term_id <> t.term_id or g.label <> t.term)) "
-        'union all select "group" from t '
+        {"t": context.table("group_terms")},
+        'select "group" from t '
         "where significant <> (q_value <= 0.01 and fold >= 2 and count >= 3) "
         "or (rank is null) = (significant and count >= 0.2 * group_size) "
         "order by 1 limit 5",
     )
     if found:
-        return failing("labels or ranks that do not follow the test results", [r[0] for r in found])
-    labelled = sql.count(tables, "select count(*) from g where label is not null")
+        return failing("ranks that do not follow the test results", [r[0] for r in found])
     return passing(
-        f"{labelled} of {context.table('groups').num_rows} groups labelled, each by its rank-1 "
-        "term that is significant and shared by a fifth of its members; the rest have no label"
+        "every term that is significant and shared by a fifth of its group's members is "
+        "ranked, and no other"
+    )
+
+
+def _ranked_tests(table: Table) -> dict[int, list[TermTest]]:
+    rows = sql.rows(
+        {"t": table},
+        'select "group", source, term_id, term, count, group_size, background_count, '
+        'background_size, p_value, q_value from t where rank is not null order by "group", rank',
+    )
+    ranked: dict[int, list[TermTest]] = {}
+    for g, source, term_id, term, count, size, b_count, b_size, p, q in rows:
+        group = int(str(g))
+        ranked.setdefault(group, []).append(
+            TermTest(
+                group,
+                Term(str(source), str(term_id), str(term)),
+                int(str(count)),
+                int(str(size)),
+                int(str(b_count)),
+                int(str(b_size)),
+                float(str(p)),
+                float(str(q)),
+            )
+        )
+    return ranked
+
+
+def _names_follow_the_rule(context: CheckContext) -> CheckOutcome:
+    """Check the names against the rule's properties, not by running the naming again."""
+    ranked = _ranked_tests(context.table("group_terms"))
+    rows = sql.rows(
+        {"g": context.table("groups")},
+        'select "group", label, label_term_id, label_source, label_term, label_wording from g '
+        'order by "group"',
+    )
+    problems: list[str] = []
+    names: dict[int, GroupName] = {}
+    for g, label, term_id, source, term, wording in rows:
+        group = int(str(g))
+        fields = (label, term_id, source, term, wording)
+        if label is None:
+            if any(f is not None for f in fields):
+                problems.append(f"group {group}: no name but a term or wording")
+            continue
+        test = next(
+            (
+                t
+                for t in ranked.get(group, ())
+                if (t.term.term_id, t.term.source) == (term_id, source)
+            ),
+            None,
+        )
+        if test is None or test.term.name != term or wording not in WORDINGS:
+            problems.append(f"group {group}: {label!r} is not one of its ranked terms")
+            continue
+        names[group] = GroupName(str(label), str(wording), test)
+    problems += unstable(ranked, names)
+    if problems:
+        return failing(f"{len(problems)} name(s) that break the naming rule", problems)
+    return passing(
+        f"{len(names)} of {len(rows)} groups named; no name is a broad term, no two groups "
+        "share one, and no group would rather hold a name another group holds less well"
+    )
+
+
+def _naming_tables_name_real_terms(context: CheckContext) -> CheckOutcome:
+    spelled = {
+        str(k): str(n)
+        for k, n in sql.rows(
+            {"kl": context.table("keyword_list"), "t": context.table("group_terms")},
+            "select keyword_id, keyword from kl union select distinct term_id, term from t",
+        )
+    }
+    rows = [(k, r.term) for k, r in BROAD_TERMS.items()]
+    rows += [(k, r.term) for k, r in REWORDINGS.items()]
+    wrong = [
+        f"{term_id} {term!r} is {spelled.get(term_id)!r}"
+        for term_id, term in rows
+        if (
+            term != term_id.removeprefix(f"{FAMILY}:")
+            if term_id.startswith(f"{FAMILY}:")
+            else term_id in spelled and spelled[term_id] != term
+        )
+    ]
+    if wrong:
+        return failing("the naming rule spells terms differently from their vocabulary", wrong)
+    return passing(
+        f"every one of the {len(BROAD_TERMS)} broad terms and {len(REWORDINGS)} rewordings "
+        "found in this release is spelled as its vocabulary spells it"
     )
 
 
@@ -663,7 +752,7 @@ def _q_values_are_benjamini_hochberg(context: CheckContext) -> CheckOutcome:
 
 GROUPS_STAGE: Final = Stage(
     name="groups",
-    version=1,
+    version=2,
     sources=("uniprot",),
     artifacts=(),
     inputs=(
@@ -679,11 +768,26 @@ GROUPS_STAGE: Final = Stage(
     run=_run_groups,
     checks=(
         Check(
-            "groups: labels follow the test results",
-            "groups",
-            "A group labelled by a term that did not pass the test, or a passing group left blank.",
+            "group_terms: ranks follow the test results",
+            "group_terms",
+            "A term ranked to name a group without passing the test, or a passing term left out.",
             "error",
-            _labels_follow_the_test,
+            _ranks_follow_the_test,
+        ),
+        Check(
+            "groups: names follow the naming rule",
+            "groups",
+            "A broad term on the map, two groups under one name, or a group denied a name it "
+            "describes better than the group holding it.",
+            "error",
+            _names_follow_the_rule,
+        ),
+        Check(
+            "groups: the naming rule's terms are the vocabularies'",
+            "groups",
+            "A broad term or a rewording keyed to an identifier that now means something else.",
+            "error",
+            _naming_tables_name_real_terms,
         ),
         Check(
             "group_terms: q-values are Benjamini-Hochberg's",

@@ -97,23 +97,67 @@ export function fakeDocuments(): FakeDocuments {
       ],
     },
     groups: {
-      format: "groups/0",
-      rule: {},
+      format: "groups/1",
+      rule: {
+        broad_terms: [
+          {
+            reason: "a modification found on unrelated proteins",
+            term: "Phosphoprotein",
+            term_id: "KW-0597",
+          },
+        ],
+        count_min: 3,
+        coverage_min: 0.2,
+        fold_min: 2,
+        q_max: 0.01,
+        rewordings: [
+          {
+            reason: "drops the qualifier after the comma",
+            term: "DNA-binding transcription factor activity, RNA polymerase II-specific",
+            term_id: "GO:0000981",
+            wording: "DNA-binding transcription factor activity",
+          },
+        ],
+      },
       groups: [
         {
           centre: [0.875, 1],
           group: 0,
           label: "DNA damage",
-          label_source: "keyword",
-          label_term_id: "KW-0227",
+          name: {
+            count: 2,
+            fold: 40,
+            p_value: 0,
+            q_value: 0,
+            rank: 2,
+            source: "keyword",
+            term: "DNA damage",
+            term_id: "KW-0227",
+            text: "DNA damage",
+            wording: "verbatim",
+          },
           size: 2,
           terms: [
             {
+              broad: true,
               count: 2,
-              fold: 40,
+              fold: 3,
+              names_group: null,
               p_value: 0,
               q_value: 0,
               rank: 1,
+              source: "keyword",
+              term: "Phosphoprotein",
+              term_id: "KW-0597",
+            },
+            {
+              broad: false,
+              count: 2,
+              fold: 40,
+              names_group: 0,
+              p_value: 0,
+              q_value: 0,
+              rank: 2,
               source: "keyword",
               term: "DNA damage",
               term_id: "KW-0227",
@@ -179,6 +223,36 @@ function entry(stem: string, ext: string, data: Uint8Array, format: string) {
   };
 }
 
+/** The fake groups document as an older edition wrote it, in `groups/0`. */
+export function groupsVersion0(): Json {
+  return {
+    format: "groups/0",
+    rule: {},
+    groups: [
+      {
+        centre: [0.875, 1],
+        group: 0,
+        label: "DNA damage",
+        label_source: "keyword",
+        label_term_id: "KW-0227",
+        size: 2,
+        terms: [
+          {
+            count: 2,
+            fold: 40,
+            p_value: 0,
+            q_value: 0,
+            rank: 1,
+            source: "keyword",
+            term: "DNA damage",
+            term_id: "KW-0227",
+          },
+        ],
+      },
+    ],
+  };
+}
+
 /** Encode and hash the documents into a release folder. `change` edits them first. */
 export function fakeRelease(change: (documents: FakeDocuments) => void = () => {}): FakeRelease {
   const documents = fakeDocuments();
@@ -193,7 +267,7 @@ export function fakeRelease(change: (documents: FakeDocuments) => void = () => {
   const files = {
     points: entry("points", "bin", data.points, "points/1"),
     proteins: entry("proteins", "json", data.proteins, "protein-index/1"),
-    groups: entry("groups", "json", data.groups, "groups/0"),
+    groups: entry("groups", "json", data.groups, String(documents.groups.format)),
     unplaced: entry("unplaced", "json", data.unplaced, "unplaced/0"),
   };
   const manifest = {

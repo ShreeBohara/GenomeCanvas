@@ -77,9 +77,21 @@ build report.
 
 Proteins are grouped by their nearest neighbours in the full embedding, not by
 how they look on the page: 135 groups. A group is named only by an annotation
-from UniProt that is clearly more common in it than across the whole map, after
-correcting for the many comparisons made, and that at least a fifth of its
-members share. Eight groups have **no name** rather than a vague one; their
-proteins are, on average, less well studied than the rest. Some names are broad, such as
-"Coiled coil" or "Signal", because that is what the members most clearly have
-in common.
+(a UniProt keyword or family, or a Gene Ontology term a curator asserted) that
+is clearly more common in it than across the whole map, after correcting for
+the many comparisons made, and that at least a fifth of its members share.
+
+Three more rules keep the names readable. Annotations that many unrelated
+proteins carry, such as "Signal", "Coiled coil" or "Phosphoprotein", never name
+a group. No two groups share a name: a name goes to the group where the larger
+share of members carry it, and the other group takes its next annotation. And
+names keep their vocabulary's words; a few long ones are shortened, and the
+full annotation is shown beside them.
+
+117 groups have a name. Eighteen have **no name** rather than a vague one:
+in eight nothing passes the test, and their proteins are, on average, less well
+studied than the rest; in five only broad annotations pass; and in five every
+annotation that passes names another group that it fits better. The rule, the
+list of broad annotations and every shortening, each with its reason, are
+published with the release and await review by a biologist.
+

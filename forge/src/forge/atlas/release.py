@@ -7,7 +7,7 @@ by accession. Formats are written down in `docs/formats/`.
 
     points        points/1        position and colour class; NaN for no position
     proteins      protein-index/1 accession, gene symbol, name, class, score, length, group
-    groups        groups/0        each group's size, centre, label and the terms behind it
+    groups        groups/1        each group's size, centre, name and the terms behind it
     vectors       vectors-q8/0    compact vectors for search; absent rows marked
     unplaced      unplaced/0      every protein with no position, and why
 """
@@ -25,9 +25,11 @@ from typing import Final
 from forge.atlas import classes
 from forge.atlas.groups import COUNT_MIN, COVERAGE_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
 from forge.atlas.map_shapes import map_shape_files
+from forge.atlas.names import BROAD_TERMS, REWORDINGS, name_key, shown_text
 from forge.atlas.projection import COMPONENTS
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.stage import MAP_ID
+from forge.atlas.terms import Term
 from forge.atlas.vectors import FORMAT_NAME as VECTORS_FORMAT
 from forge.atlas.vectors import encode_vectors
 from forge.pipeline import sql
@@ -43,7 +45,7 @@ from forge.uniprot.reading import curated_files
 
 RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
-GROUPS_FORMAT: Final = "groups/0"
+GROUPS_FORMAT: Final = "groups/1"
 UNPLACED_FORMAT: Final = "unplaced/0"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
@@ -238,30 +240,36 @@ def _sha(data: bytes) -> str:
 
 def _groups_document(result: BuildResult) -> dict[str, object]:
     t = result.tables
+    groups = sql.rows(
+        {"g": t["groups"]},
+        'select "group", size, centre_x, centre_y, label, label_term_id, label_source, '
+        'label_term, label_wording from g order by "group"',
+    )
+    named = {name_key(str(row[4])): row[0] for row in groups if row[4] is not None}
     terms = sql.rows(
         {"t": t["group_terms"]},
-        f'select "group", rank, source, term_id, term, count, fold, p_value, q_value from t '
-        f'where rank is not null and rank <= {TERMS_KEPT} order by "group", rank',
+        'select "group", rank, source, term_id, term, count, fold, p_value, q_value from t '
+        'where rank is not null order by "group", rank',
     )
-    by_group: dict[int, list[dict[str, object]]] = {}
+    listed: dict[int, list[dict[str, object]]] = {}
+    evidence: dict[tuple[int, str, str], dict[str, object]] = {}
     for g, rank, source, term_id, term, count, fold, p, q in terms:
-        by_group.setdefault(int(str(g)), []).append(
+        group, numbers = int(str(g)), {"count": count, "fold": fold, "p_value": p, "q_value": q}
+        evidence[(group, str(source), str(term_id))] = {"rank": rank, **numbers}
+        if int(str(rank)) > TERMS_KEPT:
+            continue
+        shown = shown_text(Term(str(source), str(term_id), str(term)))[0]
+        listed.setdefault(group, []).append(
             {
-                "count": count,
-                "fold": fold,
-                "p_value": p,
-                "q_value": q,
+                "broad": term_id in BROAD_TERMS,
+                "names_group": named.get(name_key(shown)),
                 "rank": rank,
                 "source": source,
                 "term": term,
                 "term_id": term_id,
+                **numbers,
             }
         )
-    groups = sql.rows(
-        {"g": t["groups"]},
-        'select "group", size, centre_x, centre_y, label, label_term_id, label_source from g '
-        'order by "group"',
-    )
     return {
         "format": GROUPS_FORMAT,
         "groups": [
@@ -269,23 +277,51 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
                 "centre": [cx, cy],
                 "group": g,
                 "label": label,
-                "label_source": source,
-                "label_term_id": term_id,
+                "name": None
+                if label is None
+                else {
+                    "source": source,
+                    "term": term,
+                    "term_id": term_id,
+                    "text": label,
+                    "wording": wording,
+                    **evidence[(int(str(g)), str(source), str(term_id))],
+                },
                 "size": size,
-                "terms": by_group.get(int(str(g)), []),
+                "terms": listed.get(int(str(g)), []),
             }
-            for g, size, cx, cy, label, term_id, source in groups
+            for g, size, cx, cy, label, term_id, source, term, wording in groups
         ],
         "rule": {
+            "broad_terms": [
+                {"reason": row.reason, "term": row.term, "term_id": term_id}
+                for term_id, row in sorted(BROAD_TERMS.items())
+            ],
             "count_min": COUNT_MIN,
             "coverage_min": COVERAGE_MIN,
             "fold_min": FOLD_MIN,
+            "naming": (
+                "A group is named by its most significant term that at least a fifth of its "
+                "members carry and that is not a broad term. When two groups would show the "
+                "same name, ignoring case, hyphens and spacing, the group where the larger "
+                "share of members carry it keeps it and the other takes its next term; a "
+                "group left without one has no name. A name whose first word is all lower "
+                "case is shown with a capital first letter; the rewordings listed here are "
+                "GenomeCanvas's, and each name keeps its term in the vocabulary's words."
+            ),
             "q_max": Q_MAX,
+            "rewordings": [
+                {
+                    "reason": row.reason,
+                    "term": row.term,
+                    "term_id": term_id,
+                    "wording": row.wording,
+                }
+                for term_id, row in sorted(REWORDINGS.items())
+            ],
             "test": (
                 "One-sided hypergeometric test of each annotation in each group against all "
-                "placed proteins, Benjamini-Hochberg over every test in the release. A group is "
-                "labelled by its most significant passing term that at least a fifth of its "
-                "members carry, and otherwise has no label."
+                "placed proteins, Benjamini-Hochberg over every test in the release."
             ),
         },
     }

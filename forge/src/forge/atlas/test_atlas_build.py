@@ -18,16 +18,18 @@ import h5py
 import numpy as np
 import pytest
 
+from forge.atlas.names import is_broad, name_key, shown_text
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.release import build_atlas_files
-from forge.atlas.stage import MAP_ID
-from forge.atlas.tables import PINNED_MAP
+from forge.atlas.stage import GROUPS_STAGE, MAP_ID
+from forge.atlas.tables import GROUPS, PINNED_MAP
+from forge.atlas.terms import Term
 from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
 from forge.pipeline.arrow import Table, build_table, encode_parquet, read_parquet
 from forge.pipeline.derived import DerivedLock, format_derived, read_derived
 from forge.pipeline.lock import FORGE_ROOT, Lock, read_lock
 from forge.pipeline.runner import BuildError, BuildResult, run_build
-from forge.pipeline.stage import StageInputs
+from forge.pipeline.stage import CheckContext, StageInputs
 from forge.release_names import is_content_hashed, is_servable
 from forge.stages import STAGES
 from forge.structures.inputs import read_snapshot
@@ -96,6 +98,126 @@ def test_the_manifest_names_every_file_with_its_hash(atlas: dict[str, bytes]) ->
     assert manifest["map"]["layout"]["chosen"]
     assert manifest["map"]["function_transfer"]["aspects"]
     assert manifest["sources"]["uniprot"]["licence"] == "CC-BY-4.0"
+
+
+def _group_name_problems(document: dict[str, object]) -> list[str]:
+    """Read a groups/1 document as an outsider would: by its own rule block only."""
+    rule = document["rule"]
+    assert isinstance(rule, dict)
+    broad = {row["term_id"] for row in rule["broad_terms"]}
+    rewordings = {row["term_id"]: row for row in rule["rewordings"]}
+    groups = document["groups"]
+    assert isinstance(groups, list)
+    problems: list[str] = []
+    seen: dict[str, int] = {}
+    for group in groups:
+        name, label = group["name"], group["label"]
+        if name is None:
+            if label is not None:
+                problems.append(f"group {group['group']}: a label without a name")
+            continue
+        text, term = name["text"], name["term"]
+        key = " ".join(text.casefold().replace("-", " ").split())
+        if key in seen:
+            problems.append(f"groups {seen[key]} and {group['group']} both show {text!r}")
+        seen[key] = group["group"]
+        if label != text:
+            problems.append(f"group {group['group']}: label {label!r} is not {text!r}")
+        if name["term_id"] in broad:
+            problems.append(f"group {group['group']}: {text!r} is a broad term")
+        if name["count"] < rule["coverage_min"] * group["size"]:
+            problems.append(f"group {group['group']}: {text!r} is carried by too few members")
+        expected = {
+            "verbatim": term,
+            "capitalised": term[:1].upper() + term[1:],
+            "reworded": rewordings.get(name["term_id"], {}).get("wording"),
+        }.get(name["wording"])
+        if not term or text != expected or (name["wording"] == "capitalised" and text == term):
+            problems.append(f"group {group['group']}: {text!r} does not follow from {term!r}")
+    return problems
+
+
+def test_the_sample_release_names_its_groups_by_the_rule(atlas: dict[str, bytes]) -> None:
+    document = json.loads(_file(atlas, "groups"))
+    assert document["format"] == "groups/1"
+    assert json.loads(atlas["manifest.json"])["files"]["groups"]["format"] == "groups/1"
+    assert _group_name_problems(document) == []
+    assert any(g["name"] is not None for g in document["groups"])
+
+
+def test_the_built_full_release_names_its_groups_by_the_rule() -> None:
+    folder = FORGE_ROOT.parent / "build" / "release" / "atlas-full"
+    if not (folder / "manifest.json").exists():
+        pytest.skip("the full release is not built here; corepack pnpm forge:full builds it")
+    manifest = json.loads((folder / "manifest.json").read_text())
+    entry = manifest["files"]["groups"]
+    document = json.loads((folder / entry["path"]).read_bytes())
+    assert entry["format"] == document["format"] == "groups/1"
+    assert _group_name_problems(document) == []
+    assert len(document["groups"]) == 135
+
+
+def _with_name(groups: Table, group: int, term: Term | None) -> Table:
+    """The groups table with one group's name changed, as a faulty naming stage could write it."""
+    columns = {name: groups.column(name) for name in groups.schema.column_names}
+    row = columns["group"].index(group)
+    text, wording = shown_text(term) if term is not None else (None, None)
+    changed = {
+        "label": text,
+        "label_wording": wording,
+        "label_source": term.source if term is not None else None,
+        "label_term_id": term.term_id if term is not None else None,
+        "label_term": term.name if term is not None else None,
+    }
+    for name, value in changed.items():
+        columns[name][row] = value
+    return build_table(GROUPS, columns)
+
+
+def test_the_naming_check_refuses_each_way_a_stage_could_break_the_rule(
+    sample: BuildResult,
+) -> None:
+    # In the sample the earlier rule, each group's most significant term, picks the
+    # same terms as this one, so a stage that dropped the rule would build the same
+    # files here. On the whole proteome the check is what stops it.
+    check = next(c for c in GROUPS_STAGE.checks if c.name == "groups: names follow the naming rule")
+
+    def problems(groups: Table) -> tuple[str, ...]:
+        outcome = check.run(CheckContext({**sample.tables, GROUPS.name: groups}, {}))
+        return () if outcome.passed else outcome.examples
+
+    groups = sample.tables[GROUPS.name]
+    assert problems(groups) == ()
+    terms = sample.tables["group_terms"]
+    columns = [terms.column(c) for c in ("group", "rank", "source", "term_id", "term")]
+    ranked = [
+        (int(str(g)), Term(str(s), str(i), str(t)))
+        for g, rank, s, i, t in zip(*columns, strict=True)
+        if rank is not None
+    ]
+    holders = {
+        name_key(str(text)): int(str(g))
+        for g, text in zip(groups.column("group"), groups.column("label"), strict=True)
+        if text is not None
+    }
+
+    group, term = next((g, t) for g, t in ranked if is_broad(t))
+    broad = problems(_with_name(groups, group, term))
+    assert f"group {group}: {term.name!r} is a broad term" in broad
+
+    group, term = next(
+        (g, t)
+        for g, t in ranked
+        if not is_broad(t) and holders.get(name_key(shown_text(t)[0]), g) != g
+    )
+    text = shown_text(term)[0]
+    low, high = sorted((group, holders[name_key(text)]))
+    assert f"groups {low} and {high} share {text!r}" in problems(_with_name(groups, group, term))
+
+    text, group = min(holders.items(), key=lambda item: item[1])
+    label = groups.column("label")[groups.column("group").index(group)]
+    unnamed = problems(_with_name(groups, group, None))
+    assert f"group {group} would rather be {label!r}, which no group is" in unnamed
 
 
 def test_every_file_is_servable_and_every_data_file_is_hashed(atlas: dict[str, bytes]) -> None:

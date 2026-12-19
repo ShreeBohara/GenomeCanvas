@@ -31,8 +31,8 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`keyword_list`](#keyword_list) | keyword_list | uniprot | keyword_id | Every keyword in UniProt's controlled vocabulary, with its category and its place in UniProt's keyword hierarchy. |
 | [`colour_classes`](#colour_classes) | classes | uniprot | accession | The colour class of each protein on the map, by GenomeCanvas's proposed rule over UniProt's curated keywords. A proposal that needs review by a biologist. |
 | [`map_positions`](#map_positions) | map | uniprot | accession | Each protein's position on the similarity map, read from the pinned layout. A protein without an embedding has no position. |
-| [`groups`](#groups) | groups | uniprot | group | The groups of the map, with their labels. A group is labelled only by an annotation significantly over-represented in it; otherwise it has no label. |
-| [`group_terms`](#group_terms) | groups | uniprot | group, source, term_id | Every over-representation test behind the group labels: one row per group and annotation carried by at least one member. |
+| [`groups`](#groups) | groups | uniprot | group | The groups of the map, with their names. A group is named only by an annotation significantly over-represented in it, chosen by the naming rule in forge.atlas.names; otherwise it has no name. |
+| [`group_terms`](#group_terms) | groups | uniprot | group, source, term_id | Every over-representation test behind the group names: one row per group and annotation carried by at least one member. |
 | [`structure_coverage`](#structure_coverage) | structures | alphafold-db, uniprot | accession | One structure-coverage decision per reviewed human protein. |
 | [`structure_models`](#structure_models) | structures | alphafold-db, uniprot | accession, fragment | One independently predicted AlphaFold DB model, in its source frame. |
 | [`structure_residues`](#structure_residues) | structures | alphafold-db | accession, fragment | Aligned per-residue arrays for one independent model, in source order. |
@@ -369,9 +369,9 @@ Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `0fa6177
 
 ## groups
 
-The groups of the map, with their labels. A group is labelled only by an annotation significantly over-represented in it; otherwise it has no label.
+The groups of the map, with their names. A group is named only by an annotation significantly over-represented in it, chosen by the naming rule in forge.atlas.names; otherwise it has no name.
 
-Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `abdcd00040f961d5`.
+Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `b02a95e5a186f688`.
 
 | Column | Type | Null allowed | Kind | Description |
 |---|---|---|---|---|
@@ -379,13 +379,15 @@ Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `abdcd00040f
 | `size` | int32 | no | pipeline | How many proteins in this release are in the group. |
 | `centre_x` | float32 | no | predicted | Mean x of the group's members. |
 | `centre_y` | float32 | no | predicted | Mean y of the group's members. |
-| `label` | string | yes | pipeline | The most significant over-represented annotation, in UniProt's words. Null when nothing passes the test. |
-| `label_term_id` | string | yes | identifier | Identifier of the label's term: a keyword id, a GO id, or family: and the family name. Null with the label. |
-| `label_source` | string | yes | pipeline | Where the label's term comes from: family, keyword or go. Null with the label. |
+| `label` | string | yes | pipeline | The group's name as a reader sees it: its most significant over-represented annotation that is not a broad term and does not describe another group better. Null when no annotation qualifies. |
+| `label_term_id` | string | yes | identifier | Identifier of the name's term: a keyword id, a GO id, or family: and the family name. Null with the name. |
+| `label_source` | string | yes | pipeline | Where the name's term comes from: family, keyword or go. Null with the name. |
+| `label_term` | string | yes | curated | The name's term in its vocabulary's own words, kept beside a capitalised or reworded name. Null with the name. |
+| `label_wording` | string | yes | pipeline | How the name's words relate to the term's: verbatim (the same), capitalised (a capital first letter only) or reworded (GenomeCanvas's shorter wording, with its reason in forge.atlas.names). Null with the name. |
 
 ## group_terms
 
-Every over-representation test behind the group labels: one row per group and annotation carried by at least one member.
+Every over-representation test behind the group names: one row per group and annotation carried by at least one member.
 
 Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fingerprint: `2a4d89c940b27fe5`.
 
@@ -403,7 +405,7 @@ Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fing
 | `p_value` | float64 | no | pipeline | One-sided hypergeometric p-value of at least this many carriers. |
 | `q_value` | float64 | no | pipeline | Benjamini-Hochberg q-value over every test in the release. |
 | `significant` | bool | no | pipeline | True when q is at most 0.01, fold at least 2 and count at least 3. |
-| `rank` | int32 | yes | pipeline | Rank among the terms that can label the group (significant and carried by at least a fifth of its members), from 1, the label being 1. Null otherwise. |
+| `rank` | int32 | yes | pipeline | Rank among the terms that can label the group (significant and carried by at least a fifth of its members), from 1, the most significant. Null otherwise. |
 
 ## structure_coverage
 

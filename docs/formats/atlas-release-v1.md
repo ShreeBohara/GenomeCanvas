@@ -22,7 +22,7 @@ vectors. Proteins without a position keep their row.
 |---|---|---|
 | `points` | `points/1` | [`points-v1.md`](points-v1.md) |
 | `proteins` | `protein-index/1` | below |
-| `groups` | `groups/0` | below |
+| `groups` | `groups/1` | [`groups-1.md`](groups-1.md); earlier editions wrote `groups/0`, below |
 | `vectors` | `vectors-q8/0` | [`vectors-q8-v0.md`](vectors-q8-v0.md) |
 | `unplaced` | `unplaced/0` | below |
 | `structure-N` | `structure-index/1` | [Model identity, status and range](backbones-1.md) for up to 256 consecutive proteins |
@@ -79,12 +79,15 @@ canonical URLs continue to serve the original files and their byte ranges.
 | `category` | string | the colour class id, one of the manifest's `categories` |
 | `annotation_score` | 1–5 or null | UniProt's annotation score: how much is recorded, not how true it is |
 | `length` | integer | residues in the canonical sequence |
-| `group` | integer or null | the protein's group (see `groups/0`); null when not placed |
+| `group` | integer or null | the protein's group (see [`groups-1.md`](groups-1.md)); null when not placed |
 
 Changes from `protein-index/0`: adds `annotation_score`, `length` and `group`;
 `gene_symbol` and `name` may be null; `category` is a colour class id.
 
 ## groups/0
+
+Written by editions before the readable names; a reader still reads it
+(decision record 15). New editions write [`groups/1`](groups-1.md).
 
 ```json
 {"format": "groups/0", "rule": {…}, "groups": [
