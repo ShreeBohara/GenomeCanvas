@@ -133,6 +133,9 @@ try {
   const neighbourDistances: number[] = [];
   let attempts = 0;
   let done = 0;
+  // Two presses close in time and place are a double tap, which zooms instead
+  // of choosing: each sample waits until the earlier one can no longer pair.
+  let lastPress = 0;
   while (done < samples && attempts < samples * 20) {
     attempts++;
     const instance = Math.floor(random() * placed.length);
@@ -147,8 +150,11 @@ try {
     );
     if (!reachable) continue;
     const kind = hidden(instance) ? "hidden" : "visible";
+    const since = Date.now() - lastPress;
+    if (since < 600) await page.waitForTimeout(600 - since);
     if (device === "phone") await page.touchscreen.tap(px, py);
     else await page.mouse.click(px, py);
+    lastPress = Date.now();
     let focus: string | null = null;
     try {
       await page.waitForURL(/[?&]focus=/, { timeout: 1500 });

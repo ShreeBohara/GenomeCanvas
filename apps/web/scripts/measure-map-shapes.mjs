@@ -24,7 +24,10 @@ try {
   });
   await page.goto(url.href);
   await page.waitForFunction(() => !!document.documentElement.dataset.measurement);
-  const camera = () => page.locator(".map-drawing canvas").getAttribute("data-camera");
+  // The map's state, read when asked: the page writes nothing per frame.
+  const mapState = () =>
+    page.evaluate(() => document.querySelector(".map-drawing canvas").mapState());
+  const camera = async () => (await mapState()).camera.join(",");
   async function run() {
     const startCamera = await camera();
     await page.evaluate(() => {
@@ -41,16 +44,16 @@ try {
   }
   const points = await run();
   await page.getByRole("button", { name: "Compare shapes" }).click();
-  await page.waitForFunction(
-    (previous) => document.querySelector(".map-drawing canvas")?.dataset.camera !== previous,
-    points.startCamera,
-  );
+  await page.waitForFunction((previous) => {
+    const state = document.querySelector(".map-drawing canvas")?.mapState?.();
+    return state !== undefined && !state.moving && state.camera.join(",") !== previous;
+  }, points.startCamera);
   const nearbyPoints = await run();
   if (nearbyPoints.maxSegments !== 0)
     throw Error("Shape data arrived before the points comparison");
   releaseTiles();
   await page.waitForFunction(
-    () => Number(document.querySelector(".map-drawing canvas")?.dataset.segments) > 0,
+    () => (document.querySelector(".map-drawing canvas")?.mapState?.().counters.segments ?? 0) > 0,
   );
   await page.waitForLoadState("networkidle");
   const shapes = await run();
