@@ -1,16 +1,18 @@
 // Tailwind's theme reads the tokens: each kind of token gives utilities that
 // resolve to the token itself, so markup styled with utilities follows the
-// tokens as the hand-written stylesheets do. The sheet under test lives in
-// packages/ui; the test lives here because the app is what compiles Tailwind.
+// tokens as the hand-written stylesheets do. The test sits here, outside the
+// app, because the app's Tailwind build scans the app's files for class names
+// and would ship every utility this test names.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const tailwindRoot = dirname(require.resolve("tailwindcss/package.json"));
-const tokenSheet = require.resolve("@genomecanvas/ui/tailwind.css");
+const tokenSheet = fileURLToPath(new URL("./tailwind.css", import.meta.url));
 
 async function utilities(candidates: readonly string[]): Promise<string> {
   const compiler = await compile(
