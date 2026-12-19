@@ -62,6 +62,32 @@ Both are compatible with releasing the dataset under CC BY 4.0; UniProt's
 attribution is carried into every release manifest. The committed sample
 snapshots carry the same attribution in `forge/snapshots/README.md`.
 
+## Typefaces the app serves
+
+The app serves three typefaces from its own origin (decision record
+[18](adr/0018-an-instrument-with-a-loupe.md)). The files sit in
+[`packages/ui/fonts/`](../packages/ui/fonts/), copied unchanged from the npm
+packages that [`sources.json`](../packages/ui/fonts/sources.json) names by
+`node packages/ui/scripts/fetch-fonts.mjs`, which checks each package against the
+integrity the registry published and each file against its recorded digest. The
+UI package's tests check the digests on every run.
+
+| Typeface | Files served | Package | Licence |
+|---|---|---|---|
+| IBM Plex Sans, IBM Plex Sans Condensed, IBM Plex Mono | IBM's own Latin-1 subsets: Sans 400 and 600, Sans Condensed 600, Mono 400 and 600 | `@ibm/plex-sans` 2.0.0, `@ibm/plex-sans-condensed` 3.0.0, `@ibm/plex-mono` 2.5.0 | SIL Open Font License 1.1; Copyright 2017 IBM Corp. with Reserved Font Name "Plex" ([text](../packages/ui/fonts/LICENSE-IBM-Plex.txt)) |
+| Newsreader | Fontsource's Latin subset at the 16 pt optical size: 400 and 400 italic | `@fontsource/newsreader` 5.3.1 | SIL Open Font License 1.1; Copyright 2020 The Newsreader Project Authors, no reserved name ([text](../packages/ui/fonts/LICENSE-Newsreader.txt)) |
+
+The reserved name decides how the files may be cut. Under the OFL a subset is a
+Modified Version, and a Modified Version may not carry a Reserved Font Name. So
+Plex is served only in the subsets IBM publishes, byte for byte; a tighter cut
+would have to be renamed. Google's copy of Plex, which Fontsource repackages,
+keeps the same reserved name, which is why Plex does not come from there.
+Newsreader reserves no name. Each Plex file carries the licence text in its name
+table; the Newsreader files carry the copyright and the licence's address, and
+the full text is in the repository beside them. The packages are not
+dependencies: IBM's run a telemetry script when installed, and the app needs
+seven files.
+
 ## Left out for licence reasons
 
 DisGeNET (non-commercial, share-alike, paid for products), AlphaFold 3 outputs

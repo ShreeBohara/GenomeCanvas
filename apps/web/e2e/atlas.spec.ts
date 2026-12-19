@@ -148,19 +148,24 @@ test("streams the three hello events in order", async ({ page }) => {
   ]);
 });
 
-test("passes an automated accessibility audit, with every panel open", async ({ page }) => {
-  await openAtlas(
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`passes an automated accessibility audit in the ${colorScheme} theme, with every panel open`, async ({
     page,
-    `/?focus=${release.proteins.find((_, i) => isPlacedRow(release, i))?.accession}`,
-  );
-  await expect(page.getByTestId("focused")).toBeVisible();
-  await page.getByRole("button", { name: /not on the map/ }).click();
-  await page.getByText(/^([\d,]+) protein groups$/).click();
-  await page.getByText("Method and limits", { exact: true }).click();
-  await page.getByText("Sources and licences", { exact: true }).click();
-  await page.getByLabel("Find a protein").fill("a");
-  expect(await axeViolations(page)).toEqual([]);
-});
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await openAtlas(
+      page,
+      `/?focus=${release.proteins.find((_, i) => isPlacedRow(release, i))?.accession}`,
+    );
+    await expect(page.getByTestId("focused")).toBeVisible();
+    await page.getByRole("button", { name: /not on the map/ }).click();
+    await page.getByText(/^([\d,]+) protein groups$/).click();
+    await page.getByText("Method and limits", { exact: true }).click();
+    await page.getByText("Sources and licences", { exact: true }).click();
+    await page.getByLabel("Find a protein").fill("a");
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}
 
 test("answers the health check", async ({ request }) => {
   const response = await request.get("/api/health");

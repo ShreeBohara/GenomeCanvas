@@ -1,4 +1,7 @@
-import "./styles.css";
+// One stylesheet per screen, so screens can change without touching each other.
+import "./frame.css";
+import "./map.css";
+import "./walkthrough.css";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

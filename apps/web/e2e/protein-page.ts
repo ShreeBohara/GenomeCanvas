@@ -156,11 +156,17 @@ export function exerciseProteinPages(name: EditionName) {
 
     await page.reload();
     await expectArticle(page, record);
-    const mapLink = sourceLink(main, "Find in current atlas");
+    // The way back to the map sits in the page's bar, before its search and theme.
+    const bar = page.getByRole("banner");
+    const mapLink = sourceLink(bar, "Find in current atlas");
     await expect(mapLink).toHaveAttribute("href", `/?focus=${record.accession}`);
     await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(sourceLink(main, "Link to this edition")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(bar.getByRole("button", { name: "Dark theme" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(bar.getByRole("combobox", { name: "Find a protein" })).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(mapLink).toBeFocused();
     await page.keyboard.press("Enter");

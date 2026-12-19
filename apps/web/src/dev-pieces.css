@@ -1,0 +1,16 @@
+/* Development page of shared pieces only; never part of a production build. */
+/* The same column as the bar above it. */
+.dev-page { width: min(100% - clamp(2.25rem, 8vw, 8rem), 74rem); margin-inline: auto; padding-block: 1.5rem; }
+.dev-title { font-size: var(--gc-text-xl); font-weight: var(--gc-weight-strong); margin-bottom: 1rem; }
+.dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1.5rem; }
+.dev-theme { display: grid; gap: 1rem; align-content: start; padding: 1.25rem; border-radius: var(--gc-radius-panel); background: var(--gc-bg); color: var(--gc-text); }
+.dev-heading { font: var(--gc-weight-strong) var(--gc-text-xs)/1.4 var(--gc-font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--gc-text-muted); }
+.dev-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+/* Room for the open tooltip, so the picture of this page shows the marks below it. */
+.dev-controls { margin-bottom: 1.75rem; }
+.dev-type { display: grid; gap: 0.35rem; }
+.dev-type-sans { font-family: var(--gc-font-sans); }
+.dev-type-condensed { font: var(--gc-weight-strong) 0.75rem var(--gc-font-condensed); }
+.dev-type-mono { font-family: var(--gc-font-mono); font-size: var(--gc-text-sm); }
+.dev-type-serif { font-family: var(--gc-font-serif); font-size: var(--gc-text-xl); }
+.dev-phone { position: relative; height: 22rem; overflow: hidden; border: 1px solid var(--gc-border); border-radius: var(--gc-radius-panel); background: var(--gc-bg); }

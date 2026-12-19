@@ -137,6 +137,9 @@ importers:
       '@types/node':
         specifier: 20.19.43
         version: 20.19.43
+      tailwindcss:
+        specifier: 4.3.5
+        version: 4.3.5
       typescript:
         specifier: 7.0.2
         version: 7.0.2

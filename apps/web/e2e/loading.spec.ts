@@ -28,8 +28,9 @@ test("draws the map before the names arrive, and shows no name until they do", a
   await expect(page.getByLabel("Find a protein")).toBeDisabled();
   await expect(page.getByTestId("group-label")).toHaveCount(0);
   const sample = release.proteins.slice(0, 20).flatMap((p) => [p.gene_symbol, p.name]);
-  // textContent, not innerText: names hidden from sight must be absent too.
-  const text = (await page.locator("main").textContent()) ?? "";
+  // textContent, not innerText: names hidden from sight must be absent too. The
+  // whole page, since the search sits in the frame's bar outside the main content.
+  const text = (await page.locator("#root").textContent()) ?? "";
   for (const word of sample) if (word) expect(text).not.toContain(word);
 
   releaseNames();

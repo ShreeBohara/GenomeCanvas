@@ -10,7 +10,6 @@ interface ReadingProps {
   map: AtlasMap;
   details: ReleaseDetails;
   row: number;
-  mapHref: string;
   editionHref: string;
 }
 
@@ -158,7 +157,7 @@ function EditionEvidence({ map, row, placed }: { map: AtlasMap; row: number; pla
   );
 }
 
-export function ProteinPageReading({ map, details, row, mapHref, editionHref }: ReadingProps) {
+export function ProteinPageReading({ map, details, row, editionHref }: ReadingProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -169,102 +168,85 @@ export function ProteinPageReading({ map, details, row, mapHref, editionHref }: 
   const unplaced = details.unplacedByRow.get(row);
   const source = manifest.sources.find((item) => item.id === "uniprot");
   return (
-    <main className="pr-page">
-      <header className="pr-masthead">
-        <div className="pr-container">
-          <span className="wordmark">
-            <span className="brand-mark" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            GenomeCanvas
-          </span>
-          <a className="pr-atlas-link" href={mapHref}>
-            <span aria-hidden="true">←</span> Find in current atlas
-          </a>
+    <article className="pr-container">
+      <header className="pr-identity">
+        <div className="pr-edition">
+          <p>
+            Human proteome <span aria-hidden="true">/</span> Protein record
+          </p>
+          <p>
+            {manifest.sample ? "Sample atlas" : "Full atlas"} · {formatCount(manifest.rowCount)}{" "}
+            proteins{" "}
+            <a className="pr-edition-link" href={editionHref}>
+              Link to this edition
+            </a>
+          </p>
         </div>
-      </header>
-      <article className="pr-container">
-        <header className="pr-identity">
-          <div className="pr-edition">
-            <p>
-              Human proteome <span aria-hidden="true">/</span> Protein record
-            </p>
-            <p>
-              {manifest.sample ? "Sample atlas" : "Full atlas"} · {formatCount(manifest.rowCount)}{" "}
-              proteins{" "}
-              <a className="pr-edition-link" href={editionHref}>
-                Link to this edition
-              </a>
-            </p>
+        <p className="pr-kicker">Curated by UniProt</p>
+        <h1 ref={heading} tabIndex={-1}>
+          {protein.name ?? shortName(protein)}
+        </h1>
+        {protein.name === null && <p className="pr-caption">No recommended name recorded.</p>}
+        <dl className="pr-identifiers">
+          <div>
+            <dt>Gene symbol</dt>
+            <dd>{protein.geneSymbol ?? "No gene symbol recorded"}</dd>
           </div>
-          <p className="pr-kicker">Curated by UniProt</p>
-          <h1 ref={heading} tabIndex={-1}>
-            {protein.name ?? shortName(protein)}
-          </h1>
-          {protein.name === null && <p className="pr-caption">No recommended name recorded.</p>}
-          <dl className="pr-identifiers">
+          <div>
+            <dt>UniProt accession</dt>
+            <dd>{protein.accession}</dd>
+          </div>
+          {source && (
             <div>
-              <dt>Gene symbol</dt>
-              <dd>{protein.geneSymbol ?? "No gene symbol recorded"}</dd>
+              <dt>UniProt release</dt>
+              <dd>{source.version}</dd>
             </div>
-            <div>
-              <dt>UniProt accession</dt>
-              <dd>{protein.accession}</dd>
-            </div>
-            {source && (
-              <div>
-                <dt>UniProt release</dt>
-                <dd>{source.version}</dd>
-              </div>
-            )}
-          </dl>
-          <a
-            className="pr-current"
-            href={`https://www.uniprot.org/uniprotkb/${protein.accession}/entry`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Current UniProt entry <span aria-hidden="true">↗</span>
-          </a>
-        </header>
-        <ProteinBiology map={map} protein={protein} row={row} release={source?.version} />
-        <div className="pr-observations">
-          <LengthComparison details={details} length={protein.length} sample={manifest.sample} />
-          <section className="pr-position" aria-labelledby="pr-map-title">
-            <p className="pr-kicker">Predicted position</p>
-            <h2 id="pr-map-title">Map position</h2>
-            {unplaced ? (
-              <>
-                <p className="pr-position-status">Not on the map</p>
-                <p className="pr-caption">{unplaced.reason}</p>
-              </>
-            ) : (
-              <>
-                <dl className="pr-coordinates">
-                  <div>
-                    <dt>x</dt>
-                    <dd>{map.points.x[row]?.toFixed(3)}</dd>
-                  </div>
-                  <div>
-                    <dt>y</dt>
-                    <dd>{map.points.y[row]?.toFixed(3)}</dd>
-                  </div>
-                </dl>
-                <p className="pr-caption">
-                  These coordinates are rounded. Nearby points have similar protein sequence
-                  embeddings. Distances between far-apart groups have no biological interpretation.
-                </p>
-                <p className="pr-method">
-                  <strong>Layout method</strong> {manifest.map.method}
-                </p>
-              </>
-            )}
-          </section>
-        </div>
-        <EditionEvidence map={map} row={row} placed={!unplaced} />
-      </article>
-    </main>
+          )}
+        </dl>
+        <a
+          className="pr-current"
+          href={`https://www.uniprot.org/uniprotkb/${protein.accession}/entry`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Current UniProt entry <span aria-hidden="true">↗</span>
+        </a>
+      </header>
+      <ProteinBiology map={map} protein={protein} row={row} release={source?.version} />
+      <div className="pr-observations">
+        <LengthComparison details={details} length={protein.length} sample={manifest.sample} />
+        <section className="pr-position" aria-labelledby="pr-map-title">
+          <p className="pr-kicker">Predicted position</p>
+          <h2 id="pr-map-title">Map position</h2>
+          {unplaced ? (
+            <>
+              <p className="pr-position-status">Not on the map</p>
+              <p className="pr-caption">{unplaced.reason}</p>
+            </>
+          ) : (
+            <>
+              <dl className="pr-coordinates">
+                <div>
+                  <dt>x</dt>
+                  <dd>{map.points.x[row]?.toFixed(3)}</dd>
+                </div>
+                <div>
+                  <dt>y</dt>
+                  <dd>{map.points.y[row]?.toFixed(3)}</dd>
+                </div>
+              </dl>
+              <p className="pr-caption">
+                These coordinates are rounded. Nearby points have similar protein sequence
+                embeddings. Distances between far-apart groups have no biological interpretation.
+              </p>
+              <p className="pr-method">
+                <strong>Layout method</strong> {manifest.map.method}
+              </p>
+            </>
+          )}
+        </section>
+      </div>
+      <EditionEvidence map={map} row={row} placed={!unplaced} />
+    </article>
   );
 }

@@ -429,12 +429,15 @@ test.describe("phone with dark theme and reduced motion", () => {
   });
 });
 
-test("passes a light-theme desktop accessibility audit with step evidence open", async ({
-  page,
-}) => {
-  await openAtlas(page, stepPath("titin"));
-  await expectStep(page, "titin");
-  await trailOf(page).getByText("Evidence and sources", { exact: true }).click();
-  await expectSources(page, titin);
-  expect(await axeViolations(page)).toEqual([]);
-});
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`passes a ${colorScheme}-theme desktop accessibility audit with step evidence open`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await openAtlas(page, stepPath("titin"));
+    await expectStep(page, "titin");
+    await trailOf(page).getByText("Evidence and sources", { exact: true }).click();
+    await expectSources(page, titin);
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}

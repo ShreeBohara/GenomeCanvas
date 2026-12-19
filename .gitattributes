@@ -9,6 +9,10 @@
 *.jpg binary
 *.gz binary
 *.docx binary
+*.woff2 binary
+
+# Typeface licences stay byte for byte as their makers publish them.
+packages/ui/fonts/LICENSE-*.txt -text
 
 # Lockfiles are generated; hosts collapse them in review views.
 pnpm-lock.yaml linguist-generated=true

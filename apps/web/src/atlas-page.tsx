@@ -8,11 +8,13 @@ import { AtlasView } from "./atlas-view.js";
 import { Find } from "./find.js";
 import { Focused, Refused } from "./focused.js";
 import { shortName } from "./format.js";
+import { Frame } from "./frame.js";
 import { GroupsTable } from "./groups-table.js";
 import { DETAILS_UNAVAILABLE, type Problem, problemText } from "./messages.js";
 import { reviewedRelease, trailSearch } from "./trail.js";
 import { TrailReader } from "./trail-reader.js";
 import { UnplacedList } from "./unplaced-list.js";
+import { useTheme } from "./theme.js";
 import { releaseBaseUrl, useRelease } from "./use-release.js";
 import { useView } from "./use-view.js";
 
@@ -27,6 +29,9 @@ export function AtlasPage() {
     state.status === "ready" && state.details.status === "ready" ? state.details.details : null;
   const map = state.status === "ready" ? state.map : null;
   const view = useView(map, details);
+  // The map reads its colours when it is drawn and again when the system's
+  // theme changes; a theme the reader picks redraws it.
+  const { changes: themeChanges } = useTheme();
   const [initialReplay, setInitialReplay] = useState(() => view.trail.kind === "loading");
   const navigate = useNavigate({ from: "/" });
   const entry = useRef<HTMLAnchorElement>(null);
@@ -184,22 +189,12 @@ export function AtlasPage() {
   );
 
   return (
-    <main className="atlas-shell">
-      <header className="masthead">
-        <div className="wordmark">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          GenomeCanvas
-          {map !== null ? (
-            <i className="taxon" lang="la">
-              Homo sapiens
-            </i>
-          ) : null}
-        </div>
-        {otherFolder ? (
+    <Frame
+      variant="map"
+      skipLabel="Skip to the map"
+      mainClassName="atlas-main"
+      search={
+        otherFolder ? (
           <button
             type="button"
             className="trail-exit"
@@ -216,8 +211,9 @@ export function AtlasPage() {
             categoryLabels={map?.manifest.categories.map((c) => c.label) ?? []}
             onChoose={focusRow}
           />
-        )}
-      </header>
+        )
+      }
+    >
       {map === null ? (
         <div className="atlas-status">
           {problem !== null ? <Failure problem={problem} /> : null}
@@ -248,6 +244,7 @@ export function AtlasPage() {
                 <Failure problem={problem} />
               ) : !waitForEvidence ? (
                 <AtlasView
+                  key={themeChanges}
                   map={map}
                   details={details}
                   focusedRow={view.focusedRow}
@@ -334,7 +331,7 @@ export function AtlasPage() {
           )}
         </div>
       )}
-    </main>
+    </Frame>
   );
 }
 

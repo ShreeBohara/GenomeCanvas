@@ -1,93 +1,191 @@
 /*
- * GenomeCanvas design tokens. Every colour, size and duration the interface uses
- * is one of these, and Tailwind reads them through tailwind.css.
+ * GenomeCanvas design tokens, carrying out decision 18
+ * (docs/adr/0018-an-instrument-with-a-loupe.md): neutral surfaces, ink as the
+ * one accent, and colour left to the data. Every screen takes its type,
+ * colour, spacing, elevation, motion and stacking from here.
  *
- * Surfaces are neutral and the data carries the colour (plan section 3.6, rule 2).
- * Light is the default; dark follows the system setting.
+ * Colours come in two themes. Light is the default. Dark applies when the
+ * system asks for it, unless the reader chose light, and anywhere
+ * data-theme="dark" is set; data-theme="light" keeps an element light. The two
+ * dark blocks hold the same values, which tokens.test.ts checks. Colours stay
+ * literal hex so the tests and the map can read them.
  */
 :root {
-  color-scheme: light dark;
+  --gc-font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --gc-font-condensed: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --gc-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+    monospace;
+  --gc-font-serif: Newsreader, Charter, "Iowan Old Style", Georgia, serif;
+  /* Only these two weights are served; others would be faked or rounded. */
+  --gc-weight-regular: 400;
+  --gc-weight-strong: 600;
 
-  /* Type: a system stack until Phase 4 chooses typefaces. */
-  --gc-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --gc-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --gc-text-2xs: 0.6875rem;
   --gc-text-xs: 0.75rem;
   --gc-text-sm: 0.875rem;
   --gc-text-base: 1rem;
   --gc-text-lg: 1.25rem;
   --gc-text-xl: 1.5rem;
+  --gc-text-2xl: 2rem;
+  --gc-text-3xl: 2.75rem;
+  --gc-leading-tight: 1.15;
+  --gc-leading-snug: 1.35;
+  --gc-leading-normal: 1.5;
 
-  /* Spacing, on a 4 px grid. */
   --gc-space-1: 0.25rem;
   --gc-space-2: 0.5rem;
   --gc-space-3: 0.75rem;
   --gc-space-4: 1rem;
   --gc-space-6: 1.5rem;
   --gc-space-8: 2rem;
+  /* Distance between the window's edge and anything floating over the map. */
+  --gc-gutter: 1rem;
+  /* The smallest target a finger can hit reliably. */
+  --gc-target: 2.75rem;
 
   --gc-radius-sm: 4px;
+  --gc-radius-control: 7px;
   --gc-radius-md: 8px;
+  --gc-radius-panel: 10px;
 
-  /* Motion explains and stays under 400 ms (rule 6). */
-  --gc-duration-fast: 120ms;
-  --gc-duration-base: 200ms;
-  --gc-duration-slow: 360ms;
+  /* Flights about 340 ms, zoom steps about 220 ms, the lens at most 380 ms. */
+  --gc-ease: cubic-bezier(0.2, 0, 0, 1);
+  --gc-duration-fast: 140ms;
+  --gc-duration-base: 220ms;
+  --gc-duration-slow: 340ms;
+  --gc-duration-lens: 380ms;
 
-  /* Light theme. */
-  --gc-bg: #f6f6f1;
-  --gc-surface: #fffefa;
-  --gc-text: #252923;
-  --gc-text-muted: #565e54;
-  --gc-border: #d9dcd2;
-  --gc-accent: #235d54;
-  --gc-focus: #235d54;
-  --gc-point-outline: #252923;
-  --gc-point-highlight: #252923;
+  --gc-layer-map: 0;
+  --gc-layer-labels: 10;
+  --gc-layer-float: 20;
+  --gc-layer-bar: 30;
+  --gc-layer-sheet: 40;
+  --gc-layer-popover: 50;
+  --gc-layer-skip: 60;
 
-  /*
-   * Colour classes, one token per class id in a release's `categories`. Eight
-   * hues for the classes that name a kind of protein, and two greys for
-   * "Other" and "Not classified", so neither reads as a kind of protein.
-   * Chosen by a computed search, starting from Paul Tol's muted scheme, for the
-   * largest CIEDE2000 distance between the closest two classes under normal
-   * vision and simulated protanopia, deuteranopia and tritanopia (Machado et
-   * al. 2009). Both themes also require 3:1 against the map and the legend.
-   */
-  --gc-class-signalling_molecule: #6d6e0e; /* olive */
-  --gc-class-channel_transporter: #11561d; /* green */
-  --gc-class-receptor: #aa8912; /* gold */
-  --gc-class-immune: #c95551; /* rose */
-  --gc-class-gene_regulation: #a22951; /* crimson */
-  --gc-class-enzyme: #298df1; /* blue */
-  --gc-class-rna_translation: #349771; /* mint */
-  --gc-class-structural: #5857b4; /* indigo */
-  --gc-class-other: #676f6d; /* grey */
-  --gc-class-not_classified: #898d93; /* the lighter neutral */
+  /* The structure plate is dark in both themes, like a lit specimen. */
+  --gc-plate-text: #f0f5f4;
+  --gc-plate-text-muted: #c5d3d3;
+  --gc-plate-rule: #a2b9bb;
+  --gc-plate-control: #304043;
+  --gc-plate-control-hover: #405356;
+  --gc-plate-control-border: #667679;
+  --gc-plate-focus: #d4f1eb;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  /* The map field and the page. It stays light enough that the lightest role
+     colours keep 3:1 against it. */
+  --gc-bg: #f5f6f7;
+  /* Panels and bars that float over the field. */
+  --gc-surface: #ffffff;
+  --gc-surface-hover: #eef0f2;
+  /* The chosen row of a list, such as the search's highlighted result. */
+  --gc-surface-selected: #e3e3e4;
+  --gc-text: #14181b;
+  --gc-text-muted: #545c64;
+  --gc-border: #dce0e3;
+  /* The edge of a control, which must stand out at 3:1. */
+  --gc-control-border: #7c848b;
+  --gc-accent: #14181b;
+  --gc-on-accent: #ffffff;
+  --gc-focus: #14181b;
+  --gc-elevation-panel: 0 0 0 1px rgb(20 24 27 / 0.09), 0 1px 1px rgb(20 24 27 / 0.04),
+    0 6px 18px -10px rgb(20 24 27 / 0.28);
+  --gc-point-outline: #14181b;
+  --gc-point-highlight: #14181b;
+  --gc-plate-light: #29393d;
+  --gc-plate-mid: #1c292c;
+  --gc-plate-dark: #172124;
+  --gc-plate-border: #172124;
+
+  --gc-class-signalling_molecule: #6d6e0e;
+  --gc-class-channel_transporter: #11561d;
+  --gc-class-receptor: #aa8912;
+  --gc-class-immune: #c95551;
+  --gc-class-gene_regulation: #a22951;
+  --gc-class-enzyme: #298df1;
+  --gc-class-rna_translation: #349771;
+  --gc-class-structural: #5857b4;
+  --gc-class-other: #676f6d;
+  --gc-class-not_classified: #898d93;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --gc-bg: #101312;
-    --gc-surface: #181b1a;
-    --gc-text: #eaece7;
-    --gc-text-muted: #aab3ab;
-    --gc-border: #333934;
-    --gc-accent: #9bd8c8;
-    --gc-focus: #9bd8c8;
-    --gc-point-outline: #101312;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --gc-bg: #0e1113;
+    --gc-surface: #16191c;
+    --gc-surface-hover: #20252a;
+    --gc-surface-selected: #2f3235;
+    --gc-text: #e8ecee;
+    --gc-text-muted: #a3acb3;
+    --gc-border: #2a3136;
+    --gc-control-border: #737c83;
+    --gc-accent: #e8ecee;
+    --gc-on-accent: #0e1113;
+    --gc-focus: #e8ecee;
+    --gc-elevation-panel: 0 0 0 1px rgb(232 236 238 / 0.09), 0 10px 28px -14px rgb(0 0 0 / 0.9);
+    --gc-point-outline: #0e1113;
     --gc-point-highlight: #ffffff;
+    --gc-plate-light: #253237;
+    --gc-plate-mid: #172126;
+    --gc-plate-dark: #10191c;
+    --gc-plate-border: #2a3136;
 
-    /* The same hue family per class as the light theme, lighter for a dark page. */
-    --gc-class-signalling_molecule: #acae22; /* olive */
-    --gc-class-channel_transporter: #459e5d; /* green */
-    --gc-class-receptor: #edd867; /* gold */
-    --gc-class-immune: #f9a294; /* rose */
-    --gc-class-gene_regulation: #f2508f; /* crimson */
-    --gc-class-enzyme: #7eb9f5; /* blue */
-    --gc-class-rna_translation: #27f0c6; /* mint */
-    --gc-class-structural: #9f76e1; /* indigo */
-    --gc-class-other: #a8aaae; /* grey */
-    --gc-class-not_classified: #64666b; /* dark grey: recedes into the page */
+    --gc-class-signalling_molecule: #acae22;
+    --gc-class-channel_transporter: #459e5d;
+    --gc-class-receptor: #edd867;
+    --gc-class-immune: #f9a294;
+    --gc-class-gene_regulation: #f2508f;
+    --gc-class-enzyme: #7eb9f5;
+    --gc-class-rna_translation: #27f0c6;
+    --gc-class-structural: #9f76e1;
+    --gc-class-other: #a8aaae;
+    --gc-class-not_classified: #64666b;
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --gc-bg: #0e1113;
+  --gc-surface: #16191c;
+  --gc-surface-hover: #20252a;
+  --gc-surface-selected: #2f3235;
+  --gc-text: #e8ecee;
+  --gc-text-muted: #a3acb3;
+  --gc-border: #2a3136;
+  --gc-control-border: #737c83;
+  --gc-accent: #e8ecee;
+  --gc-on-accent: #0e1113;
+  --gc-focus: #e8ecee;
+  --gc-elevation-panel: 0 0 0 1px rgb(232 236 238 / 0.09), 0 10px 28px -14px rgb(0 0 0 / 0.9);
+  --gc-point-outline: #0e1113;
+  --gc-point-highlight: #ffffff;
+  --gc-plate-light: #253237;
+  --gc-plate-mid: #172126;
+  --gc-plate-dark: #10191c;
+  --gc-plate-border: #2a3136;
+
+  --gc-class-signalling_molecule: #acae22;
+  --gc-class-channel_transporter: #459e5d;
+  --gc-class-receptor: #edd867;
+  --gc-class-immune: #f9a294;
+  --gc-class-gene_regulation: #f2508f;
+  --gc-class-enzyme: #7eb9f5;
+  --gc-class-rna_translation: #27f0c6;
+  --gc-class-structural: #9f76e1;
+  --gc-class-other: #a8aaae;
+  --gc-class-not_classified: #64666b;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gc-gutter: 0.75rem;
   }
 }
 
@@ -96,5 +194,6 @@
     --gc-duration-fast: 0ms;
     --gc-duration-base: 0ms;
     --gc-duration-slow: 0ms;
+    --gc-duration-lens: 0ms;
   }
 }
