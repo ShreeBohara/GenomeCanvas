@@ -279,11 +279,11 @@ describe("the cross-checks between files", () => {
     expect(error.detail).toContain(detail);
   });
 
-  it("refuses a group label with no term behind it", async () => {
+  it("refuses a group label with no name behind it", async () => {
     expect(
       await codeOf(
         load((d) => {
-          (groupList(d)[0] as Json).terms = [];
+          (groupList(d)[0] as Json).name = null;
         }),
       ),
     ).toBe("groups_invalid");

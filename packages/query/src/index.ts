@@ -1,9 +1,17 @@
 export { type ReleaseErrorCode, ReleaseError, UNREACHABLE_CODES } from "./errors.js";
 export { formatProbability } from "./format.js";
-export { type Group, type GroupTerm, parseGroups } from "./groups.js";
+export {
+  type Group,
+  type GroupName,
+  type GroupTerm,
+  type NameWording,
+  nameKey,
+  parseGroups,
+} from "./groups.js";
 export {
   type Category,
   GROUPS_FORMAT,
+  GROUPS_FORMATS,
   INDEX_FORMAT,
   listReleaseFiles,
   type MapDescription,

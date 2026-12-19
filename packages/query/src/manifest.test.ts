@@ -105,9 +105,15 @@ describe("parseManifest", () => {
       "protein-index/1",
     ],
     ["a missing groups file", ["files", "groups"], REMOVE, "files.groups"],
+    ["a groups format no reader knows", ["files", "groups", "format"], "groups/2", "groups/1"],
     ["a missing unplaced list", ["files", "unplaced"], REMOVE, "files.unplaced"],
   ])("rejects %s", (_, path, value, expected) => {
     expect(detailOf(withChange(path, value))).toContain(expected);
+  });
+
+  it.each(["groups/0", "groups/1"])("reads an edition whose groups file is %s", (format) => {
+    const manifest = parseManifest(withChange(["files", "groups", "format"], format));
+    expect(manifest.files.groups.format).toBe(format);
   });
 
   it("rejects something that is not an object", () => {

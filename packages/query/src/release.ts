@@ -314,7 +314,10 @@ export async function loadDetails(
     fetchReleaseFile(folder, groupsFile, options),
     fetchReleaseFile(folder, unplacedFile, options),
   ]);
-  const groups = parseGroups(decodeJson(groupsData, groupsFile, "groups_invalid"));
+  const groups = parseGroups(
+    decodeJson(groupsData, groupsFile, "groups_invalid"),
+    groupsFile.format,
+  );
   const unplaced = parseUnplaced(decodeJson(unplacedData, unplacedFile, "unplaced_invalid"));
   return checkDetails(map, proteins, groups, unplaced);
 }
