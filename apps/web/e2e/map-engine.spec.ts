@@ -372,6 +372,33 @@ test.describe("on a phone with three device pixels to the CSS pixel", () => {
     expect(state.drawingBuffer).toEqual([Math.floor(width * 2), Math.floor(height * 2)]);
   });
 
+  test("a tap that chooses a protein sends no click to what the choice moves under the finger", async ({
+    page,
+  }) => {
+    const canvas = await openAtlas(page);
+    await expect(page.getByLabel("Find a protein")).toBeEnabled();
+    const state = await settled(canvas);
+    const row = loneliestRow(release);
+    const box = await canvasBox(canvas);
+    const p = toScreen(state, release.x[row] as number, release.y[row] as number);
+    await page.evaluate(() => {
+      const page = window as unknown as { clicks: string[] };
+      page.clicks = [];
+      document.addEventListener(
+        "click",
+        (event) => page.clicks.push((event.target as Element).tagName),
+        true,
+      );
+    });
+    await page.touchscreen.tap(box.x + p.x, box.y + p.y);
+    await expect(page).toHaveURL(new RegExp(`focus=${release.proteins[row]?.accession}`));
+    // The reading sheet has opened by now; a click after the tap would have reached it.
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { clicks: string[] }).clicks)).toEqual(
+      [],
+    );
+  });
+
   test("a double tap zooms in twice as close about the place tapped", async ({ page }) => {
     const canvas = await openAtlas(page);
     await expect(page.getByLabel("Find a protein")).toBeEnabled();
