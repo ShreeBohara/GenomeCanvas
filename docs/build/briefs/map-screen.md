@@ -1,11 +1,12 @@
 # Work order: a map screen that owns the page and answers back
 
-**Phase 4, the interface.** Three earlier steps are now in `v2`:
+**Phase 4, the interface; the first of round two's two steps.** Written on 2026-12-19, brought up to date on 2026-12-22. Already in `v2`:
 - the interface's foundation (typefaces, tokens, frame and shared pieces);
-- readable region names, with the evidence behind each;
-- the engine's new mechanisms: animated moves, hover, double-click zoom, role dimming, view regions, and recovery from a lost context.
+- readable region names, each with its evidence and each standing on a protein of its own group;
+- the engine's new mechanisms: animated moves, hover, double-click zoom, role dimming, view regions, and recovery from a lost context;
+- search by every name that UniProt and HGNC record, and each protein's ten closest proteins, as data that no screen shows yet.
 
-This step rebuilds the map screen on them, in the direction decision 18 chose. A separate step does the protein page at the same time in another worktree, and a later step reworks "Compare shapes" and the walkthrough.
+This step rebuilds the map screen on them, in the direction decision 18 chose. The protein page follows once this step is merged. The loupe, which replaces "Compare shapes", comes after launch.
 
 ## Goal
 
@@ -22,18 +23,17 @@ The map is the page:
 2. `PROJECT.md`, sections 1 to 3 and 6.
 3. In `Documents/genomecanvas-2.0-plan.md`: sections 3.4 to 3.6, 4.5 and 4.10.
 4. Decisions 13 (the first command), 15 (retained editions), 17 (backbones on the map) and 18 (the direction). Also the pictures in `docs/build/visuals/interface-direction/` and `docs/build/visuals/interface-before/`. The three prototypes are in `build/design/prototypes/` once you have cloned the build folder (see Constraints); open them in a browser and try them. They are mockups: take their behaviour and look, not their code. The instrument (`a-instrument.html`) is the model for this screen.
-5. Reports: `docs/build/reports/interface-foundation.md`, `region-names.md` and `map-engine.md`. They describe what you build on.
+5. Reports: `docs/build/reports/interface-foundation.md`, `region-names.md`, `map-engine.md` and `names-search-updates.md`. They describe what you build on. Formats: `docs/formats/groups-2.md` (region names and where they stand), `closest-1.md` and `other-names-1.md`.
 6. Code: `apps/web/src/atlas-page.tsx`, `atlas-view.tsx`, `focused.tsx`, `find.tsx`, `about.tsx`, `use-view.ts`, `trail-reader.tsx`, and the browser tests in `apps/web/e2e/`.
+7. In `docs/build/STATUS.md`, the rows of "Follow-ups noted during verification" that name the map screen step. Each is yours: fix it, or say in the report why not.
 
-What an independent review found on today's screen, to fix:
+What an independent review found on 19 December and is still so, to fix:
 - The map takes 56% of a 1440×900 screen and 26% of a phone with a protein selected.
 - The legend does nothing.
 - Nothing deselects a protein.
-- A click at whole-map zoom selects a neighbour.
 - The address keeps only `?focus=`.
 - On a phone, opening the notes shrinks the map to a blob.
-- Zoom buttons are 38 px.
-- There is no header landmark or skip link.
+- Zoom buttons are 42 px, two short of the 44 the rules ask for.
 - After a mouse click on the map, Enter does nothing.
 
 ## Decisions already taken
@@ -69,10 +69,11 @@ D. **A panel about the protein.**
      1. its name, gene and role;
      2. the curated function sentence, with its kind and source;
      3. a small drawing of its backbone, where the release has one;
-     4. its nearest neighbours on the map, marked as predicted;
+     4. its closest proteins, marked as predicted: the release's list of ten (`loadClosest` in `packages/query`). The map keeps only about half of them nearby, so the list and the map never pass one off as the other;
      5. one clear way to its full page.
    - Sources sit behind one "where this comes from" control, not a caption on every field.
-   - On the map, the selected protein's nearest neighbours are named in ordered callouts with leader lines, one name per line (decision 18).
+   - On the map, those of the ten that are in view are named in ordered callouts with leader lines, one name per line (decision 18).
+   - In the sample the ten come from the sample's own 200 proteins, and the panel says so. An older edition has no such list, and the panel leaves it out.
    - A protein with no position says why in one line, from the release.
 
 E. **The address carries the view.**
@@ -81,7 +82,7 @@ E. **The address carries the view.**
    - Back and Forward step through selections and filters, not through every pan.
 
 F. **One command bar.** The header's search becomes the command bar decision 18 describes:
-   - It finds proteins (today's search, with the prefix fix: "TP5" ranks TP53 before TP53I11), regions by name, and roles.
+   - It finds proteins (today's search as it is, with the name that matched and the count of a shortened list), regions by name, and roles.
    - It runs the map's actions (show every protein, filter to a role, clear the filter).
    - It opens a protein's page.
    - "/" and the platform's usual shortcut open it.
@@ -94,9 +95,10 @@ Never:
 
 ## Constraints
 
-- **Budgets.** First-load JavaScript stays within 150 KB gzipped. Search answers within 30 ms at the 95th percentile on the full edition (`docs/commands.md` names the script). Frame time on the real GPU, full edition, 1440×900 at pixel ratio 2, must not regress against the engine step's report.
+- **Budgets.** First-load JavaScript stays within 150 KB gzipped; it is 123.3 KB now. Search answers within 30 ms at the 95th percentile on the full edition (`docs/commands.md` names the script). Frame time on the real GPU, full edition, 1440×900 at pixel ratio 2, must not regress against the engine step's report.
 - **Ports and data.** Use the ports your starting prompt gives you. Clone the main checkout's ignored build folder with `cp -cR <main checkout>/build ./build`, and never write into the main checkout.
-- **Files.** Stay out of the protein page's files and stylesheet; the protein page step is editing them at the same time. If you need a change in a shared piece from the foundation, make it small, and name it in the report.
+- **Files.** Leave the protein page's files and stylesheet as they are; its own step comes next. If you need a change in a shared piece from the foundation, make it small, and name it in the report.
+- **Release data.** Nothing in `forge/` changes, so both editions keep their bytes.
 
 ## Not in scope
 
@@ -122,7 +124,7 @@ Give the command and the last lines of its output for each.
 5. **Keyboard only:** a test selects a protein, filters a role, deselects, and opens a protein's page without a pointer.
 6. **Deselecting:** Escape, an empty click and the close control each deselect, in a test.
 7. **Aiming at whole-map zoom:** a test clicks the drawn centre of chosen proteins and checks that each one is selected.
-8. **Numbers from the release:** a test changes a count in a test release and finds the change on screen.
+8. **Numbers from the release:** a test changes a count and one of the ten closest in a test release, and finds both changes on screen.
 9. **Accessibility:** no violations in the audits, in both themes, with a protein selected and with the command bar open.
 10. **Budgets** before and after: first-load JavaScript, search time and frame time.
 11. **At least six mutations**, each seen to fail a test and then restored.

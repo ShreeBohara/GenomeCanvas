@@ -1,6 +1,6 @@
 # Work order: a red browser test means the app is wrong, never that the computer was slow
 
-**A small step beside round one, written on 2026-12-22.** The browser tests draw the map in software, and some of them depend on how fast that happens. In two days they spoiled six runs. Each time the app was right, and each time someone had to find that out by hand.
+**A small step beside round one, written on 2026-12-22.** The browser tests draw the map in software, and some of them depend on how fast that happens. In two days they spoiled eight runs, and a unit test spoiled three more in the same way. Each time the app was right, and each time someone had to find that out by hand.
 
 ## Goal
 
@@ -15,6 +15,9 @@ On a slow or busy computer the browser tests take longer and still pass. When th
 | The same code again, stopped early | this Mac, still busy | 7 of the first 75: `atlas.spec.ts` 7 and 15; `map-engine.spec.ts` 142 (three of its four moves), 252 and 318 |
 | The push of `7a61b2f`, 22 December | GitHub's runner, two workers | `map-engine.spec.ts` 169 (a second run of the same commit passed, and so did a repeat) |
 | The data step on `d225229`, 22 December, twice | this Mac, load 57 and 65 | `map-shapes.spec.ts` 92 both times, `map-engine.spec.ts` 186 once |
+| The merge of the data step (`fb91e1a`), 22 December, twice | this Mac, load 64, then 150 to 181 | the unit test `packages/engine/src/point-index.test.ts` 83: up to 11.5 s against Vitest's limit of 5 s |
+| The same commit, its browser tests | this Mac, load 37 to 49 | 6 of 163, all in `map-engine.spec.ts`: 142 (the arrow key), 169, 186, 211, 252 and 318 |
+| The same commit on the full atlas, just after a restart | this Mac, load 8 to 22 | 1 of 48, the first to draw the map: `full.spec.ts` 20, stopped at `openAtlas` |
 
 There are three causes.
 
@@ -40,7 +43,7 @@ These tests need a frame from the middle: `map-engine.spec.ts` 142 (four moves),
 
 A. **Moves on a clock the test drives.** Playwright's `page.clock` replaces `requestAnimationFrame` and `performance` as well as the timers, so a test can stop time, press the button, and run the page on one frame at a time. A move of 200 ms is then the same dozen frames on every computer, and the tests can say more than "at least three": each position lies further along the way, and the last is exactly where a jump lands. Check that this works with the map's own loop and with WebGL. If it does not, find another way that does not depend on speed, and say why.
 
-B. **One place that says how long a wait may take,** in `playwright.config.ts`, long enough for a very slow computer, with the time a whole test may take set to match. A wait ends as soon as its condition holds, so a good run gets no slower. Then look at the fixed waits (`waitForTimeout`) and the timeouts written into single tests, and change the ones that slowness can turn red.
+B. **One place that says how long a wait may take,** in `playwright.config.ts`, long enough for a very slow computer, with the time a whole test may take set to match. A wait ends as soon as its condition holds, so a good run gets no slower. Then look at the fixed waits (`waitForTimeout`) and the timeouts written into single tests, and change the ones that slowness can turn red. Do the same for the unit tests, whose limit is Vitest's default of 5 s: `point-index.test.ts` 83 checks the index against a plain sort of every point, for every query.
 
 C. **Mend `map-shapes.spec.ts` 92, and look for the same three causes in the other browser tests,** the ones in `e2e-full` included. List what you find, and fix what is inside your files.
 
@@ -52,13 +55,13 @@ Slow the page down, not the Mac: Chromium's `Emulation.setCPUThrottlingRate`, as
 
 - **Ports.** `GC_DEV_PORT=5186` and `GC_PREVIEW_PORT=4186` for every server and browser test.
 - **Data.** `cp -cR <main checkout>/build ./build` gives you both built editions as an instant APFS clone. Never write into the main checkout or its `build/` folder.
-- **This Mac is shared,** and the data step runs its own browser tests on it. Run one browser suite at a time, and note the load beside every result.
+- **This Mac is shared** with other projects. Run one browser suite at a time, and note the load beside every result.
 
 ## Files
 
-Yours: `apps/web/playwright.config.ts`, `apps/web/playwright.full.config.ts`, and in `apps/web/e2e/` the files `helpers.ts`, `map-state.ts`, `map-engine.spec.ts`, `commands.spec.ts`, `trail.spec.ts`, `map-shapes.spec.ts` and any other test that needs B or C.
+Yours: `apps/web/playwright.config.ts`, `apps/web/playwright.full.config.ts`, and in `apps/web/e2e/` the files `helpers.ts`, `map-state.ts`, `map-engine.spec.ts`, `commands.spec.ts`, `trail.spec.ts`, `map-shapes.spec.ts` and any other test that needs B or C. For the unit tests, the Vitest settings of `apps/web` and the packages.
 
-Not yours, because the data step (`names-search-updates`) is changing them: `atlas.spec.ts`, `search.spec.ts`, `release.ts`, `altered-release.ts` and `e2e-full/full.spec.ts`. If one of them needs a change, describe it in the report.
+The data step (`names-search-updates`) is merged, so no other step is changing the browser tests now.
 
 ## Not in scope
 
@@ -68,7 +71,7 @@ Anything in `src/`. Frame times, load times and Lighthouse, which have their own
 
 Give the command and the last lines of its output for each.
 
-1. With your ports set, `corepack pnpm check:all` exits 0 on one commit, with at least the 157 browser tests of today and no retries.
+1. With your ports set, `corepack pnpm check:all` exits 0 on one commit, with at least the 163 browser tests of today and no retries.
 2. A table of every test that failed at the chosen slowing before the change, with its result after it, at the same rate.
 3. The tests that changed go red, and are restored, for each of these: a move that jumps to its end; a move that stops short of its target; a move that first goes the wrong way; outlines that come back after the zoom out; and a map that never draws, which has to fail within the time a wait may take.
 4. The time of a full run before and after, with the load beside it.
