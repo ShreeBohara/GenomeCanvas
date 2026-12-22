@@ -11,7 +11,12 @@
 }
 .trail-entry { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; }
 .trail-panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.trail-reader, .trail-notice { padding: 1rem; }
+.trail-reader, .trail-notice { padding: 0.25rem 1rem 1rem; }
+.trail-selection { padding: 0 1rem 0.5rem; font-size: var(--gc-text-sm); }
+/* The way out stays in sight while the step scrolls under it. */
+.trail-head { position: sticky; top: 0; z-index: 2; background: var(--gc-surface); }
+.trail-key { margin: 0 1rem; border-top: 1px solid var(--gc-border); border-bottom: 0; }
+.trail-key .role-entry { padding-inline: 0; }
 .trail-question { margin: 0.6rem 0 1.2rem; font: var(--gc-weight-regular) 1.5rem/1.15 var(--gc-font-sans); letter-spacing: -0.02em; }
 .trail-progress { display: flex; margin: 0 0 1.4rem; gap: 0.3rem; }
 .trail-progress span { flex: 1; padding-top: 0.35rem; border-top: 2px solid var(--gc-border); color: var(--gc-text-muted); font: 0.73rem/1.4 var(--gc-font-mono); }

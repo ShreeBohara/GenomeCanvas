@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inside, keyFits, MOST_COVERED, overlap, tallestPanel } from "./map-layout.js";
+import { inside, keyFits, MOST_COVERED, overlap, tallestPanel, wholeRows } from "./map-layout.js";
 
 const bar = { width: 568, height: 44 };
 const tools = { width: 44, height: 132 };
@@ -21,7 +21,28 @@ describe("the share of the window controls may cover", () => {
 
   it("never makes a panel taller than its room, or less than nothing", () => {
     expect(tallestPanel({ width: 2560, height: 1440 }, 320, 700, [bar])).toBe(700);
-    expect(tallestPanel({ width: 300, height: 100 }, 320, 700, [bar])).toBe(0);
+    expect(tallestPanel({ width: 300, height: 500 }, 320, 700, [bar, bar])).toBe(0);
+  });
+});
+
+describe("a phone held sideways", () => {
+  it("gives a panel the room there is, where a fifth of the window would show one line", () => {
+    const window = { width: 844, height: 390 };
+    expect(tallestPanel(window, 304, 300, [bar, tools])).toBe(300);
+    expect(tallestPanel({ ...window, height: 620 }, 304, 500, [bar, tools])).toBeLessThan(300);
+  });
+});
+
+describe("a panel that scrolls", () => {
+  const ends = [60, 180, 290, 334, 378, 422];
+  it("ends with a whole row above what stays in sight", () => {
+    expect(wholeRows(430, 60, ends)).toBe(334 + 60);
+    expect(wholeRows(438, 60, ends)).toBe(378 + 60);
+  });
+
+  it("takes its room instead when whole rows would leave most of it empty", () => {
+    expect(wholeRows(430, 60, [40])).toBe(430);
+    expect(wholeRows(430, 0, [])).toBe(430);
   });
 });
 

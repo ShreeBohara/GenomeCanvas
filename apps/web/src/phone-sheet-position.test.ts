@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cycledPosition,
   nearestPosition,
+  peekFor,
   sheetHeight,
   steppedPosition,
 } from "./phone-sheet-position.js";
@@ -17,6 +18,22 @@ describe("sheetHeight", () => {
     expect(sheetHeight("half", 150)).toBe(80);
     expect(sheetHeight("full", 60)).toBe(60);
     expect(sheetHeight("half", 60)).toBe(60);
+  });
+});
+
+describe("the peek", () => {
+  it("gives a long name a second line on a tall phone only, and no more than that", () => {
+    expect(peekFor(60, 812)).toBe(80);
+    expect(peekFor(96, 812)).toBe(96);
+    expect(peekFor(300, 812)).toBe(98);
+    expect(peekFor(96, 640)).toBe(80);
+    // With the bar, 351 by 44, and the one tool left beside it, 44 by 44.
+    expect((98 * 375 + 351 * 44 + 44 * 44) / (375 * 812)).toBeLessThan(0.2);
+  });
+
+  it("is the height the sheet rests at", () => {
+    expect(sheetHeight("peek", 812, 96)).toBe(96);
+    expect(sheetHeight("half", 812, 96)).toBe(406);
   });
 });
 

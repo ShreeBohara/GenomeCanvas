@@ -2,15 +2,31 @@ import { formatProbability, type Group, type ReleaseDetails } from "@genomecanva
 import { useState } from "react";
 import { formatCount } from "./format.js";
 
-function evidence(g: Group, t: { term: string; count: number; qValue: number }): string {
-  return `${t.term} (${t.count} of ${g.size}, q ${formatProbability(t.qValue)})`;
+function Evidence({
+  group,
+  term,
+  why = "",
+}: {
+  group: Group;
+  term: { term: string; count: number; qValue: number };
+  why?: string;
+}) {
+  return (
+    <li>
+      {term.term}{" "}
+      <span className="group-odds">
+        ({term.count} of {group.size}, q {formatProbability(term.qValue)})
+      </span>
+      {why}
+    </li>
+  );
 }
 
 /**
  * The name's own annotation first, then the others. A more significant
  * annotation than the name says why it does not name the group.
  */
-function behindTheName(g: Group): string {
+function BehindTheName({ group: g }: { group: Group }) {
   const { name } = g;
   const others = g.terms
     .filter((t) => name === null || t.termId !== name.termId)
@@ -23,10 +39,15 @@ function behindTheName(g: Group): string {
           : t.namesGroup !== null && t.namesGroup !== g.group
             ? ", already the name of a group it fits better"
             : "";
-      return evidence(g, t) + why;
+      return <Evidence key={t.termId} group={g} term={t} why={why} />;
     });
-  if (name === null) return others.length === 0 ? "None passes the test." : others.join("; ");
-  return [evidence(g, name), ...others].join("; ");
+  if (name === null && others.length === 0) return <p>No annotation passes the test.</p>;
+  return (
+    <ul aria-label="Annotations behind the name">
+      {name === null ? null : <Evidence group={g} term={name} />}
+      {others}
+    </ul>
+  );
 }
 
 /**
@@ -45,7 +66,7 @@ export function GroupsTable({ details }: { details: ReleaseDetails }) {
     >
       <summary>{formatCount(groups.length)} protein groups</summary>
       {open ? (
-        <table className="mt-1 w-full text-left text-xs">
+        <table className="groups-table">
           <caption className="text-left text-muted">
             Groups are predicted from the same model as the positions. A name is the most
             significant curated annotation unusually common in the group, passing over annotations
@@ -55,26 +76,19 @@ export function GroupsTable({ details }: { details: ReleaseDetails }) {
           </caption>
           <thead>
             <tr>
-              <th scope="col">Name</th>
-              <th scope="col" className="text-right">
-                Proteins
-              </th>
-              <th scope="col">Annotations behind the name</th>
+              <th scope="col">Name, and the annotations behind it</th>
+              <th scope="col">Proteins</th>
             </tr>
           </thead>
           <tbody>
             {groups.map((g) => (
-              <tr key={g.group} className="border-line border-t align-top">
-                <th scope="row" className="py-1 pr-2 font-normal">
-                  {g.label ?? <span className="text-muted">No name</span>}
-                  {g.name?.wording === "reworded" ? (
-                    <span className="block text-muted">Shortened from {g.name.term}</span>
-                  ) : null}
+              <tr key={g.group}>
+                <th scope="row">
+                  <strong>{g.label ?? "No name"}</strong>
+                  {g.name?.wording === "reworded" ? <p>Shortened from {g.name.term}</p> : null}
+                  <BehindTheName group={g} />
                 </th>
-                <td className="py-1 pr-2 text-right font-mono tabular-nums">
-                  {formatCount(g.size)}
-                </td>
-                <td className="py-1">{behindTheName(g)}</td>
+                <td>{formatCount(g.size)}</td>
               </tr>
             ))}
           </tbody>

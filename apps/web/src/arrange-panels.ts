@@ -2,8 +2,15 @@
 // map-layout.ts, and tells the map what they cover. It works on the page as laid
 // out, because a panel is as tall as what the release says about its protein.
 import type { Arrangement } from "./atlas-view.js";
-import { type Box, type Extent, keyFits, tallestPanel } from "./map-layout.js";
-import { type SheetPosition, sheetHeight } from "./phone-sheet-position.js";
+import {
+  type Box,
+  type Extent,
+  keyFits,
+  SHORT_WINDOW,
+  tallestPanel,
+  wholeRows,
+} from "./map-layout.js";
+import { peekHeight, type SheetPosition, sheetHeight } from "./phone-sheet-position.js";
 
 /** What a panel gives up when it is short of room, first to last. After that it scrolls. */
 const DETAILS = ["locator", "backbone", "sentence"] as const;
@@ -16,6 +23,16 @@ const LEAST_PANEL = 168;
 export interface Arranged extends Arrangement {
   /** Whether the open key fits beside everything else on screen. */
   readonly keyFits: boolean;
+}
+
+/** Where each block and each row of a panel ends, from its top, as if it were not scrolled. */
+function rowEnds(panel: HTMLElement): { ends: number[]; foot: number } {
+  const body = panel.querySelector<HTMLElement>(".floating-panel-body");
+  const from = panel.getBoundingClientRect().top - (body?.scrollTop ?? 0);
+  const end = (element: Element) => element.getBoundingClientRect().bottom - from;
+  const rows = panel.querySelectorAll(".protein-body > :not(.protein-actions), .closest-list > li");
+  const actions = panel.querySelector<HTMLElement>(".protein-actions");
+  return { ends: [...rows].map(end), foot: actions?.offsetHeight ?? 0 };
 }
 
 export function arrangePanels(
@@ -35,15 +52,24 @@ export function arrangePanels(
   const tools = find("tools");
   const key = find("key");
   const panel = find("panel");
-  const gutter = tools === null ? 16 : Math.max(8, window.width - tools.offsetLeft - TARGET);
+  // The key stands a gutter in from the corner; on a phone, which has none, the tools do.
+  const gutter =
+    key?.offsetLeft ??
+    (tools === null ? 16 : Math.max(8, window.width - tools.offsetLeft - TARGET));
   let fits = false;
 
   if (!phone) {
+    const short = window.height <= SHORT_WINDOW;
+    stage.dataset.short = String(short);
     const fixed = [...extent(bar), ...extent(tools)];
     const room =
       panel === null
         ? 0
-        : window.height - panel.offsetTop - 2 * gutter - (tools?.offsetHeight ?? 0);
+        : // In a short window the tools stand beside the panel and not under it.
+          window.height -
+          panel.offsetTop -
+          gutter -
+          (short ? 0 : gutter + (tools?.offsetHeight ?? 0));
     const drop = (count: number) => {
       stage.dataset.dropped = DETAILS.slice(0, count).join(" ");
     };
@@ -60,15 +86,20 @@ export function arrangePanels(
         ...fixed,
         ...beside,
       ]);
-      key.style.maxHeight = `${tallest}px`;
+      key.style.maxHeight = `${Math.max(TARGET, short && panel !== null ? 0 : tallest)}px`;
     }
     if (panel !== null) {
       let tallest = 0;
-      for (let dropped = 0; dropped <= DETAILS.length; dropped++) {
+      // A short window has no corner for the locator, and scrolls the rest rather than drop it.
+      for (let dropped = short ? 1 : 0; dropped <= (short ? 1 : DETAILS.length); dropped++) {
         drop(dropped);
         const others = [...fixed, ...extent(key), ...extent(find("locator"))];
         tallest = tallestPanel(window, panel.offsetWidth, room, others);
         if (panel.offsetHeight <= tallest) break;
+      }
+      if (panel.offsetHeight > tallest) {
+        const { ends, foot } = rowEnds(panel);
+        tallest = wholeRows(tallest, foot, ends);
       }
       panel.style.maxHeight = `${tallest}px`;
     }
@@ -91,7 +122,9 @@ export function arrangePanels(
   let bottom = 0;
   if (sheet !== null) {
     // The sheet is still on its way to where it will rest.
-    const height = sheetHeight(sheet, window.height);
+    const peek = peekHeight(find("sheet"), window.height);
+    stage.style.setProperty("--sheet-peek", `${peek}px`);
+    const height = sheetHeight(sheet, window.height, peek);
     covered.push({
       left: 0,
       right: window.width,
@@ -99,7 +132,7 @@ export function arrangePanels(
       bottom: window.height,
     });
     // At full height nothing of the map is left to aim at, so it keeps the half's.
-    bottom = Math.min(height, sheetHeight("half", window.height));
+    bottom = Math.min(height, sheetHeight("half", window.height, peek));
   } else if (phone) {
     const foot = find("strip") ?? find("trail");
     if (foot !== null) bottom = window.height - boxOf(foot).top;

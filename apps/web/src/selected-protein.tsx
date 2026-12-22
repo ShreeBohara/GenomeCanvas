@@ -36,6 +36,9 @@ interface SelectedProteinProps {
   readonly onContent: () => void;
 }
 
+/** Longer names than this need three columns in place of four. */
+const SHORT_NAME = 8;
+
 type FunctionReading = "loading" | "absent" | "failed" | CuratedRecord;
 
 interface BackboneReading {
@@ -177,7 +180,17 @@ function Closest({
         <h3 id="closest-title">Closest by sequence</h3>
         <KindMark kind="predicted" />
       </div>
-      <ul aria-busy={closest.status === "loading"}>
+      <ul
+        className="closest-list"
+        aria-busy={closest.status === "loading"}
+        data-long={
+          closest.status === "ready" &&
+          closest.rows.some((other) => {
+            const protein = details.proteins[other];
+            return protein !== undefined && shortName(protein).length > SHORT_NAME;
+          })
+        }
+      >
         {closest.status === "ready"
           ? closest.proteins.map(({ row, similarity }) => {
               const protein = details.proteins[row];

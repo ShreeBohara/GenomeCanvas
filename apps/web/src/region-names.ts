@@ -48,6 +48,15 @@ export function useRegionNames(details: ReleaseDetails | null): readonly RegionN
   }, [details, face]);
 }
 
+/**
+ * Where the middle of a name stands: over its region, or moved sideways to stay
+ * within the map's edges while its region is still under the words.
+ */
+export function slide(x: number, width: number, left: number, right: number): number {
+  const on = Math.min(Math.max(x, left + width / 2), right - width / 2);
+  return Math.abs(on - x) <= width / 2 - 4 ? on : x;
+}
+
 /** A short set over the whole map and more, closer together, once a reader zooms in. */
 export function nameRoom(phone: boolean, zoomedIn: boolean): { most: number; gap: number } {
   if (phone) return zoomedIn ? { most: 10, gap: 20 } : { most: 7, gap: 24 };

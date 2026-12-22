@@ -119,15 +119,19 @@ function RoleButtons({ map, counts, roles, onRoles, onPoint }: KeyProps & Filter
 }
 
 /** How many proteins are on screen: of the roles brought out, or of every role. */
-function InView({ map, counts, roles }: KeyProps & Pick<Filter, "roles">) {
+function InView({
+  map,
+  counts,
+  roles,
+  brief,
+}: KeyProps & Pick<Filter, "roles"> & { brief: boolean }) {
   const { categories, placedCount } = map.manifest;
   const asked = (i: number) => roles.length === 0 || roles.includes(categories[i]?.id ?? "");
   const seen = useSignal(counts).reduce((sum, count, i) => (asked(i) ? sum + count : sum), 0);
   return (
     <span className="key-total" data-testid="in-view">
-      {seen === placedCount
-        ? `${formatCount(placedCount)} proteins`
-        : `${formatCount(seen)} in view`}
+      {seen === placedCount ? `${formatCount(placedCount)} proteins` : formatCount(seen)}
+      {seen === placedCount ? null : <span className={brief ? "sr-only" : ""}> in view</span>}
     </span>
   );
 }
@@ -176,7 +180,7 @@ export function RoleKey({
                 TITLE
               )}
             </span>
-            <InView map={map} counts={counts} roles={roles} />
+            <InView map={map} counts={counts} roles={roles} brief={named} />
             <ChevronIcon />
           </button>
         </h2>
