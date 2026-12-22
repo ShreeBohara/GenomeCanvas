@@ -32,6 +32,9 @@ REPOSITORY: Final = FORGE_ROOT.parent
 DEFAULT_CACHE: Final = REPOSITORY / "build" / "forge-cache"
 
 
+DERIVED_RESULTS: Final = ("projection", "map", "supplement")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m forge", description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -68,7 +71,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     derive = commands.add_parser(
         "derive", help="compute and pin a derived artifact (needs: uv sync --group analysis)"
     )
-    derive.add_argument("what", choices=("projection", "map", "supplement"))
+    derive.add_argument("what", choices=DERIVED_RESULTS)
     derive.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     derive.add_argument(
         "--today", type=date.fromisoformat, default=None, help="date for the ledger check"

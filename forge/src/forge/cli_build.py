@@ -51,9 +51,11 @@ def build(
             log=print,
         )
     except (BuildError, LockError) as error:
-        print(f"build stopped: {error}", file=sys.stderr)
-        for problem in getattr(error, "problems", ()):
+        problems = error.problems if isinstance(error, BuildError) else (str(error),)
+        print("build stopped:", file=sys.stderr)
+        for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
+        print(f"{out} was left as it was", file=sys.stderr)
         return 1
 
     for stage in result.stages:

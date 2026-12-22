@@ -6,10 +6,13 @@ from pathlib import Path
 
 import pytest
 
+from forge.__main__ import DERIVED_RESULTS
 from forge.pipeline.derived import (
     DERIVED_FORMAT,
+    RECOMPUTE,
     format_derived,
     parse_derived,
+    read_derived,
     resolve_derived,
     stale_inputs,
 )
@@ -83,3 +86,10 @@ def test_bytes_that_differ_from_the_lock_are_refused(tmp_path: Path) -> None:
     (tmp_path / "derived" / "layout.bin").write_bytes(DATA + b"!")
     with pytest.raises(LockError, match="changes only through the command"):
         resolve_derived(artifact, "full", tmp_path)
+
+
+def test_a_stale_result_names_a_command_that_exists() -> None:
+    for artifact_id in read_derived().artifacts:
+        command, what = RECOMPUTE[artifact_id].split()
+        assert command == "derive"
+        assert what in DERIVED_RESULTS
