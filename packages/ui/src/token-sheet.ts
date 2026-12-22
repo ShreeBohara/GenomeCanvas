@@ -26,8 +26,29 @@ function block(css: string, pattern: RegExp, what: string): Record<string, strin
   return declarations(match[1]);
 }
 
+/**
+ * The sheet without its comments, read in one pass: a pattern that looks ahead for
+ * the end of each comment slows with the square of the length of a sheet that
+ * opens many and closes none. As in a browser, one left open runs to the end.
+ */
+export function withoutComments(css: string): string {
+  const kept: string[] = [];
+  let from = 0;
+  while (from < css.length) {
+    const open = css.indexOf("/*", from);
+    if (open < 0) {
+      kept.push(css.slice(from));
+      break;
+    }
+    kept.push(css.slice(from, open));
+    const close = css.indexOf("*/", open + 2);
+    from = close < 0 ? css.length : close + 2;
+  }
+  return kept.join("");
+}
+
 export function readTokenSheet(css: string): TokenSheet {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const source = withoutComments(css);
   return {
     base: block(source, /(?:^|\})\s*:root\s*\{([^}]*)\}/, "theme-independent :root"),
     light: block(source, /:root,\s*\[data-theme="light"\]\s*\{([^}]*)\}/, "light"),
