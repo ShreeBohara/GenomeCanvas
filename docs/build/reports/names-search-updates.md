@@ -116,7 +116,7 @@ Both faults are fixed and tested, and the demonstration is in [`forge-fetch-shor
 
 ### 7. Both editions
 
-Both were built twice into empty stage caches, one after the other, at `710ca0e`. No Forge file has changed since.
+Both were built twice into empty stage caches, one after the other, at `710ca0e`. No Forge source has changed since.
 
 | Build | Full | Sample | Load |
 |---|---|---|---|
