@@ -7,7 +7,7 @@
         "reported_by": "AlphaFold DB download_metadata.json, UP000005640_9606_HUMAN_v6.tar",
         "reported_records": 23586,
         "sha256": "1de6f3d7df0373be7d49e61cb4a9eb501b0a2216aeec262471812fac9faeeaa6",
-        "url": "https://ftp.ebi.ac.uk/pub/databases/alphafold/latest/UP000005640_9606_HUMAN_v6.tar"
+        "url": "https://ftp.ebi.ac.uk/pub/databases/alphafold/v6/UP000005640_9606_HUMAN_v6.tar"
       },
       "release": "v6",
       "sample": {
