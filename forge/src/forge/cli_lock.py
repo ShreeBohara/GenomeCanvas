@@ -30,6 +30,7 @@ from forge.pipeline.lock import (
     read_lock,
     verify_file,
 )
+from forge.pipeline.releases import KEYWORD_LIST, read_keyword_release
 from forge.sample import parse_accession_list
 from forge.structures.inputs import verify_selection
 
@@ -56,7 +57,7 @@ HGNC_LISTING_URL: Final = (
 HGNC_FILE_URL: Final = "https://storage.googleapis.com/public-download-files/"
 REFRESHERS: Final = ("uniprot", "hgnc")
 # Other UniProt files pinned from current_release URLs, refreshed with the XML.
-UNIPROT_FILES: Final = ("uniprot_human_embeddings", "uniprot_human_proteome", "uniprot_keywords")
+UNIPROT_FILES: Final = ("uniprot_human_embeddings", "uniprot_human_proteome", KEYWORD_LIST)
 
 _RELEASE: Final = re.compile(r"UniProtKB/Swiss-Prot Release (\d{4}_\d{2}) of")
 _HGNC_NAME: Final = re.compile(
@@ -174,9 +175,19 @@ def refresh(source: str, cache: Path) -> int:
             if url is None:
                 raise LockError(f"{artifact_id} has no URL to refresh from")
             changed[artifact_id] = _pin(other, url, cache, release, None, None)
+        keywords = changed[KEYWORD_LIST].variant("full")
+        stated = read_keyword_release(cache / "downloads" / keywords.sha256)
+        if stated.version != release:
+            print(
+                f"UniProt's files changed from {release} to {stated.version} during the download; "
+                "nothing was pinned, run this again",
+                file=sys.stderr,
+            )
+            return 1
         print(
-            "the derived artifacts now name the old downloads and a full build will refuse "
-            "them: run python -m forge derive projection and derive map (decision record 12)"
+            "the derived artifacts were computed from the old downloads and a full build will "
+            "refuse them: run python -m forge derive projection, derive map and derive supplement "
+            "(docs/runbooks/uniprot-refresh.md)"
         )
     else:
         with fetch._open(HGNC_LISTING_URL) as response:

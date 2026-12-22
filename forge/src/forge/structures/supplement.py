@@ -6,6 +6,7 @@ import argparse
 import csv
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Final
 
 from forge.pipeline.derived import read_derived
 from forge.pipeline.fetch import fetch_pinned
@@ -16,6 +17,17 @@ from .archive import parse_member_name
 from .inputs import SourceModel, write_snapshot
 from .mmcif import parse_model
 
+MODEL_FOLDER: Final = "https://alphafold.ebi.ac.uk/files/"
+
+
+def read_whole_model(path: Path, accession: str) -> SourceModel:
+    """The one model of a protein short enough for AlphaFold DB to predict in one piece."""
+    name = parse_member_name(f"AF-{accession}-F1-model_v6.cif.gz")
+    model = parse_model(path.read_text(encoding="ascii"), name)
+    if model.align_begin != 1 or crc64(model.sequence) != model.sequence_crc64:
+        raise ValueError(f"{accession} does not contain the whole source sequence")
+    return model
+
 
 def _read_models(raw: object, cache: Path, local: Path | None) -> list[SourceModel]:
     if not isinstance(raw, dict):
@@ -23,17 +35,13 @@ def _read_models(raw: object, cache: Path, local: Path | None) -> list[SourceMod
     models = []
     for accession, pin in sorted(raw.items()):
         filename = f"AF-{accession}-F1-model_v6.cif"
-        name = parse_member_name(filename + ".gz")
-        url = "https://alphafold.ebi.ac.uk/files/" + filename
+        url = MODEL_FOLDER + filename
         if not isinstance(pin, dict) or pin.get("url") != url:
             raise ValueError(f"incorrect model pin for {accession}")
         variant = Variant(pin["bytes"], pin["sha256"], url, None, None, None)
         path = local / filename if local is not None else fetch_pinned(variant, cache, accession)
         verify_file(path, variant, filename)
-        model = parse_model(path.read_text(encoding="ascii"), name)
-        if model.align_begin != 1 or crc64(model.sequence) != model.sequence_crc64:
-            raise ValueError(f"{accession} does not contain the whole source sequence")
-        models.append(model)
+        models.append(read_whole_model(path, accession))
     return models
 
 
