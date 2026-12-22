@@ -6,6 +6,7 @@ import {
   canSeeCloudflareSecrets,
   requiredCheckProblems,
   requiredChecks,
+  secretReferences,
   triggersOf,
   workflowProblems,
 } from "./rules.js";
@@ -81,14 +82,25 @@ describe("deploy.yml", () => {
     expect(JSON.stringify(publish)).not.toMatch(/inputs\.|github\.sha|GITHUB_SHA/);
   });
 
+  it("lets a refusal stop the run", () => {
+    expect(publish).not.toHaveProperty("if");
+    expect(request).not.toHaveProperty("continue-on-error");
+    const check = request.steps.find((step) => step.run?.includes("check-publish-request.sh"));
+    expect(check).toBeDefined();
+    expect(check).not.toHaveProperty("continue-on-error");
+    expect(check).not.toHaveProperty("if");
+  });
+
+  // Anywhere else, the token would reach every install script.
   it("gives the token only to the steps that talk to Cloudflare", () => {
-    const holding = publish.steps
-      .filter((step) => step.env?.CLOUDFLARE_API_TOKEN !== undefined)
-      .map((step) => step.name);
-    expect(holding).toEqual([
-      "Look for the Cloudflare secrets",
-      "Upload the sample atlas release",
-      "Deploy the Worker",
+    const given = (step: string) =>
+      ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"].map(
+        (name) => `jobs.deploy.steps.${step}.env.${name}`,
+      );
+    expect(secretReferences(parse(workflows["deploy.yml"] ?? ""))).toEqual([
+      ...given("Look for the Cloudflare secrets"),
+      ...given("Upload the sample atlas release"),
+      ...given("Deploy the Worker"),
     ]);
   });
 

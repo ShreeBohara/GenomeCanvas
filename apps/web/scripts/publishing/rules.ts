@@ -14,12 +14,22 @@ function isMapping(value: unknown): value is Mapping {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Every string anywhere inside a parsed document, with the key it sits under. */
-function strings(value: unknown, key = ""): { readonly key: string; readonly text: string }[] {
-  if (typeof value === "string") return [{ key, text: value }];
-  if (Array.isArray(value)) return value.flatMap((item) => strings(item, key));
+type Found = { readonly path: readonly string[]; readonly text: string };
+
+/**
+ * Every string anywhere inside a parsed document, with the keys that lead to it.
+ * A list item goes by its name, or by its number without one.
+ */
+function strings(value: unknown, path: readonly string[] = []): Found[] {
+  if (typeof value === "string") return [{ path, text: value }];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => {
+      const name = isMapping(item) && typeof item.name === "string" ? item.name : String(index);
+      return strings(item, [...path, name]);
+    });
+  }
   if (isMapping(value)) {
-    return Object.entries(value).flatMap(([name, item]) => strings(item, name));
+    return Object.entries(value).flatMap(([name, item]) => strings(item, [...path, name]));
   }
   return [];
 }
@@ -37,18 +47,27 @@ function jobsOf(workflow: unknown): [string, Mapping][] {
   return Object.entries(jobs).filter((entry): entry is [string, Mapping] => isMapping(entry[1]));
 }
 
-/** A secret other than GITHUB_TOKEN named in an expression, an `if`, or `inherit`. */
-function readsSecrets(workflow: unknown): boolean {
+/**
+ * Where a secret other than GITHUB_TOKEN is read: an expression, an `if`, or
+ * `inherit`. Each place is its keys joined by dots.
+ */
+export function secretReferences(workflow: unknown): string[] {
   const other = /\bsecrets\b(?!\s*\.\s*GITHUB_TOKEN\b)/i;
-  return strings(workflow).some(({ key, text }) => {
-    if (key === "secrets" && text === "inherit") return true;
-    const expressions = key === "if" ? [text] : (text.match(/\$\{\{[\s\S]*?\}\}/g) ?? []);
-    return expressions.some((expression) => other.test(expression));
-  });
+  return strings(workflow)
+    .filter(({ path, text }) => {
+      const key = path.at(-1);
+      if (key === "secrets" && text === "inherit") return true;
+      const expressions = key === "if" ? [text] : (text.match(/\$\{\{[\s\S]*?\}\}/g) ?? []);
+      return expressions.some((expression) => other.test(expression));
+    })
+    .map(({ path }) => path.join("."));
 }
 
 export function canSeeCloudflareSecrets(workflow: unknown): boolean {
-  return readsSecrets(workflow) || jobsOf(workflow).some(([, job]) => "environment" in job);
+  return (
+    secretReferences(workflow).length > 0 ||
+    jobsOf(workflow).some(([, job]) => "environment" in job)
+  );
 }
 
 /** Whether these permissions let a run start other workflows, this one's included. */
@@ -85,8 +104,8 @@ export function workflowProblems(files: Readonly<Record<string, string>>): strin
     }
 
     // What a person typed, or an event carried, reaches a shell only as a variable.
-    for (const { key, text } of strings(workflow)) {
-      if (key === "run" && text.includes("${{")) {
+    for (const { path, text } of strings(workflow)) {
+      if (path.at(-1) === "run" && text.includes("${{")) {
         problems.push(`${file}: a run step holds an expression; pass it through env instead`);
       }
     }
