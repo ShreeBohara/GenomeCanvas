@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Final
 
 from forge.pipeline.arrow import encode_parquet
+from forge.pipeline.folder import replace_release
 from forge.pipeline.runner import BuildResult
 from forge.release_names import MANIFEST_FILE, is_servable
 
@@ -154,21 +155,30 @@ def build_release_files(result: BuildResult) -> dict[str, bytes]:
 
 
 def write_release(files: Mapping[str, bytes], out_dir: Path) -> None:
-    """Write the files, first removing this writer's files from an earlier build."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.iterdir():
-        if old.is_file() and (old.name == MANIFEST_FILE or _OWN_FILE.match(old.name)):
+    replace_release(files, out_dir, _OWN_FILE)
+
+
+def failed_dir(out_dir: Path) -> Path:
+    """Where a failed build says why, beside the last good release and never inside it."""
+    return out_dir.with_name(out_dir.name + "-failed")
+
+
+def clear_failure(out_dir: Path) -> None:
+    folder = failed_dir(out_dir)
+    if not folder.is_dir():
+        return
+    for old in folder.iterdir():
+        if old.is_file() and _OWN_FILE.match(old.name):
             old.unlink()
-    for name, data in sorted(files.items()):
-        if name != MANIFEST_FILE:
-            (out_dir / name).write_bytes(data)
-    if MANIFEST_FILE in files:
-        (out_dir / MANIFEST_FILE).write_bytes(files[MANIFEST_FILE])
+    if not any(folder.iterdir()):
+        folder.rmdir()
 
 
-def write_check_report_only(result: BuildResult, out_dir: Path) -> Path:
-    """On a failed build: the check report alone, so the failures can be read, and no manifest."""
+def write_failure(result: BuildResult, out_dir: Path) -> Path:
+    """On a failed build: the check report alone, leaving `out_dir` as it was."""
+    clear_failure(out_dir)
     data = _canonical(check_report(result))
-    files = {_named("checks", data, "json"): data}
-    write_release(files, out_dir)
-    return out_dir / next(iter(files))
+    path = failed_dir(out_dir) / _named("checks", data, "json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path

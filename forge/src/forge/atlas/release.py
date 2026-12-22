@@ -38,6 +38,7 @@ from forge.identity.other_names import OTHER_NAMES
 from forge.identity.other_names import SOURCES as NAME_SOURCES
 from forge.pipeline import sql
 from forge.pipeline.arrow import Table
+from forge.pipeline.folder import replace_release
 from forge.pipeline.manifest import sources_section
 from forge.pipeline.runner import BuildResult
 from forge.points import FORMAT_NAME_V1 as POINTS_FORMAT
@@ -419,12 +420,4 @@ def _map_section(result: BuildResult) -> dict[str, object]:
 
 
 def write_atlas(files: Mapping[str, bytes], out_dir: Path) -> None:
-    """Write the files, first removing this writer's files from an earlier build; manifest last."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.iterdir():
-        if old.is_file() and (old.name == MANIFEST_FILE or _OWN_FILE.match(old.name)):
-            old.unlink()
-    for name, data in sorted(files.items()):
-        if name != MANIFEST_FILE:
-            (out_dir / name).write_bytes(data)
-    (out_dir / MANIFEST_FILE).write_bytes(files[MANIFEST_FILE])
+    replace_release(files, out_dir, _OWN_FILE)
