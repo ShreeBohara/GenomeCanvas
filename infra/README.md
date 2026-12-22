@@ -59,11 +59,9 @@ pull request, and the CI jobs below must pass, reported by GitHub Actions) and
 Dependabot alerts. The token needs the **Administration** and **Contents**
 repository permissions (read and write) on this repository only.
 
-Required checks are the job names in `.github/workflows/ci.yml`:
-`TypeScript (lint, format, types, tests, build)`, `Python (ruff, mypy, pytest,
-licence ledger)`, `Pipeline, web build and end-to-end tests`, `OpenTofu (format
-and validate)` and `Lighthouse (three runs)`. Renaming a job means changing
-`required_checks` too, or nothing can merge.
+Required checks are the job names in `.github/workflows/ci.yml`, listed in
+`github/variables.tf`. Renaming a job means changing `required_checks` too, or
+nothing can merge; a test in `apps/web/scripts/publishing/` fails until you do.
 
 **Private vulnerability reporting** has no resource in the GitHub provider
 (v6.13.0). Turn it on with one API call, using the GitHub CLI:

@@ -14,7 +14,7 @@ variable "required_checks" {
   type        = list(string)
   default = [
     "TypeScript (lint, format, types, tests, build)",
-    "Python (ruff, mypy, pytest, licence ledger)",
+    "Python (ruff, mypy, pytest, licence ledger, sample build)",
     "Pipeline, web build and end-to-end tests",
     "OpenTofu (format and validate)",
     "Lighthouse (three runs)",
