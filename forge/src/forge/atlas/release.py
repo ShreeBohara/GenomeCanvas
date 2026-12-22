@@ -10,6 +10,7 @@ by accession. Formats are written down in `docs/formats/`.
     groups        groups/2        each group's size, name, where it stands and the terms behind it
     vectors       vectors-q8/0    compact vectors for search; absent rows marked
     unplaced      unplaced/0      every protein with no position, and why
+    other-names   other-names/1   names each protein is also known by, with their sources
 """
 
 from __future__ import annotations
@@ -33,7 +34,10 @@ from forge.atlas.stage import MAP_ID
 from forge.atlas.terms import Term
 from forge.atlas.vectors import FORMAT_NAME as VECTORS_FORMAT
 from forge.atlas.vectors import encode_vectors
+from forge.identity.other_names import OTHER_NAMES
+from forge.identity.other_names import SOURCES as NAME_SOURCES
 from forge.pipeline import sql
+from forge.pipeline.arrow import Table
 from forge.pipeline.manifest import sources_section
 from forge.pipeline.runner import BuildResult
 from forge.points import FORMAT_NAME_V1 as POINTS_FORMAT
@@ -48,10 +52,11 @@ RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
 GROUPS_FORMAT: Final = "groups/2"
 UNPLACED_FORMAT: Final = "unplaced/0"
+OTHER_NAMES_FORMAT: Final = "other-names/1"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
 _OWN_FILE: Final = re.compile(
-    r"\A(?:points|proteins|groups|vectors|unplaced|shape-directory|shape-pack|backbones|curated"
+    r"\A(?:points|proteins|groups|vectors|unplaced|other-names|shape-directory|shape-pack|backbones|curated"
     r"|(?:structure|annotations)-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
 )
 LIMITS: Final = (
@@ -167,6 +172,12 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "unplaced": (_named("unplaced", unplaced, "json"), unplaced, UNPLACED_FORMAT),
     }
     accessions = [str(row[0]) for row in rows]
+    other_names = _json(_other_names_document(t[OTHER_NAMES.name], accessions), indent=None)
+    files["other-names"] = (
+        _named("other-names", other_names, "json"),
+        other_names,
+        OTHER_NAMES_FORMAT,
+    )
     for key, data, extension, fmt in structure_files(t, accessions):
         files[key] = (_named(key, data, extension), data, fmt)
     blocks = [data for key, (_, data, _) in files.items() if key.startswith("structure-")]
@@ -237,6 +248,29 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _other_names_document(table: Table, accessions: list[str]) -> dict[str, object]:
+    """One list per protein, in the release's row order: a name, its sources, the next name …
+
+    The sources of a name are one whole number, the sum of the `bit`s of those that give it.
+    """
+    bits = {source.id: 1 << i for i, source in enumerate(NAME_SOURCES)}
+    held: dict[str, list[object]] = {accession: [] for accession in accessions}
+    for accession, name, given_by in sql.rows(
+        {"n": table}, "select accession, name, given_by from n order by accession, name_index"
+    ):
+        sources = [str(s) for s in given_by] if isinstance(given_by, list) else []
+        held[str(accession)] += [name, sum(bits[s] for s in sources)]
+    return {
+        "format": OTHER_NAMES_FORMAT,
+        "kind": "curated",
+        "names": [held[accession] for accession in accessions],
+        "sources": [
+            {"bit": bits[s.id], "id": s.id, "label": s.label, "source": s.source, "what": s.what}
+            for s in NAME_SOURCES
+        ],
+    }
 
 
 def _groups_document(result: BuildResult) -> dict[str, object]:

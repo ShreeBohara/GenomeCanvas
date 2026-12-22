@@ -26,6 +26,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`evidence_codes`](#evidence_codes) | evidence_codes | none (the Forge's own) | code | The proposed mapping from UniProt's evidence codes to the four kinds of value. Needs review by a biologist; not settled. |
 | [`hgnc_genes`](#hgnc_genes) | hgnc | hgnc | hgnc_id | Approved human genes from HGNC, with their Ensembl gene and UniProt accessions. |
 | [`crosswalk`](#crosswalk) | crosswalk | uniprot, hgnc | accession | For each protein: its Ensembl gene, HGNC gene and approved symbol, each marked unique, ambiguous or missing, with the reason. |
+| [`other_names`](#other_names) | other_names | uniprot, hgnc | accession, name_index | Names a protein or its gene is known by besides its symbol and its recommended name, for search. |
 | [`embedding_coverage`](#embedding_coverage) | embeddings | uniprot | accession | One row per reviewed human protein: whether UniProt's ProtT5 embeddings file holds a vector for it, and if not, why not. |
 | [`compact_vectors`](#compact_vectors) | embeddings | uniprot | accession | Each embedded protein's vector, projected to 256 values and rounded to one signed byte each, for nearest-neighbour search in the browser. |
 | [`keyword_list`](#keyword_list) | keyword_list | uniprot | keyword_id | Every keyword in UniProt's controlled vocabulary, with its category and its place in UniProt's keyword hierarchy. |
@@ -299,6 +300,19 @@ Sources: uniprot, hgnc. Key, and sort order: `accession`. Schema fingerprint: `0
 | `ensembl_reason` | string | no | pipeline | Why, in words. |
 | `ensembl_candidates` | list<string> | no | identifier | Every Ensembl gene considered, sorted. More than one when ambiguous. |
 | `symbol_agrees` | bool | yes | pipeline | Whether UniProt's symbol equals HGNC's approved symbol. Null when either is missing. |
+
+## other_names
+
+Names a protein or its gene is known by besides its symbol and its recommended name, for search.
+
+Sources: uniprot, hgnc. Key, and sort order: `accession`, `name_index`. Schema fingerprint: `0485c77982e01c94`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession. |
+| `name_index` | int32 | no | pipeline | Order of the name within the protein, from 0. |
+| `name` | string | no | curated | The name, spelled as the first source gives it. |
+| `given_by` | list<string> | no | curated | Which pinned records give the name, ignoring capitals: uniprot_gene (gene synonyms, ORF names and further genes), uniprot_protein (other full and short names), hgnc_symbol (approved symbol where UniProt's differs), hgnc_alias, hgnc_previous. |
 
 ## embedding_coverage
 

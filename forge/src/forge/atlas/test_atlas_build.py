@@ -313,6 +313,29 @@ def test_a_large_group_whose_name_is_outnumbered_stops_the_build() -> None:
     assert _place_problems({"groups": groups(None), "map_positions": positions}) == ()
 
 
+def test_the_other_names_file_holds_each_proteins_own_names_in_row_order(
+    sample: BuildResult, atlas: dict[str, bytes]
+) -> None:
+    document = json.loads(_file(atlas, "other-names"))
+    assert document["format"] == "other-names/1"
+    assert document["kind"] == "curated"
+    rows = [r["accession"] for r in json.loads(_file(atlas, "proteins"))["rows"]]
+    assert len(document["names"]) == len(rows)
+    bits = {s["id"]: s["bit"] for s in document["sources"]}
+    ledger = json.loads(atlas["manifest.json"])["sources"]
+    assert all(s["source"] in ledger for s in document["sources"])
+    table = sample.tables["other_names"]
+    recorded: dict[str, list[object]] = {a: [] for a in rows}
+    for a, name, given in zip(
+        *(table.column(c) for c in ("accession", "name", "given_by")), strict=True
+    ):
+        assert isinstance(given, list)
+        recorded[str(a)] += [name, sum(bits[str(s)] for s in given)]
+    assert document["names"] == [recorded[a] for a in rows]
+    tp53 = document["names"][rows.index("P04637")]
+    assert tp53[tp53.index("P53") + 1] == bits["uniprot_gene"] + bits["hgnc_alias"]
+
+
 def test_every_file_is_servable_and_every_data_file_is_hashed(atlas: dict[str, bytes]) -> None:
     # Moved here from the retired skeleton's test when step 2E removed it.
     assert "manifest.json" in atlas

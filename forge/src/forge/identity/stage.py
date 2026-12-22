@@ -1,4 +1,4 @@
-"""The HGNC and crosswalk stages, and the checks that guard their tables."""
+"""The HGNC, crosswalk and other-names stages, and the checks that guard their tables."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from typing import Final
 
 from forge.identity.crosswalk import CROSSWALK, build_crosswalk
 from forge.identity.hgnc import ARTIFACT, HGNC_GENES, read_hgnc
+from forge.identity.other_names import OTHER_NAMES, build_other_names
 from forge.pipeline import sql
 from forge.pipeline.stage import (
     Check,
@@ -28,6 +29,16 @@ def _run_crosswalk(inputs: StageInputs) -> StageOutput:
         inputs.table("proteins"), inputs.table("cross_references"), inputs.table("hgnc_genes")
     )
     return StageOutput(tables={CROSSWALK.name: table}, report=report)
+
+
+def _run_other_names(inputs: StageInputs) -> StageOutput:
+    table, report = build_other_names(
+        inputs.table("proteins"),
+        inputs.table("gene_names"),
+        inputs.table("crosswalk"),
+        inputs.table("hgnc_genes"),
+    )
+    return StageOutput(tables={OTHER_NAMES.name: table}, report=report)
 
 
 def _hgnc_ids(context: CheckContext) -> CheckOutcome:
@@ -116,6 +127,60 @@ def _ensembl_format(context: CheckContext) -> CheckOutcome:
     return passing("every Ensembl gene id is an unversioned ENSG id")
 
 
+def _other_names_are_recorded(context: CheckContext) -> CheckOutcome:
+    """Pair every name with the records again, in SQL, in both directions."""
+    names = ("proteins", "gene_names", "crosswalk", "hgnc_genes", "other_names")
+    found = sql.rows(
+        {name: context.table(name) for name in names},
+        """
+        with linked as (
+            select c.accession, h.* from crosswalk c join hgnc_genes h
+            on h.hgnc_id = c.hgnc_id
+               or (list_contains(c.hgnc_candidates, h.hgnc_id)
+                   and list_contains(h.uniprot_ids, c.accession))
+        ), recorded as (
+            select accession, 'uniprot_gene' as source, name from gene_names
+            union all select accession, 'uniprot_protein', unnest(alternative_names) from proteins
+            union all select accession, 'hgnc_symbol', symbol from linked
+            union all select accession, 'hgnc_alias', unnest(alias_symbols) from linked
+            union all select accession, 'hgnc_previous', unnest(previous_symbols) from linked
+        ), expected as (
+            select distinct r.accession, r.source, lower(r.name) as name
+            from recorded r join proteins p using (accession)
+            where lower(r.name) is distinct from lower(p.gene_symbol)
+              and lower(r.name) is distinct from lower(p.protein_name)
+        ), written as (
+            select accession, unnest(given_by) as source, lower(name) as name from other_names
+        ), differences as (
+            (select *, 'missing' as problem from (from expected except from written))
+            union all
+            (select *, 'not recorded' as problem from (from written except from expected))
+        )
+        select accession || ' ' || name || ' (' || source || '): ' || problem
+        from differences order by 1 limit 5
+        """,
+    )
+    if found:
+        return failing("other names that differ from the pinned records", [r[0] for r in found])
+    return passing(
+        f"{context.table('other_names').num_rows} names, each in the records it is credited to, "
+        "and none of those records' names left out"
+    )
+
+
+def _other_names_are_usable(context: CheckContext) -> CheckOutcome:
+    found = sql.rows(
+        {"n": context.table("other_names")},
+        "select accession || ' ' || name from n where name <> trim(name) or name = '' or "
+        "len(given_by) = 0 or len(list_distinct(given_by)) <> len(given_by) union all "
+        "select accession || ' ' || lower(name) from n group by accession, lower(name) "
+        "having count(*) > 1 order by 1 limit 5",
+    )
+    if found:
+        return failing("blank, repeated or unattributed names", [r[0] for r in found])
+    return passing("every name is written once for its protein and has a source")
+
+
 HGNC_STAGE: Final = Stage(
     name="hgnc",
     version=1,
@@ -178,6 +243,32 @@ CROSSWALK_STAGE: Final = Stage(
             "Version suffixes or transcript ids leaking into gene joins in later steps.",
             "error",
             _ensembl_format,
+        ),
+    ),
+)
+
+OTHER_NAMES_STAGE: Final = Stage(
+    name="other_names",
+    version=1,
+    sources=("uniprot", "hgnc"),
+    artifacts=(),
+    inputs=("proteins", "gene_names", "crosswalk", "hgnc_genes"),
+    outputs=(OTHER_NAMES,),
+    run=_run_other_names,
+    checks=(
+        Check(
+            "other_names: every name is in the record it is credited to",
+            "other_names",
+            "A name given to the wrong protein or the wrong source, or a recorded name lost.",
+            "error",
+            _other_names_are_recorded,
+        ),
+        Check(
+            "other_names: names are written once and have a source",
+            "other_names",
+            "A blank or doubled name, which would count twice when search ranks a shared name.",
+            "error",
+            _other_names_are_usable,
         ),
     ),
 )
