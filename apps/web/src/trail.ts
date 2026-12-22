@@ -126,6 +126,9 @@ export type TrailState =
 const TITIN_REASON =
   "Longer than 12,000 residues. UniProt computes no embedding for sequences this long, so this protein has no place on the similarity map.";
 
+// Which release it is follows from the reviewed digest, so an update needs no edit here.
+const UNIPROT_RELEASE = /^\d{4}_\d{2}$/;
+
 const UNVERIFIED = "The protein evidence for this step could not be verified in this edition.";
 
 /** checkDetails already reconciles row order, finite coordinate pairs and group membership.
@@ -163,7 +166,8 @@ export function resolveTrail(
     protein.geneSymbol !== expected.symbol ||
     !Number.isSafeInteger(protein.length) ||
     protein.length <= 0 ||
-    source?.version !== "2026_04" ||
+    source === undefined ||
+    !UNIPROT_RELEASE.test(source.version) ||
     !source.name.includes("ProtT5 embeddings") ||
     map.manifest.map.kind !== "predicted"
   ) {
