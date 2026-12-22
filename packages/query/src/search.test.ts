@@ -17,6 +17,16 @@ function protein(accession: string, geneSymbol: string | null, name: string | nu
   };
 }
 
+const SOURCES: OtherNameSource[] = [
+  { bit: 1, id: "uniprot_gene", label: "UniProt gene name", of: "protein" },
+  { bit: 2, id: "uniprot_protein", label: "UniProt protein name", of: "protein" },
+  { bit: 4, id: "hgnc_symbol", label: "HGNC approved symbol", of: "protein" },
+  { bit: 8, id: "hgnc_alias", label: "HGNC alias", of: "protein" },
+  { bit: 16, id: "hgnc_previous", label: "HGNC previous symbol", of: "protein" },
+  { bit: 32, id: "uniprot_cut_product", label: "UniProt cut product", of: "part" },
+  { bit: 64, id: "uniprot_included_domain", label: "UniProt included domain", of: "part" },
+];
+
 const PROTEINS = [
   protein("O15350", "TP73", "Tumor protein p73"),
   protein("P04637", "TP53", "Cellular tumor antigen p53"),
@@ -82,15 +92,6 @@ describe("createProteinSearch", () => {
 });
 
 describe("createProteinSearch with other names", () => {
-  const SOURCES: OtherNameSource[] = [
-    { bit: 1, id: "uniprot_gene", label: "UniProt gene name", of: "protein" },
-    { bit: 2, id: "uniprot_protein", label: "UniProt protein name", of: "protein" },
-    { bit: 4, id: "hgnc_symbol", label: "HGNC approved symbol", of: "protein" },
-    { bit: 8, id: "hgnc_alias", label: "HGNC alias", of: "protein" },
-    { bit: 16, id: "hgnc_previous", label: "HGNC previous symbol", of: "protein" },
-    { bit: 32, id: "uniprot_cut_product", label: "UniProt cut product", of: "part" },
-    { bit: 64, id: "uniprot_included_domain", label: "UniProt included domain", of: "part" },
-  ];
   // Names and sources as the pinned UniProt and HGNC files give them, a few per protein.
   const RECORDS: [ProteinRecord, (string | number)[]][] = [
     [protein("A6NDG6", "PGP", "Phosphoglycolate phosphatase"), ["AUM", 10, "G3PP", 10]],
@@ -206,6 +207,19 @@ describe("createProteinSearch with other names", () => {
       expect(found("TM")).toEqual(["THBD", "TMEM2", "ERVFRD-1"]);
     });
 
+    it("puts a whole word of a part's name before a longer word of another name", () => {
+      const records = [
+        protein("P08473", "MME", "Neprilysin"),
+        protein("P01210", "PENK", "Proenkephalin-A"),
+      ];
+      const names = [
+        ["Enkephalinase", 2],
+        ["Met-enkephalin", 32],
+      ];
+      const search = createProteinSearch(records, { names, sources: SOURCES });
+      expect(search.find("enkephalin").rows).toEqual([1, 0]);
+    });
+
     it("credits a name that the protein and its part share to the protein's own sources", () => {
       expect(find("GLP-1").foundBy[0]).toEqual({
         name: "GLP-1",
@@ -283,6 +297,79 @@ describe("the order inside a family", () => {
 
   it("finds a word that the record spaces differently", () => {
     expect(found("cyclinB1")).toEqual(["CCNB1"]);
+  });
+});
+
+describe("several words that a name has apart or in another order", () => {
+  const HELD: [ProteinRecord, (string | number)[]][] = [
+    [protein("Q9UBS5", "GABBR1", "Gamma-aminobutyric acid type B receptor subunit 1"), []],
+    [
+      protein("P14867", "GABRA1", "Gamma-aminobutyric acid receptor subunit alpha-1"),
+      ["GABA(A) receptor subunit alpha-1", 2],
+    ],
+    [protein("P35367", "HRH1", "Histamine H1 receptor"), []],
+    [protein("Q9XXX3", "HX", "Histaminergic X receptor"), []],
+    // One name has "histamine" and another "receptor"; no name has both.
+    [protein("P19113", "HDC", "Histidine decarboxylase"), ["Histamine maker", 2, "Receptor X", 2]],
+    [protein("P53420", "COL4A4", "Collagen alpha-4(IV) chain"), []],
+    [protein("P12107", "COL11A1", "Collagen alpha-1(XI) chain"), ["Ivory collagen", 2]],
+    [protein("P17612", "PRKACA", "cAMP-dependent protein kinase A catalytic subunit"), []],
+    [protein("Q9Y243", "AKT3", "Protein activated by kinase"), []],
+    [protein("P35462", "DRD3", "D(3) dopamine receptor"), []],
+    [protein("P01042", "KNG1", "Kininogen-1"), ["Kininogen-1 heavy chain", 32]],
+  ];
+  const { find } = createProteinSearch(
+    HELD.map(([p]) => p),
+    { names: HELD.map(([, n]) => n), sources: SOURCES },
+  );
+  const found = (q: string) => find(q).rows.map((r) => HELD[r]?.[0].geneSymbol);
+
+  it("finds a name with another word between them, and shows which name it is", () => {
+    expect(found("GABA receptor")).toEqual(["GABRA1"]);
+    expect(find("GABA receptor").foundBy).toEqual([
+      {
+        name: "GABA(A) receptor subunit alpha-1",
+        sources: ["UniProt protein name"],
+        of: "protein",
+      },
+    ]);
+    expect(find("kininogen chain").foundBy[0]?.of).toBe("part");
+  });
+
+  it("finds them in any order, but only within one name", () => {
+    expect(found("receptor histamine")).not.toContain("HDC");
+    expect(found("receptor histamine")[0]).toBe("HRH1");
+  });
+
+  it("puts whole words before the start of longer ones", () => {
+    expect(found("receptor histamine")).toEqual(["HRH1", "HX"]);
+    expect(found("receptor histamin")).toEqual(["HX", "HRH1"]);
+  });
+
+  it("takes one or two letters only as a word, or before a number", () => {
+    expect(found("collagen IV")).toEqual(["COL4A4"]);
+    expect(found("collagen ivo")).toEqual(["COL11A1"]);
+    expect(found("kinase protein A")).toEqual(["PRKACA"]);
+    expect(found("receptor D")).toEqual(["DRD3"]);
+    expect(found("c-m")).toEqual([]);
+  });
+});
+
+describe("one letter", () => {
+  it("counts every match, though it only ranks those that can be shown", () => {
+    const records = [
+      protein("P1", "TTN", "Titin"),
+      protein("P2", "ALB", "Transport albumin"),
+      protein("P3", "TF", "Serotransferrin"),
+      protein("P4", "INS", "Insulin"),
+      protein("P5", "GCG", "Glucagon"),
+    ];
+    const names = [[], [], [], [], ["Tide", 2]];
+    const { find } = createProteinSearch(records, { names, sources: SOURCES });
+    expect(find("t", 2).rows).toEqual([2, 0]);
+    expect(find("t", 2).total).toBe(4);
+    expect(find("t").total).toBe(4);
+    expect(find("-t", 2).total).toBe(find("-t").total);
   });
 });
 

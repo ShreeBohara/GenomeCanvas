@@ -83,6 +83,9 @@ test("finds proteins by their everyday names", async ({ page }) => {
   await search.fill("bradykinin");
   await expect(first).toContainText("contains Bradykinin");
   await expect(first.locator(".search-identity")).toContainText("KNG1");
+  // Two words that the recorded name has apart: "GABA(A) receptor subunit …".
+  await search.fill("GABA receptor");
+  await expect(first).toContainText(/also called GABA\S* receptor/);
   // Every protein that carries a shared name, not the best known one alone.
   const carriers = readOtherNames(full()).filter(
     ({ name, of }) => of === "protein" && name.toLowerCase() === "psa",
