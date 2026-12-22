@@ -7,6 +7,7 @@ Linux full build's download to EBI went wrong.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import threading
 import urllib.error
@@ -17,11 +18,14 @@ from dataclasses import dataclass, field
 from http.client import HTTPResponse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import IO
 
 import pytest
 
 from forge.pipeline.fetch import (
     IncompleteDownloadError,
+    Opener,
+    StorageError,
     UpstreamChangedError,
     _request,
     fetch_pinned,
@@ -38,32 +42,54 @@ PAYLOAD = b"".join(hashlib.sha256(str(n).encode()).digest() for n in range(100_0
 class Host:
     url: str
     ranges: list[str | None] = field(default_factory=list)
+    conditions: list[str | None] = field(default_factory=list)
 
-    def opener(self) -> Callable[[str, int], HTTPResponse]:
+    def opener(self) -> Opener:
         # No proxy: a developer's environment may route even 127.0.0.1 through one.
         client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-        def open_url(url: str, start: int) -> HTTPResponse:
-            response: HTTPResponse = client.open(_request(url, start), timeout=10)
+        def open_url(url: str, start: int, validator: str | None) -> HTTPResponse:
+            response: HTTPResponse = client.open(_request(url, start, validator), timeout=10)
             return response
 
         return open_url
 
 
+ETAG = '"the-file"'
+MODIFIED = "Sun, 24 Aug 2025 10:51:42 GMT"
 Respond = Callable[[BaseHTTPRequestHandler, int, int], None]
 
 
+def _name(handler: BaseHTTPRequestHandler, etag: str | None, modified: str | None) -> None:
+    if etag is not None:
+        handler.send_header("ETag", etag)
+    if modified is not None:
+        handler.send_header("Last-Modified", modified)
+
+
 def _whole(
-    handler: BaseHTTPRequestHandler, *, announce: bool = True, body: bytes = PAYLOAD
+    handler: BaseHTTPRequestHandler,
+    *,
+    announce: bool = True,
+    body: bytes = PAYLOAD,
+    etag: str | None = ETAG,
 ) -> None:
     handler.send_response(200)
+    _name(handler, etag, None)
     if announce:
         handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
 
 
-def _cut(handler: BaseHTTPRequestHandler, start: int, *, after: int) -> None:
+def _cut(
+    handler: BaseHTTPRequestHandler,
+    start: int,
+    *,
+    after: int,
+    etag: str | None = ETAG,
+    modified: str | None = None,
+) -> None:
     """Announce the rest of the file, send `after` bytes of it, then hang up."""
     rest = PAYLOAD[start:]
     if start == 0:
@@ -73,13 +99,22 @@ def _cut(handler: BaseHTTPRequestHandler, start: int, *, after: int) -> None:
         handler.send_response(206)
         handler.send_header("Content-Range", f"bytes {start}-{len(PAYLOAD) - 1}/{len(PAYLOAD)}")
         handler.send_header("Content-Length", str(len(rest)))
+    _name(handler, etag, modified)
     handler.end_headers()
     handler.wfile.write(rest[:after])
 
 
-def _continue(handler: BaseHTTPRequestHandler, start: int) -> None:
-    rest = PAYLOAD[start:]
+def _continue(
+    handler: BaseHTTPRequestHandler,
+    start: int,
+    *,
+    body: bytes = PAYLOAD,
+    etag: str | None = ETAG,
+    modified: str | None = None,
+) -> None:
+    rest = body[start:]
     handler.send_response(206)
+    _name(handler, etag, modified)
     handler.send_header("Content-Range", f"bytes {start}-{len(PAYLOAD) - 1}/{len(PAYLOAD)}")
     handler.send_header("Content-Length", str(len(rest)))
     handler.end_headers()
@@ -97,6 +132,7 @@ def serving(respond: Respond) -> Iterator[Host]:
             nonlocal count
             header = self.headers.get("Range")
             host.ranges.append(header)
+            host.conditions.append(self.headers.get("If-Range"))
             start = int(header.removeprefix("bytes=").removesuffix("-")) if header else 0
             count += 1
             respond(self, start, count)
@@ -290,3 +326,143 @@ def test_fetch_unpinned_reports_what_the_host_announced(tmp_path: Path) -> None:
         fetched = fetch_unpinned(host.url, tmp_path / "out", opener=host.opener())
     assert fetched.bytes == fetched.expected_bytes == len(PAYLOAD)
     assert fetched.sha256 == hashlib.sha256(PAYLOAD).hexdigest()
+
+
+# A host's new file: the same size, so that only its name and its bytes tell it apart.
+NEWER = hashlib.sha256(b"newer").digest() * (len(PAYLOAD) // 32)
+
+
+def test_a_continuation_names_the_file_it_began(tmp_path: Path) -> None:
+    def respond(handler: BaseHTTPRequestHandler, start: int, number: int) -> None:
+        _cut(handler, start, after=9000) if number == 1 else _continue(handler, start)
+
+    with serving(respond) as host:
+        _fetch(host, tmp_path)
+    assert host.conditions == [None, ETAG]
+
+
+@pytest.mark.parametrize("etag", [None, 'W/"weak"'])
+def test_without_a_strong_etag_the_date_names_the_file(tmp_path: Path, etag: str | None) -> None:
+    def respond(handler: BaseHTTPRequestHandler, start: int, number: int) -> None:
+        if number == 1:
+            _cut(handler, start, after=9000, etag=etag, modified=MODIFIED)
+        else:
+            _continue(handler, start, etag=etag, modified=MODIFIED)
+
+    with serving(respond) as host:
+        path, _, _ = _fetch(host, tmp_path)
+    assert path.read_bytes() == PAYLOAD
+    assert host.conditions == [None, MODIFIED]
+
+
+def test_a_host_that_never_named_its_file_is_asked_for_all_of_it_again(tmp_path: Path) -> None:
+    def respond(handler: BaseHTTPRequestHandler, start: int, number: int) -> None:
+        if number == 1:
+            _cut(handler, start, after=9000, etag=None)
+        else:
+            _whole(handler, etag=None)
+
+    with serving(respond) as host:
+        path, messages, _ = _fetch(host, tmp_path)
+    assert path.read_bytes() == PAYLOAD
+    assert host.ranges == [None, None]
+    assert "continuing from byte 0" in messages[0]
+
+
+def test_a_file_that_changed_at_the_host_is_started_again_not_spliced(tmp_path: Path) -> None:
+    """As a host that honours `If-Range` answers: 200 and the whole new file."""
+
+    def respond(handler: BaseHTTPRequestHandler, start: int, number: int) -> None:
+        _cut(handler, start, after=9000) if number == 1 else _whole(
+            handler, body=NEWER, etag='"newer"'
+        )
+
+    messages: list[str] = []
+    with serving(respond) as host:
+        fetched = fetch_unpinned(
+            host.url,
+            tmp_path / "out",
+            opener=host.opener(),
+            sleep=lambda _: None,
+            log=messages.append,
+        )
+    assert fetched.path.read_bytes() == NEWER
+    assert fetched.sha256 == hashlib.sha256(NEWER).hexdigest()
+    assert fetched.headers["etag"] == '"newer"'
+    assert any("the host's file has changed since the download began" in m for m in messages)
+
+
+def test_a_host_that_ignores_if_range_cannot_splice_two_files(tmp_path: Path) -> None:
+    """It answers 206 with the rest of its new file, whose `ETag` gives it away."""
+
+    def respond(handler: BaseHTTPRequestHandler, start: int, number: int) -> None:
+        if number == 1:
+            _cut(handler, start, after=9000)
+        elif start > 0:
+            _continue(handler, start, body=NEWER, etag='"newer"')
+        else:
+            _whole(handler, body=NEWER, etag='"newer"')
+
+    with serving(respond) as host:
+        fetched = fetch_unpinned(
+            host.url,
+            tmp_path / "out",
+            opener=host.opener(),
+            sleep=lambda _: None,
+            log=lambda _: None,
+        )
+    assert fetched.path.read_bytes() == NEWER
+    assert host.ranges == [None, "bytes=9000-", None]
+
+
+def test_an_answer_from_another_offset_is_not_taken_for_the_start(tmp_path: Path) -> None:
+    def respond(handler: BaseHTTPRequestHandler, start: int, number: int) -> None:
+        if number == 1:
+            _cut(handler, start, after=9000)
+        elif start > 0:
+            _continue(handler, start + 1)
+        else:
+            _whole(handler)
+
+    with serving(respond) as host:
+        path, _, _ = _fetch(host, tmp_path)
+    assert path.read_bytes() == PAYLOAD
+
+
+class _FullDisk:
+    """A file on a disk that fills up after the first megabyte."""
+
+    def __init__(self, inner: IO[bytes]) -> None:
+        self._inner = inner
+
+    def __enter__(self) -> _FullDisk:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._inner.close()
+
+    def write(self, data: bytes) -> int:
+        if self._inner.tell() + len(data) > 1 << 20:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return self._inner.write(data)
+
+
+def test_a_full_disk_is_reported_as_one_and_not_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_open = Path.open
+
+    def open_on_a_full_disk(self: Path, mode: str = "r") -> IO[bytes] | _FullDisk:
+        opened: IO[bytes] = real_open(self, mode)
+        return _FullDisk(opened) if self.name.endswith(".partial") else opened
+
+    monkeypatch.setattr(Path, "open", open_on_a_full_disk)
+    with serving(lambda h, s, n: _whole(h)) as host, pytest.raises(StorageError) as caught:
+        _fetch(host, tmp_path)
+    assert "could not write" in str(caught.value)
+    assert "No space left on device" in str(caught.value)
+    assert "connection" not in str(caught.value)
+    assert len(host.ranges) == 1
+    assert _leftovers(tmp_path) == []
+    # The workflow answers an OSError by downloading from the mirror; this must not be one.
+    assert not isinstance(caught.value, OSError)

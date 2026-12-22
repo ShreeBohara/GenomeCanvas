@@ -14,7 +14,8 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from http.client import HTTPResponse
 from pathlib import Path
@@ -31,12 +32,21 @@ RETRY_WAITS: Final = (5.0, 15.0, 45.0, 90.0, 180.0)
 
 _CONTENT_RANGE: Final = re.compile(r"bytes (\d+)-(\d+)/(\d+|\*)")
 
-# Opens `url`, asking for the bytes from `start` on when `start` is above zero.
-Opener = Callable[[str, int], HTTPResponse]
+# Opens `url`. Above zero, `start` asks for the bytes from there on, and only if the
+# file is still the one the validator (an `ETag` or a `Last-Modified`) names.
+Opener = Callable[[str, int, str | None], HTTPResponse]
 
 
 class IncompleteDownloadError(OSError):
     """The connection ended before the whole file arrived, and it could not be continued."""
+
+
+class StorageError(RuntimeError):
+    """The file could not be written here: a full disk, or a folder that refuses it.
+
+    Not an `OSError`, so that a caller which answers a failed host by trying another
+    does not answer a full disk by downloading the file again.
+    """
 
 
 class UpstreamChangedError(LockError):
@@ -53,18 +63,25 @@ class Fetched:
     expected_bytes: int | None = None
 
 
-def _request(url: str, start: int, method: str = "GET") -> urllib.request.Request:
+def _request(
+    url: str, start: int, validator: str | None = None, method: str = "GET"
+) -> urllib.request.Request:
     headers = {"User-Agent": USER_AGENT}
     if start > 0:
         headers["Range"] = f"bytes={start}-"
+        if validator is not None:
+            # The host then answers 200 with the whole file if it holds another one now.
+            headers["If-Range"] = validator
     return urllib.request.Request(url, method=method, headers=headers)  # noqa: S310 - callers check the scheme
 
 
-def _open(url: str, start: int = 0, method: str = "GET") -> HTTPResponse:
+def _open(
+    url: str, start: int = 0, validator: str | None = None, method: str = "GET"
+) -> HTTPResponse:
     if not url.startswith("https://"):
         raise LockError(f"refusing to fetch {url}: only https URLs are allowed")
     response: HTTPResponse = urllib.request.urlopen(  # noqa: S310 - https only, checked above
-        _request(url, start, method), timeout=TIMEOUT_SECONDS
+        _request(url, start, validator, method), timeout=TIMEOUT_SECONDS
     )
     return response
 
@@ -78,22 +95,51 @@ def _announced_size(response: HTTPResponse) -> int | None:
     return int(length) if length is not None and length.isdigit() else None
 
 
-def _continues_at(response: HTTPResponse, start: int) -> bool:
+def _validator(response: HTTPResponse) -> str | None:
+    """What names this exact file at the host: a strong `ETag`, or else its `Last-Modified`."""
+    tag = response.headers.get("ETag")
+    if tag is not None and not tag.startswith("W/"):
+        return tag
+    modified: str | None = response.headers.get("Last-Modified")
+    return modified
+
+
+def _continues(response: HTTPResponse, start: int, total: int | None, validator: str) -> bool:
+    """Whether a 206 answer carries the rest of the file the first answer began."""
     found = _CONTENT_RANGE.fullmatch(response.headers.get("Content-Range", ""))
-    return response.status == 206 and found is not None and int(found.group(1)) == start
+    if found is None or int(found.group(1)) != start:
+        return False
+    announced = _announced_size(response)
+    if None not in (announced, total) and announced != total:
+        return False
+    # A host that ignores `If-Range` still says which file it is sending from.
+    return _validator(response) in (None, validator)
+
+
+@contextmanager
+def _storing(path: Path) -> Iterator[None]:
+    try:
+        yield
+    except OSError as error:
+        raise StorageError(f"could not write {path}: {error}") from error
 
 
 def _copy(response: HTTPResponse, out: BinaryIO, digest: hashlib._Hash) -> tuple[int, str | None]:
-    """Copy a response to `out`, hashing it; say what went wrong, if anything."""
+    """Copy a response to `out`, hashing it; say how the connection failed, if it did.
+
+    Only reading is guarded: a failed write is not the host's doing and is left to rise.
+    """
     written = 0
-    try:
-        while chunk := response.read(1 << 20):
-            digest.update(chunk)
-            out.write(chunk)
-            written += len(chunk)
-    except (OSError, http.client.HTTPException) as error:
-        return written, f"the connection failed: {error}"
-    return written, None
+    while True:
+        try:
+            chunk = response.read(1 << 20)
+        except (OSError, http.client.HTTPException) as error:
+            return written, f"the connection failed: {error}"
+        if not chunk:
+            return written, None
+        out.write(chunk)
+        digest.update(chunk)
+        written += len(chunk)
 
 
 def fetch_unpinned(
@@ -108,50 +154,71 @@ def fetch_unpinned(
     """Download a URL to `destination`, returning its size, hash and response headers.
 
     A connection that ends before the announced size is continued with a `Range`
-    request from the bytes already written, hashing on as it appends. A host that
-    ignores `Range` is asked again from zero. If the file still cannot be finished
-    this raises `IncompleteDownloadError` and leaves nothing behind. A host that announces
-    no size is believed at its word here; the caller's lock is then the only judge.
+    request from the bytes already written, hashing on as it appends. `If-Range` keeps
+    the two halves from being of different files: a host whose file has changed since the
+    first answer, one that ignores `Range` and one that never named its file are all asked
+    for the whole file again. If it still cannot be finished this raises
+    `IncompleteDownloadError`, and if it cannot be written here, `StorageError`; neither
+    leaves anything behind. A host that announces no size is believed at its word here;
+    the caller's lock is then the only judge.
     """
-    destination.parent.mkdir(parents=True, exist_ok=True)
     partial = destination.with_name(destination.name + ".partial")
+    with _storing(destination.parent):
+        destination.parent.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256()
     received = 0
     total: int | None = None
+    validator: str | None = None
     headers: dict[str, str] = {}
     resumes = 0
     try:
         while True:
             reason: str | None = None
             start_again = False
+            response: HTTPResponse | None = None
             try:
-                response = opener(url, received)
+                response = opener(url, received, validator)
             except urllib.error.HTTPError as error:
-                if received == 0:
+                if received == 0 and resumes == 0:
                     raise
-                response = None
                 reason = f"the host answered {error.code} to the request to continue"
-                if error.code == 416:
-                    # The offset is past what the host holds, so what we have is not a prefix of it.
-                    start_again = True
+                # 416: the offset is past what the host holds, so what we have is no part of it.
+                start_again = error.code == 416
             except OSError as error:
-                if received == 0:
+                if received == 0 and resumes == 0:
                     raise
-                response = None
                 reason = f"could not reconnect: {error}"
             if response is not None:
                 with response:
-                    if received > 0 and not _continues_at(response, received):
+                    if received > 0 and response.status != 206:
+                        changed = _validator(response) != validator
                         log(
-                            f"{url}: the host did not continue from byte {received}; starting again"
+                            f"{url}: "
+                            + (
+                                "the host's file has changed since the download began"
+                                if changed
+                                else f"the host did not continue from byte {received}"
+                            )
+                            + "; starting again"
                         )
                         digest, received = hashlib.sha256(), 0
-                    if received == 0:
-                        headers = {k.lower(): v for k, v in response.headers.items()}
-                        total = _announced_size(response)
-                    with partial.open("wb" if received == 0 else "ab") as out:
-                        written, reason = _copy(response, out, digest)
-                    received += written
+                    if received > 0 and not (
+                        validator is not None and _continues(response, received, total, validator)
+                    ):
+                        # The rest of some other file, or of another part of this one.
+                        reason = "the host offered to continue a different file"
+                        start_again = True
+                    else:
+                        if received == 0:
+                            headers = {k.lower(): v for k, v in response.headers.items()}
+                            total = _announced_size(response)
+                            validator = _validator(response)
+                        with (
+                            _storing(partial),
+                            partial.open("wb" if received == 0 else "ab") as out,
+                        ):
+                            written, reason = _copy(response, out, digest)
+                        received += written
                 if reason is None:
                     if total is None or received >= total:
                         break
@@ -161,6 +228,9 @@ def fetch_unpinned(
                     f"{url}: stopped after {received} of {total} bytes ({reason}), "
                     f"and {resumes} attempts to continue did not finish it"
                 )
+            if received > 0 and validator is None:
+                # Nothing to hold the host to, so the halves could be of two files.
+                start_again = True
             log(
                 f"{url}: stopped after {received} of {total} bytes ({reason}); "
                 f"continuing from byte {0 if start_again else received} in {waits[resumes]:.0f} s"
@@ -168,11 +238,12 @@ def fetch_unpinned(
             sleep(waits[resumes])
             resumes += 1
             if start_again:
-                digest, received = hashlib.sha256(), 0
+                digest, received, validator = hashlib.sha256(), 0, None
+        with _storing(destination):
+            partial.replace(destination)
     except BaseException:
         partial.unlink(missing_ok=True)
         raise
-    partial.replace(destination)
     return Fetched(destination, received, digest.hexdigest(), headers, total)
 
 
@@ -188,8 +259,9 @@ def fetch_pinned(
 ) -> Path:
     """The cached file for a pinned variant, downloading it first if it is not cached.
 
-    Raises `IncompleteDownloadError` when the host could not deliver the whole file, and
-    `UpstreamChangedError` when it delivered a whole file that is not the locked one.
+    Raises `IncompleteDownloadError` when the host could not deliver the whole file,
+    `UpstreamChangedError` when it delivered a whole file that is not the locked one, and
+    `StorageError` when the file could not be written here.
     """
     if variant.url is None:
         raise LockError(f"{label}: has no URL to download from")
