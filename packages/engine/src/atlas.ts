@@ -149,8 +149,11 @@ export interface Atlas {
   resize(width: number, height: number, pixelRatio: number): void;
   /** The pixel ratio the drawing buffer uses, after the cap. */
   pixelRatio(): number;
-  /** Parts of the canvas covered by panels: fitting and focusing aim at the rest. */
-  setInsets(insets: Insets): void;
+  /**
+   * Parts of the canvas covered by panels: fitting and focusing aim at the rest.
+   * While the whole map is shown it is fitted again, animated when options are given.
+   */
+  setInsets(insets: Insets, options?: MoveOptions): void;
   insets(): Insets;
 
   /** Where a mouse or pen is over the map, in CSS pixels; the engine finds the protein there. */
@@ -234,7 +237,9 @@ export const MAX_PIXEL_RATIO = 2;
 
 const MAX_PALETTE = 16;
 const PICK_RADIUS = 15;
+// The whole map's margin: 48 px on a large screen, less on a phone, where it costs the map more.
 const FIT_PADDING = 48;
+const FIT_PADDING_SHARE = 0.045;
 // Close enough to a focused protein to see its neighbourhood, from the whole-map zoom.
 const FOCUS_ZOOM_FACTOR = 6;
 // The highlighted point and the one under the pointer are drawn this large, in CSS pixels.
@@ -630,7 +635,9 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   }
 
   function updateLimits(): void {
-    fitted = bounds ? fitBoundsInside(bounds, viewport, FIT_PADDING, insets) : camera;
+    const shorter = Math.min(viewport.width, viewport.height);
+    const padding = Math.min(FIT_PADDING, shorter * FIT_PADDING_SHARE);
+    fitted = bounds ? fitBoundsInside(bounds, viewport, padding, insets) : camera;
     limits = { min: fitted.zoom / 8, max: Math.max(fitted.zoom * 64, 1024) };
   }
 
@@ -767,7 +774,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       else atlas.fit();
     },
     pixelRatio: () => ratio,
-    setInsets(next) {
+    setInsets(next, move) {
       if (
         next.left === insets.left &&
         next.top === insets.top &&
@@ -779,7 +786,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       updateLimits();
       viewVersion += 1;
       if (moved) requestFrame();
-      else atlas.fit();
+      else atlas.fit(move);
     },
     insets: () => insets,
     setPointer(sx, sy) {
