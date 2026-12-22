@@ -224,7 +224,8 @@ CLOSEST_STAGE: Final = Stage(
     version=1,
     sources=("uniprot",),
     artifacts=(embeddings.EMBEDDINGS_ARTIFACT,),
-    inputs=("proteins",),
+    # The checks compare the lists with the last two.
+    inputs=("proteins", "embedding_coverage", "compact_vectors"),
     outputs=(CLOSEST,),
     run=_run,
     checks=(

@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import io
 import tarfile
+from datetime import date
+from pathlib import Path
 
 from forge.derive import choose_supplement
-from forge.pipeline.runner import without_pinned_results
+from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
+from forge.pipeline.lock import read_lock
+from forge.pipeline.runner import run_build, without_pinned_results
 from forge.stages import STAGES
 from forge.structures.archive import held_accessions
 
@@ -17,6 +21,21 @@ def test_the_tables_derive_reads_need_no_pinned_result() -> None:
     assert {"proteins", "go_annotations", "comments", "cross_references"} <= tables
     assert not any(s.derived for s in free)
     assert "groups" not in {s.name for s in free}
+
+
+def test_the_stages_derive_runs_can_run_without_the_rest(tmp_path: Path) -> None:
+    # A check that reads a table its stage does not declare finds it in a whole build only.
+    result = run_build(
+        without_pinned_results(STAGES),
+        lock=read_lock(),
+        ledger=parse_ledger(read_ledger(DEFAULT_LEDGER)),
+        profile="sample",
+        today=date(2026, 12, 2),
+        cache_root=tmp_path,
+        fetch=None,
+    )
+    assert "go_annotations" in result.tables
+    assert not result.failed_errors
 
 
 def test_the_archive_is_read_by_name_alone() -> None:
