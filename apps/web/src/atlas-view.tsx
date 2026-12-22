@@ -1,5 +1,5 @@
-import type { Validation } from "@genomecanvas/protocol";
 import type { Atlas, LabelArea } from "@genomecanvas/engine";
+import type { Validation } from "@genomecanvas/protocol";
 import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/query";
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
@@ -201,7 +201,7 @@ export function AtlasView({
     if (layer === null || atlas === null || engine === null) return;
     const specs = labelsRef.current;
     const candidates = specs.map((s, i) => {
-      const at = atlas.projectWorld(s.group.centre[0], s.group.centre[1]);
+      const at = atlas.projectWorld(s.group.point[0], s.group.point[1]);
       return { key: i, x: at.x, y: at.y, width: s.width, height: LABEL_HEIGHT };
     });
     const { width, height } = atlas.viewport();

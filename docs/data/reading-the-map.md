@@ -95,3 +95,12 @@ annotation that passes names another group that it fits better. The rule, the
 list of broad annotations and every shortening, each with its reason, are
 published with the release and await review by a biologist.
 
+**Where a name stands.** Each name is written on one protein of its own group,
+the one with the most of its own group among the 25 proteins nearest to it, so
+the dots around a name are the ones it describes. For three of the 117 names
+fewer than 20 of the 25 are its own, and for none fewer than 14. A group that
+lies in several islands is named once, on its largest or densest one; the
+others carry no name, and the page of a protein there still says its group.
+The rule, with its ties, is in
+[`docs/formats/groups-2.md`](../formats/groups-2.md).
+

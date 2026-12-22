@@ -3,6 +3,7 @@ export { formatProbability } from "./format.js";
 export {
   type Group,
   type GroupName,
+  type GroupPlace,
   type GroupTerm,
   type NameWording,
   nameKey,
@@ -23,6 +24,13 @@ export {
   type Source,
   UNPLACED_FORMAT,
 } from "./manifest.js";
+export {
+  loadOtherNames,
+  OTHER_NAMES_FORMAT,
+  type OtherNames,
+  type OtherNameSource,
+  parseOtherNames,
+} from "./other-names.js";
 export {
   decodePoints,
   isPlaced,
@@ -50,7 +58,13 @@ export {
   releaseFolder,
   rowOfAccession,
 } from "./release.js";
-export { createProteinSearch, normalise, type ProteinSearch, type SearchResult } from "./search.js";
+export {
+  createProteinSearch,
+  type NameMatch,
+  normalise,
+  type ProteinSearch,
+  type SearchResult,
+} from "./search.js";
 export { parseUnplaced, type UnplacedProtein } from "./unplaced.js";
 export {
   confidenceBand,

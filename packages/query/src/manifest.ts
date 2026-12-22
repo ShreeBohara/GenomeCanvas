@@ -50,6 +50,8 @@ export interface Manifest {
   readonly shapeFiles?: Readonly<Record<string, unknown>>;
   readonly curatedFiles?: Readonly<Record<string, unknown>>;
   readonly structureFiles?: Readonly<Record<string, unknown>>;
+  /** Absent from editions published before other names were. */
+  readonly otherNamesFile?: unknown;
   readonly files: {
     readonly points: ReleaseFile;
     readonly proteins: ReleaseFile;
@@ -62,8 +64,8 @@ export const RELEASE_FORMAT = "release/1";
 export const POINTS_FORMAT = "points/1";
 export const INDEX_FORMAT = "protein-index/1";
 /** The groups format this code writes; GROUPS_FORMATS lists every one it reads. */
-export const GROUPS_FORMAT = "groups/1";
-export const GROUPS_FORMATS = ["groups/0", GROUPS_FORMAT] as const;
+export const GROUPS_FORMAT = "groups/2";
+export const GROUPS_FORMATS = ["groups/0", "groups/1", GROUPS_FORMAT] as const;
 export const UNPLACED_FORMAT = "unplaced/0";
 
 // A file name, never a path: no separator, no "..", so a manifest cannot point
@@ -232,6 +234,7 @@ export function parseManifest(value: unknown): Manifest {
     structureFiles: Object.fromEntries(
       Object.entries(files).filter(([key]) => key === "backbones" || key.startsWith("structure-")),
     ),
+    otherNamesFile: files["other-names"],
     files: {
       points: parseFile(files.points, "files.points", POINTS_FORMAT),
       proteins: parseFile(files.proteins, "files.proteins", INDEX_FORMAT),

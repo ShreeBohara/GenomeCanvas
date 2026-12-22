@@ -1,11 +1,11 @@
 import {
   archivedManifestName,
-  MANIFEST_FILE,
   isUniProtAccession,
+  MANIFEST_FILE,
   type UniProtAccession,
 } from "@genomecanvas/protocol";
 import { ReleaseError, type ReleaseErrorCode } from "./errors.js";
-import { type Group, parseGroups } from "./groups.js";
+import { type Group, type GroupPlace, parseGroups } from "./groups.js";
 import { type Manifest, parseManifest, type ReleaseFile } from "./manifest.js";
 import { decodePoints, isPlaced, type Points } from "./points.js";
 import { type ProteinRecord, parseProteinIndex } from "./proteins.js";
@@ -279,8 +279,28 @@ export function checkDetails(
         `group ${g.group} says it has ${g.size} members; the index puts ${counted} in it`,
       );
     }
+    if (g.place !== null) checkPlace(g, g.place, points, proteins, rowOf);
   }
   return { proteins, groups, groupByNumber, unplaced, unplacedByRow, rowOf };
+}
+
+/** A name must stand on a protein of its own group, exactly where the map draws that protein. */
+function checkPlace(
+  group: Group,
+  place: GroupPlace,
+  points: Points,
+  proteins: readonly ProteinRecord[],
+  rowOf: ReadonlyMap<string, number>,
+): void {
+  const row = rowOf.get(place.accession);
+  if (row === undefined || proteins[row]?.group !== group.group) {
+    inconsistent(`group ${group.group}'s name stands on ${place.accession}, which is not in it`);
+  }
+  // The map holds single precision; the document may write the same value with more digits.
+  const [x, y] = group.point;
+  if (Math.fround(x) !== points.x[row] || Math.fround(y) !== points.y[row]) {
+    inconsistent(`group ${group.group}'s name does not stand where ${place.accession} is drawn`);
+  }
 }
 
 /** The row of a protein named by any string, checked to be an accession first; undefined if absent. */

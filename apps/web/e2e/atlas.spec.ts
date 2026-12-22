@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { axeViolations, cameraOf, instancesDrawn, openAtlas, startedState } from "./helpers.js";
-import { isPlacedRow, loneliestRow, readBuiltRelease } from "./release.js";
+import {
+  axeViolations,
+  cameraOf,
+  instancesDrawn,
+  openAtlas,
+  settled,
+  startedState,
+} from "./helpers.js";
+import { isPlacedRow, loneliestRow, readBuiltRelease, rowOf } from "./release.js";
 
 const release = readBuiltRelease();
 
@@ -119,6 +126,45 @@ test("names labelled groups on the map and gives an unlabelled group nothing", a
   for (const text of await labels.filter({ visible: true }).allTextContents()) {
     expect(labelled).toContain(text);
   }
+});
+
+test("draws each group's name on the protein the release chose for it", async ({ page }) => {
+  const canvas = await openAtlas(page);
+  const labels = page.getByTestId("group-label");
+  await expect.poll(async () => labels.filter({ visible: true }).count()).toBeGreaterThan(0);
+  await settled(canvas);
+  const [cx, cy, zoom] = await cameraOf(canvas);
+  const box = await canvas.boundingBox();
+  if (box === null) throw new Error("the canvas has no box");
+  const onScreen = (x: number, y: number) => ({
+    x: box.x + (x - cx) * zoom + box.width / 2,
+    y: box.y + box.height / 2 - (y - cy) * zoom,
+  });
+  const drawn = await labels.filter({ visible: true }).evaluateAll((spans) =>
+    spans.map((span) => {
+      const { left, right, top, bottom } = span.getBoundingClientRect();
+      return { text: span.textContent, left, right, middle: (top + bottom) / 2 };
+    }),
+  );
+  let awayFromTheMean = 0;
+  for (const label of drawn) {
+    const group = release.groups.find((g) => g.label === label.text);
+    if (group === undefined) throw new Error(`no group is called ${label.text}`);
+    // Where the map draws that protein, not where the groups file says it is.
+    const row = rowOf(release, group.place.accession);
+    const at = onScreen(release.x[row] as number, release.y[row] as number);
+    expect(Math.abs(label.middle - at.y), `${label.text}, up and down`).toBeLessThanOrEqual(1);
+    expect(at.x, `${label.text}, left edge`).toBeGreaterThan(label.left);
+    expect(at.x, `${label.text}, right edge`).toBeLessThan(label.right);
+
+    const members = release.proteins.flatMap((p, i) => (p.group === group.group ? [i] : []));
+    const mean = (of: Float32Array) =>
+      members.reduce((sum, i) => sum + (of[i] as number), 0) / members.length;
+    const middle = onScreen(mean(release.x), mean(release.y));
+    if (Math.abs(label.middle - middle.y) > 1) awayFromTheMean++;
+  }
+  // Without this, a map that still used the members' mean could pass.
+  expect(awayFromTheMean).toBeGreaterThan(0);
 });
 
 test("streams the three hello events in order", async ({ page }) => {

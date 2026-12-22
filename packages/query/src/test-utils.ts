@@ -45,6 +45,8 @@ export interface FakeDocuments {
   proteins: Json;
   groups: Json;
   unplaced: Json;
+  /** Null for an edition published before other names were. */
+  otherNames: Json | null;
   manifest: Json;
 }
 
@@ -97,7 +99,7 @@ export function fakeDocuments(): FakeDocuments {
       ],
     },
     groups: {
-      format: "groups/1",
+      format: "groups/2",
       rule: {
         broad_terms: [
           {
@@ -121,9 +123,9 @@ export function fakeDocuments(): FakeDocuments {
       },
       groups: [
         {
-          centre: [0.875, 1],
           group: 0,
           label: "DNA damage",
+          place: { accession: "P04637", at: [1.5, -2], nearest: 2, own: 2 },
           name: {
             count: 2,
             fold: 40,
@@ -178,6 +180,18 @@ export function fakeDocuments(): FakeDocuments {
         },
       ],
     },
+    otherNames: {
+      format: "other-names/1",
+      kind: "curated",
+      names: [["P53", 9], ["BRCC1", 8, "RNF53", 11], []],
+      sources: [
+        { bit: 1, id: "uniprot_gene", label: "UniProt gene name", source: "uniprot" },
+        { bit: 2, id: "uniprot_protein", label: "UniProt protein name", source: "uniprot" },
+        { bit: 4, id: "hgnc_symbol", label: "HGNC approved symbol", source: "hgnc" },
+        { bit: 8, id: "hgnc_alias", label: "HGNC alias", source: "hgnc" },
+        { bit: 16, id: "hgnc_previous", label: "HGNC previous symbol", source: "hgnc" },
+      ],
+    },
     manifest: {
       format: "release/1",
       release: "test",
@@ -221,6 +235,16 @@ function entry(stem: string, ext: string, data: Uint8Array, format: string) {
     sha256: hash,
     format,
   };
+}
+
+/** The fake groups document as an older edition wrote it, in `groups/1`: the mean, no place. */
+export function groupsVersion1(): Json {
+  const document = structuredClone(fakeDocuments().groups);
+  const groups = (document.groups as Json[]).map(({ place: _, ...group }) => ({
+    ...group,
+    centre: [0.875, 1],
+  }));
+  return { ...document, format: "groups/1", groups };
 }
 
 /** The fake groups document as an older edition wrote it, in `groups/0`. */
@@ -270,9 +294,18 @@ export function fakeRelease(change: (documents: FakeDocuments) => void = () => {
     groups: entry("groups", "json", data.groups, String(documents.groups.format)),
     unplaced: entry("unplaced", "json", data.unplaced, "unplaced/0"),
   };
+  const others = documents.otherNames === null ? null : json(documents.otherNames);
+  const othersFile =
+    others === null
+      ? null
+      : entry("other-names", "json", others, String(documents.otherNames?.format));
   const manifest = {
     ...documents.manifest,
-    files: { ...files, ...(documents.manifest.files as Json) },
+    files: {
+      ...files,
+      ...(othersFile === null ? {} : { "other-names": othersFile }),
+      ...(documents.manifest.files as Json),
+    },
   };
   const map = new Map<string, Uint8Array>([
     [files.points.path, data.points],
@@ -281,6 +314,7 @@ export function fakeRelease(change: (documents: FakeDocuments) => void = () => {
     [files.unplaced.path, data.unplaced],
     ["manifest.json", json(manifest)],
   ]);
+  if (others !== null && othersFile !== null) map.set(othersFile.path, others);
   return { files: map, manifest };
 }
 

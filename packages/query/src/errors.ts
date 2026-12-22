@@ -22,6 +22,7 @@ export type ReleaseErrorCode =
   | "index_invalid"
   | "groups_invalid"
   | "unplaced_invalid"
+  | "other_names_invalid"
   | "inconsistent";
 
 /** The codes that mean the data never arrived, as opposed to arriving wrong. */
