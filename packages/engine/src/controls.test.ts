@@ -150,16 +150,21 @@ describe("the map's controls", () => {
     const page = surface();
     const map = recorder();
     const chosen: number[] = [];
+    const takeBack = vi.fn();
     attachControls(page.element, map.atlas, {
       reducedMotion: () => false,
       onSelect: (row) => chosen.push(row),
+      onZoomInstead: takeBack,
     });
     const before = map.atlas.camera();
     page.click(200, 100);
+    expect(takeBack).not.toHaveBeenCalled();
     // The first click's choice set the camera moving toward a protein.
     map.moveCamera({ cx: 9, cy: 9, zoom: 9 });
     page.click(202, 101);
     expect(chosen).toEqual([42]);
+    // The host is told, so that a double click chooses nothing.
+    expect(takeBack).toHaveBeenCalledOnce();
     const [[factor, options]] = map.named("zoomAround") as [
       [number, MoveOptions & { about: WorldPoint; from: Camera }],
     ];

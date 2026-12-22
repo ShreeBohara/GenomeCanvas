@@ -48,8 +48,8 @@ export interface DrawnPoints {
   readonly viewport: Viewport;
   /** The radius ordinary points are drawn at, in CSS pixels. */
   readonly radius: number;
-  /** A point drawn larger than the rest and over all of them, and its radius, if any. */
-  readonly raised: { readonly instance: number; readonly radius: number } | null;
+  /** Points drawn larger than the rest and over all of them, the topmost first. */
+  readonly raised: readonly { readonly instance: number; readonly radius: number }[];
   /** How strongly a point is drawn: 0 for not at all, below 1 for faintly, 1 in full. */
   readonly strength: (instance: number) => number;
   /** False for a point drawn as a shape rather than a dot: it has no disc to point at. */
@@ -72,14 +72,9 @@ export function pickDrawnPoint(
 ): number {
   const { camera, viewport, index, raised } = points;
   const [wx, wy] = screenToWorld(camera, viewport, sx, sy);
-  if (raised !== null && raised.instance >= 0) {
-    const [rx, ry] = worldToScreen(
-      camera,
-      viewport,
-      index.x(raised.instance),
-      index.y(raised.instance),
-    );
-    if (Math.hypot(rx - sx, ry - sy) <= raised.radius) return raised.instance;
+  for (const { instance, radius } of raised) {
+    const [rx, ry] = worldToScreen(camera, viewport, index.x(instance), index.y(instance));
+    if (Math.hypot(rx - sx, ry - sy) <= radius) return instance;
   }
   let top = -1;
   let topInFull = false;

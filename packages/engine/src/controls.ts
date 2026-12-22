@@ -11,6 +11,11 @@ export interface ControlsOptions {
    * there is none. The second press of a double click or tap zooms instead.
    */
   readonly onSelect?: (row: number) => void;
+  /**
+   * The second press of a double click or tap: the map zooms about the first
+   * press instead, so what that press chose can be taken back.
+   */
+  readonly onZoomInstead?: () => void;
   readonly onLeave?: () => void;
 }
 
@@ -118,6 +123,7 @@ export function attachControls(
         from: lastTap.camera,
       });
       lastTap = null;
+      options.onZoomInstead?.();
       return;
     }
     lastTap = { x, y, at: now, type, world, camera };

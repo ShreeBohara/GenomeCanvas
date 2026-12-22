@@ -66,7 +66,7 @@ describe("pickDrawnPoint", () => {
     camera,
     viewport,
     radius: 5,
-    raised: null,
+    raised: [],
     strength: () => 1,
     hasDisc: () => true,
     ...overrides,
@@ -104,7 +104,7 @@ describe("pickDrawnPoint", () => {
         [100, 100],
         [108, 100],
       ],
-      { raised: { instance: 0, radius: 9 } },
+      { raised: [{ instance: 0, radius: 9 }] },
     );
     expect(pickDrawnPoint(points, 107.5, 100, 15)).toBe(0);
     expect(pickDrawnPoint(points, 110, 100, 15)).toBe(1);
