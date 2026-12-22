@@ -282,7 +282,8 @@
   max-height: max(0px, calc((var(--search-visible-space, 100dvh) - 9rem) * 100));
   overflow: hidden;
   padding-inline: 0.9rem;
-  line-height: 1.8rem;
+  /* A whole number of pixels, or the last result cannot scroll fully into view. */
+  line-height: 1.75rem;
   border-bottom: 1px solid var(--gc-border);
   color: var(--gc-text-muted);
   font-size: var(--gc-text-xs);
