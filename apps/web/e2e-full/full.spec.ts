@@ -79,8 +79,14 @@ test("finds proteins by their everyday names", async ({ page }) => {
     await expect(first).toContainText(`also called ${called}`);
     await expect(first.locator(".search-identity")).toContainText(symbol);
   }
+  // What a protein is cut into, before the receptors that are named after it.
+  await search.fill("bradykinin");
+  await expect(first).toContainText("contains Bradykinin");
+  await expect(first.locator(".search-identity")).toContainText("KNG1");
   // Every protein that carries a shared name, not the best known one alone.
-  const carriers = readOtherNames(full()).filter(({ name }) => name.toLowerCase() === "psa");
+  const carriers = readOtherNames(full()).filter(
+    ({ name, of }) => of === "protein" && name.toLowerCase() === "psa",
+  );
   expect(carriers.length).toBeGreaterThan(1);
   await search.fill("PSA");
   for (const { row } of carriers) {

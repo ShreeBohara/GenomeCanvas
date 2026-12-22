@@ -15,6 +15,9 @@ interface FindProps {
 
 const LIMIT = 8;
 
+/** KNG1 is cut to give bradykinin and CAD includes several enzymes; neither is called that. */
+const FOUND_BY = { protein: "also called", part: "contains" } as const;
+
 const NOTHING_FOUND: Record<OtherNamesState["status"], string> = {
   waiting: "No protein matches.",
   reading: "No gene symbol, accession or full name matches. Looking through other names…",
@@ -47,6 +50,7 @@ export function Find({ details, edition, categoryLabels, onChoose }: FindProps) 
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
       if (
@@ -89,17 +93,17 @@ export function Find({ details, edition, categoryLabels, onChoose }: FindProps) 
   const hasOptions = showing && result.rows.length > 0;
 
   useLayoutEffect(() => {
-    const list = popup.current;
-    if (!hasOptions || list === null) return;
+    const box = popup.current;
+    if (!hasOptions || box === null) return;
     const viewport = window.visualViewport;
     const fitPopup = () => {
       // A phone keyboard can shrink the visual viewport without resizing the page.
       const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-      list.style.setProperty(
+      box.style.setProperty(
         "--search-visible-space",
-        `${bottom - list.getBoundingClientRect().top}px`,
+        `${bottom - box.getBoundingClientRect().top}px`,
       );
-      keepActiveInView(list);
+      if (list.current !== null) keepActiveInView(list.current);
     };
     fitPopup();
     const resizeTarget = viewport ?? window;
@@ -112,7 +116,7 @@ export function Find({ details, edition, categoryLabels, onChoose }: FindProps) 
   }, [hasOptions]);
 
   useLayoutEffect(() => {
-    if (popup.current !== null) keepActiveInView(popup.current);
+    if (list.current !== null) keepActiveInView(list.current);
   });
 
   const moveTo = (index: number) => {
@@ -201,57 +205,65 @@ export function Find({ details, edition, categoryLabels, onChoose }: FindProps) 
         <p className="search-empty">{NOTHING_FOUND[otherNames.state.status]}</p>
       ) : null}
       {hasOptions ? (
-        <div
-          id={listId}
-          ref={popup}
-          role="listbox"
-          aria-label="Matching proteins"
-          className="search-results"
-        >
-          {result.rows.map((row, i) => {
-            const p = details?.proteins[row];
-            const foundBy = result.foundBy[i] ?? null;
-            if (p === undefined) return null;
-            return (
-              // biome-ignore lint/a11y/useKeyWithClickEvents: the combobox input handles the keys for its options (aria-activedescendant)
-              <div
-                key={p.accession}
-                tabIndex={-1}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={i === active}
-                className="search-result"
-                // Keep focus in the input, so a click chooses before the list closes on blur.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(row)}
-              >
-                <span className="search-identity">
-                  <span className="font-semibold">{shortName(p)}</span>
-                  {p.geneSymbol !== null ? (
-                    <span className="search-accession">{p.accession}</span>
-                  ) : null}
-                  {i === active ? (
-                    <span aria-hidden="true" className="search-enter">
-                      Enter
+        <div ref={popup} className="search-popup">
+          {result.total > result.rows.length ? (
+            // Spoken by the announcement above.
+            <p aria-hidden="true" className="search-count" data-testid="find-count">
+              First {result.rows.length} of {formatCount(result.total)} matching proteins
+            </p>
+          ) : null}
+          <div
+            id={listId}
+            ref={list}
+            role="listbox"
+            aria-label="Matching proteins"
+            className="search-results"
+          >
+            {result.rows.map((row, i) => {
+              const p = details?.proteins[row];
+              const foundBy = result.foundBy[i] ?? null;
+              if (p === undefined) return null;
+              return (
+                // biome-ignore lint/a11y/useKeyWithClickEvents: the combobox input handles the keys for its options (aria-activedescendant)
+                <div
+                  key={p.accession}
+                  tabIndex={-1}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  className="search-result"
+                  // Keep focus in the input, so a click chooses before the list closes on blur.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => choose(row)}
+                >
+                  <span className="search-identity">
+                    <span className="font-semibold">{shortName(p)}</span>
+                    {p.geneSymbol !== null ? (
+                      <span className="search-accession">{p.accession}</span>
+                    ) : null}
+                    {i === active ? (
+                      <span aria-hidden="true" className="search-enter">
+                        Enter
+                      </span>
+                    ) : null}
+                  </span>
+                  {p.name !== null ? <span className="block">{p.name}</span> : null}
+                  {foundBy !== null ? (
+                    <span className="search-also">
+                      <span>
+                        {FOUND_BY[foundBy.of]} <strong>{foundBy.name}</strong>
+                      </span>{" "}
+                      <KindMark kind="curated" by={foundBy.sources.join(", ")} />
                     </span>
                   ) : null}
-                </span>
-                {p.name !== null ? <span className="block">{p.name}</span> : null}
-                {foundBy !== null ? (
-                  <span className="search-also">
-                    <span>
-                      also called <strong>{foundBy.name}</strong>
-                    </span>{" "}
-                    <KindMark kind="curated" by={foundBy.sources.join(", ")} />
+                  <span className="block text-muted text-xs">
+                    {categoryLabels[p.category] ?? ""}
+                    {p.group === null ? " · not on the map" : ""}
                   </span>
-                ) : null}
-                <span className="block text-muted text-xs">
-                  {categoryLabels[p.category] ?? ""}
-                  {p.group === null ? " · not on the map" : ""}
-                </span>
-              </div>
-            );
-          })}
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null}
     </div>

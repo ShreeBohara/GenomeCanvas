@@ -11,7 +11,8 @@ function nameOnlyOthersKnow(): BuiltOtherName {
   const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
   const shown = release.proteins.map((p) => letters(`${p.gene_symbol} ${p.name} ${p.accession}`));
   const found = otherNames.find(
-    ({ row, name }) =>
+    ({ row, name, of }) =>
+      of === "protein" &&
       /^[A-Z][A-Z0-9]{3,7}$/.test(name) &&
       !shown.some((text) => text.includes(letters(name))) &&
       !otherNames.some((other) => other.row !== row && letters(other.name).includes(letters(name))),
@@ -53,6 +54,45 @@ test("finds a protein by another name, says so, and reads those names only for a
   await search.fill(name);
   await search.press("Enter");
   await expect(page).toHaveURL(new RegExp(`[?&]focus=${protein.accession}`));
+});
+
+test("says that a protein contains a part, and does not call it by the part's name", async ({
+  page,
+}) => {
+  const shown = new Set(release.proteins.flatMap((p) => [p.gene_symbol, p.name]));
+  const part = otherNames.find(
+    ({ row, name, of }) =>
+      of === "part" &&
+      name.length > 8 &&
+      !shown.has(name) &&
+      !otherNames.some((other) => other.row !== row && other.name === name),
+  );
+  if (part === undefined) throw new Error("the sample has no part for this test");
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled();
+  await search.fill(part.name);
+  const option = page.getByRole("option", { selected: true });
+  await expect(option).toContainText(release.proteins[part.row]?.accession as string);
+  await expect(option).toContainText(`contains ${part.name}`);
+  await expect(option).toContainText(`Curated · ${part.sources.join(", ")}`);
+  await expect(option).not.toContainText("also called");
+});
+
+test("shows how many proteins match when the list is cut short", async ({ page }) => {
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled();
+  await search.fill("protein");
+  const spoken = page.getByTestId("find-announcement");
+  await expect(spoken).toContainText("the first 8 are listed");
+  const total = /^([\d,]+) proteins match/.exec((await spoken.textContent()) ?? "")?.[1];
+  await expect(page.getByTestId("find-count")).toBeInViewport();
+  await expect(page.getByTestId("find-count")).toHaveText(`First 8 of ${total} matching proteins`);
+
+  await search.fill("titin");
+  await expect(page.getByRole("option", { selected: true })).toContainText("Q8WZ42");
+  await expect(page.getByTestId("find-count")).toHaveCount(0);
 });
 
 test("searches by symbol and full name when the other names do not arrive", async ({ page }) => {
@@ -170,7 +210,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await openAtlas(page);
       const search = page.getByRole("combobox", { name: "Find a protein" });
       await expect(search).toBeEnabled();
-      await search.fill("p53");
+      await search.fill("tp53");
       const results = page.getByRole("listbox", { name: "Matching proteins" });
       const p53 = results.getByRole("option", { name: /TP53.*P04637.*Cellular tumor antigen p53/ });
       const neighbour = results.getByRole("option", { name: /TP53BP1.*Q12888/ });
@@ -184,7 +224,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await search.press("Escape");
       await expect(results).toBeHidden();
       await expect(search).toBeFocused();
-      await expect(search).toHaveValue("p53");
+      await expect(search).toHaveValue("tp53");
     });
 
     test.describe("on a phone", () => {
