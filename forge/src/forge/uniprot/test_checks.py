@@ -3,23 +3,49 @@
 from __future__ import annotations
 
 import gzip
+from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 from forge.pipeline.lock import Variant
+from forge.pipeline.releases import SourceRelease
 from forge.pipeline.stage import Check, CheckContext
 from forge.testdata import SCORES_TSV, SEQ_A, uniprot_xml
 from forge.uniprot.checks import UNIPROT_CHECKS
 from forge.uniprot.stage import build_uniprot_tables, parse_annotation_scores
 
+# The date the made-up entries were last changed.
+NEWEST = date(2026, 11, 4)
 
-def _context(tmp_path: Path, xml: bytes, reported: int = 2) -> CheckContext:
+
+def test_entries_of_another_release_are_refused(tmp_path: Path) -> None:
+    check = _check("proteins: the newest entry is as old as the release")
+    good = _context(tmp_path, uniprot_xml())
+    assert check.run(good).passed
+    earlier, later = NEWEST - timedelta(days=1), NEWEST + timedelta(days=1)
+    assert not check.run(_context(tmp_path, uniprot_xml(), released=earlier)).passed
+    whole = _context(tmp_path, uniprot_xml(), released=later)
+    assert not check.run(whole).passed
+    # A sample may hold no entry of the newest date, but never one after it.
+    assert check.run(replace(whole, profile="sample")).passed
+    assert not check.run(_context(tmp_path, uniprot_xml(), released=None)).passed
+
+
+def _context(
+    tmp_path: Path, xml: bytes, reported: int = 2, released: date | None = NEWEST
+) -> CheckContext:
     path = tmp_path / "entries.xml.gz"
     path.write_bytes(gzip.compress(xml))
     tables, _ = build_uniprot_tables(path, parse_annotation_scores(SCORES_TSV))
     variant = Variant(1, "0" * 64, None, "x", reported, "the test")
-    return CheckContext(tables=tables, variants={"uniprot_human_xml": variant})
+    return CheckContext(
+        tables=tables,
+        variants={"uniprot_human_xml": variant},
+        profile="full",
+        releases={"uniprot": SourceRelease("2026_04", released)},
+    )
 
 
 def _check(name: str) -> Check:

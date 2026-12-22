@@ -7,18 +7,22 @@
 # on any row that breaks these rules, and on any verified row whose check is
 # more than 180 days old.
 #
+# `{release}` and `{released}` are the version and date of the files a build read:
+# the build fills them in from the lock and the files, so nobody types a version
+# here for UniProt or HGNC. A version typed here must be the lock's, or the build stops.
+#
 # Seeded on 2026-11-25 from plan section 4.4 and its Appendix B. Licences are
 # SPDX identifiers.
 
 - id: uniprot
   name: UniProt Knowledgebase (Swiss-Prot, human), including its ProtT5 embeddings
-  version: "2026_04"
+  version: "{release}"
   url: https://www.uniprot.org
   licence: CC-BY-4.0
   licence_url: https://www.uniprot.org/help/license
   checked: 2026-11-25
   attribution: >-
-    UniProtKB/Swiss-Prot release 2026_04 (4 November 2026), The UniProt
+    UniProtKB/Swiss-Prot release {release} ({released}), The UniProt
     Consortium, www.uniprot.org, licensed under CC BY 4.0.
   in_use: true
   status: verified
@@ -37,13 +41,13 @@
 
 - id: hgnc
   name: HGNC, HUGO Gene Nomenclature Committee (complete set of approved human gene symbols)
-  version: "2026-10-06"
+  version: "{release}"
   url: https://www.genenames.org
   licence: CC0-1.0
   licence_url: https://www.genenames.org/about/license/
   checked: 2026-11-25
   attribution: >-
-    HGNC complete set, monthly archive of 6 October 2026, HUGO Gene
+    HGNC complete set, monthly archive of {released}, HUGO Gene
     Nomenclature Committee, www.genenames.org (RRID:SCR_002827), CC0.
   in_use: true
   status: verified

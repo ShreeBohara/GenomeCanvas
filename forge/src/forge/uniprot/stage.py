@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Final
 
 from forge.pipeline.arrow import Table, build_table, concat
+from forge.pipeline.releases import KEYWORD_LIST
 from forge.pipeline.schema import TableSchema
 from forge.pipeline.stage import Stage, StageInputs, StageOutput
 from forge.uniprot import checks
@@ -146,7 +147,8 @@ UNIPROT_STAGE: Final = Stage(
     name="uniprot",
     version=1,
     sources=("uniprot",),
-    artifacts=(XML_ARTIFACT, SCORES_ARTIFACT),
+    # The keyword list is read for its header, which says which release the files are from.
+    artifacts=(XML_ARTIFACT, SCORES_ARTIFACT, KEYWORD_LIST),
     inputs=(),
     outputs=UNIPROT_TABLES,
     run=_run,

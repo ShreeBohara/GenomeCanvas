@@ -20,6 +20,7 @@ from typing import Literal
 from forge.pipeline.arrow import Table
 from forge.pipeline.derived import DerivedArtifact
 from forge.pipeline.lock import Profile, Variant
+from forge.pipeline.releases import SourceRelease
 from forge.pipeline.schema import TableSchema
 
 Severity = Literal["error", "warning"]
@@ -69,6 +70,8 @@ class CheckContext:
     variants: Mapping[str, Variant]
     profile: Profile = "sample"
     derived: Mapping[str, DerivedArtifact] = field(default_factory=dict)
+    # The release each source's files are from, by source.
+    releases: Mapping[str, SourceRelease] = field(default_factory=dict)
 
     def table(self, name: str) -> Table:
         return self.tables[name]

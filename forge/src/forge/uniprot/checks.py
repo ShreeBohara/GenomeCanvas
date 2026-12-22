@@ -125,6 +125,27 @@ def _count_matches(context: CheckContext) -> CheckOutcome:
 
 
 @_check(
+    "proteins: the newest entry is as old as the release",
+    "proteins",
+    "Entries of one UniProt release shown under the version of another.",
+)
+def _release_matches(context: CheckContext) -> CheckOutcome:
+    release = context.releases.get("uniprot")
+    if release is None or release.released is None:
+        return failing("no pinned UniProt file gives the date of its release")
+    newest = max(str(d) for d in context.table("proteins").column("modified"))
+    released = release.released.isoformat()
+    # UniProt stamps every entry it changes with the date of the release that carries it. The
+    # sample may hold none of those, so there the date is only an upper limit.
+    if newest > released or (context.profile == "full" and newest < released):
+        return failing(
+            f"the newest entry was changed on {newest}, but release {release.version} is of "
+            f"{released}"
+        )
+    return passing(f"release {release.version} of {released}; the newest entry is of {newest}")
+
+
+@_check(
     "proteins: every protein is human",
     "proteins",
     "A protein from another organism mixed into the human proteome.",
@@ -596,6 +617,7 @@ UNIPROT_CHECKS: Final[tuple[Check, ...]] = (
     _unique_accession,
     _accession_format,
     _count_matches,
+    _release_matches,
     _human,
     _reviewed,
     _entry_name,

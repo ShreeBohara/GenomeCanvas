@@ -18,7 +18,7 @@
       "source": "alphafold-db"
     },
     "hgnc_complete_set": {
-      "description": "HGNC's complete set of approved human genes, monthly archive of 6 October 2026.",
+      "description": "HGNC's complete set of approved human genes, a monthly archive.",
       "full": {
         "bytes": 16973125,
         "sha256": "8bf6f686e640dbc864a346484626953621b0500d900d26cd085a35c2782d725d",
