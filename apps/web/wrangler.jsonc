@@ -21,17 +21,18 @@
   "workers_dev": false,
   "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "genomecanvas-releases-local" }],
   // Bindings are not inherited, so each environment names its own bucket. The
-  // bucket names must match infra/ (OpenTofu) and the deploy workflow.
+  // bucket names must match infra/ (OpenTofu). The deploy workflow runs only when
+  // a person starts it, naming a commit and one of these environments.
   "env": {
-    // Deployed from v2 to genomecanvas-staging.<subdomain>.workers.dev. Pull
-    // request previews are versions of this Worker with their own alias.
+    // A commit on v2, published by hand to genomecanvas-staging.<subdomain>.workers.dev.
+    // With preview_urls on, each version also answers on an address of its own.
     "staging": {
       "workers_dev": true,
       "preview_urls": true,
       "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "genomecanvas-releases-staging" }]
     },
-    // Deployed from main to genomecanvas-production.<subdomain>.workers.dev
-    // until there is a custom domain.
+    // A commit on main, published by hand to
+    // genomecanvas-production.<subdomain>.workers.dev until there is a custom domain.
     "production": {
       "workers_dev": true,
       "preview_urls": false,
