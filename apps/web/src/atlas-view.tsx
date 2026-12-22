@@ -22,7 +22,7 @@ import { around, both, labelSpot } from "./label-spot.js";
 import { type Box, inside, overlap, PHONE_WIDTH } from "./map-layout.js";
 import { exposeMapState } from "./map-state.js";
 import type { Problem } from "./messages.js";
-import { NAME_HEIGHT, nameRoom, type RegionName, useRegionNames } from "./region-names.js";
+import { NAME_HEIGHT, nameRoom, type RegionName, slide, useRegionNames } from "./region-names.js";
 import { recedeGreys, roleColour } from "./role-colours.js";
 import type { Signal } from "./signal.js";
 import { useTheme } from "./theme.js";
@@ -60,6 +60,8 @@ interface AtlasViewProps {
   readonly refocus: string;
   /** The part of the map the address asks for, if it names one. */
   readonly region: MapRegion | null;
+  /** A region asked for by name: its name is placed before any other. */
+  readonly namedGroup: number | null;
   /** The address of this view, and whether it was reached by a link, Back or Forward. */
   readonly address: string;
   readonly arrived: (address: string) => boolean;
@@ -142,6 +144,7 @@ export function AtlasView({
   layout,
   refocus,
   region,
+  namedGroup,
   address,
   arrived,
   movedRef,
@@ -174,6 +177,8 @@ export function AtlasView({
   chooseRef.current = onChoose;
   const letGoRef = useRef(onLetGo);
   letGoRef.current = onLetGo;
+  const namedGroupRef = useRef(namedGroup);
+  namedGroupRef.current = namedGroup;
   const takeBackRef = useRef(onTakeBack);
   takeBackRef.current = onTakeBack;
   const regionRef = useRef(onRegion);
@@ -240,7 +245,7 @@ export function AtlasView({
       }
       const extent = { width: card.offsetWidth, height: card.offsetHeight };
       const { covered } = arrangementRef.current;
-      const names = calloutsRef.current.map((callout) => callout.box);
+      const names = [...calloutsRef.current, ...namedRef.current].map((name) => name.box);
       ({ box } = labelSpot(mark, extent, atlas.viewport(), covered, names));
       card.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
     }
@@ -360,21 +365,29 @@ export function AtlasView({
     const { most, gap } = nameRoom(width <= PHONE_WIDTH, zoomedIn);
     // Where proteins are large enough to tell apart, a name stands above its own and not on it.
     const lift = zoomedIn || map.manifest.placedCount < FEW_PROTEINS ? NAME_HEIGHT / 2 + 7 : 0;
+    const area = { left: 6, top: 6, right: width - 6, bottom: height - 6 };
     const candidates = namesRef.current.map(({ group, width: w }, key) => {
       const at = atlas.projectWorld(group.point[0], group.point[1]);
-      return { key, x: at.x, y: at.y - lift, width: w, height: NAME_HEIGHT };
+      const x = slide(at.x, w, area.left, area.right);
+      return { key, x, y: at.y - lift, width: w, height: NAME_HEIGHT };
     });
-    const area = { left: 6, top: 6, right: width - 6, bottom: height - 6 };
-    const free = candidates.filter(
-      ({ x, y, width: w }) =>
-        !reserved.some((box) =>
-          overlap(
-            { left: x - w / 2, right: x + w / 2, top: y - NAME_HEIGHT / 2, bottom: y + 9 },
-            box,
-            5,
-          ),
+    const isFree = ({ x, y, width: w }: { x: number; y: number; width: number }) =>
+      !reserved.some((box) =>
+        overlap(
+          { left: x - w / 2, right: x + w / 2, top: y - NAME_HEIGHT / 2, bottom: y + 9 },
+          box,
+          5,
         ),
-    );
+      );
+    const asked = namesRef.current.findIndex(({ group }) => group.group === namedGroupRef.current);
+    // The region a reader asked for is named even where something stands on its middle.
+    const free = candidates.flatMap((name) => {
+      const rows = name.key === asked ? [0, 1, -1, 2, -2, 3, -3] : [0];
+      const spots = rows.map((row) => ({ ...name, y: name.y + row * NAME_HEIGHT }));
+      const spot = spots.find(isFree);
+      return spot === undefined ? [] : [spot];
+    });
+    free.sort((a, b) => Number(b.key === asked) - Number(a.key === asked));
     const placed = new Map(
       engine
         .placeLabels(free, area, [], gap)

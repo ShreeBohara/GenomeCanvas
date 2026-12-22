@@ -13,20 +13,22 @@ import {
 } from "react";
 import { ABOUT_TITLE, AboutMap } from "./about-map.js";
 import { arrangePanels } from "./arrange-panels.js";
+import { proteinPageHref } from "./atlas-search.js";
 import { loadAtlasRenderer } from "./atlas-renderer.js";
 import { AtlasView, type ChosenBy } from "./atlas-view.js";
-import { Find } from "./find.js";
+import { Find, type MapCommands, pageAction } from "./find.js";
+import type { Place } from "./find-places.js";
 import { FloatingPanel } from "./floating-panel.js";
 import { Refused } from "./focused.js";
 import { shortName } from "./format.js";
 import { Frame } from "./frame.js";
 import { IconButton } from "./icon-button.js";
-import { InfoIcon } from "./icons.js";
+import { CloseIcon, InfoIcon } from "./icons.js";
 import { Locator } from "./locator.js";
 import { DETAILS_UNAVAILABLE, type Problem, problemText } from "./messages.js";
 import { PhoneSheet } from "./phone-sheet.js";
 import type { SheetPosition } from "./phone-sheet-position.js";
-import { FilterNote, RoleKey, RoleStrip } from "./role-key.js";
+import { FilterNote, RoleKey, RoleList, RoleStrip } from "./role-key.js";
 import { ScaleCue } from "./scale-cue.js";
 import { ProteinHeading, SelectedProtein } from "./selected-protein.js";
 import { signal } from "./signal.js";
@@ -56,6 +58,8 @@ export function AtlasPage() {
   const [keyChoice, setKeyChoice] = useState<boolean | null>(null);
   const [keyRoom, setKeyRoom] = useState(true);
   const [content, setContent] = useState(0);
+  /** The region a reader asked for by name, whose name then always has a place. */
+  const [namedGroup, setNamedGroup] = useState<number | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<Atlas | null>(null);
   const [counts] = useState(() => signal<readonly number[]>([], sameCounts));
@@ -317,6 +321,62 @@ export function AtlasPage() {
     Object.keys(map.manifest.shapeFiles ?? {}).length > 0 &&
     selected?.group !== null;
 
+  /** Moves the map as the reader asked, so the address follows it. */
+  const goTo = (move: (atlas: Atlas) => void) => {
+    setAboutOpen(false);
+    if (atlasRef.current !== null) {
+      movedRef.current = true;
+      move(atlasRef.current);
+    }
+    focusMap();
+  };
+  const goToPlace = (place: Place) => {
+    if (place.kind === "role") {
+      if (setRoles([place.id])?.ok) goTo(() => {});
+      return;
+    }
+    const checked = issue({ type: "show-group", group: place.group });
+    if (!checked?.ok || checked.command.type !== "show-region") return;
+    const { region } = checked.command;
+    setNamedGroup(place.group);
+    goTo((atlas) => atlas.showRegion(region, reducedMotion()));
+  };
+  const openPage = (row: number) => {
+    const accession = details?.proteins[row]?.accession;
+    if (map !== null && accession !== undefined)
+      window.location.assign(proteinPageHref(accession, map.manifest));
+  };
+  const commands: MapCommands | undefined =
+    map === null || inTrail || problem !== null
+      ? undefined
+      : {
+          roles: map.manifest.categories,
+          onPlace: goToPlace,
+          openPage,
+          actions: [
+            {
+              label: "Show every protein",
+              run: () => {
+                if (issue({ type: "show-all" })?.ok) goTo((atlas) => atlas.fit(reducedMotion()));
+              },
+            },
+            ...(viewState.roles.length === 0
+              ? []
+              : [
+                  {
+                    label: "Show every role",
+                    run: () => {
+                      setRoles([]);
+                      focusMap();
+                    },
+                  },
+                ]),
+            ...(selected === undefined
+              ? []
+              : [{ label: pageAction(selected), run: () => openPage(selectedRow) }]),
+          ],
+        };
+
   const trailNotice = (
     <div className="trail-notice">
       {trailProblem ? (
@@ -371,6 +431,7 @@ export function AtlasPage() {
             edition={map}
             categoryLabels={map?.manifest.categories.map((c) => c.label) ?? []}
             onChoose={focusRow}
+            commands={commands}
           />
         )
       }
@@ -401,6 +462,7 @@ export function AtlasPage() {
               layout={layout}
               refocus={sheetShown ? sheet : ""}
               region={viewState.region}
+              namedGroup={namedGroup}
               address={view.address}
               arrived={view.arrived}
               movedRef={movedRef}
@@ -531,7 +593,17 @@ export function AtlasPage() {
               data-cover={phone ? "trail" : "panel"}
               aria-label="Protein walkthrough"
             >
-              {selectionNotice ? <p role="alert">{selectionNotice}</p> : null}
+              <div className="floating-panel-head trail-head">
+                <p className="floating-panel-title">Protein walkthrough</p>
+                <IconButton label="Close the walkthrough" onClick={leaveTrail}>
+                  <CloseIcon />
+                </IconButton>
+              </div>
+              {selectionNotice ? (
+                <p role="alert" className="trail-selection">
+                  {selectionNotice}
+                </p>
+              ) : null}
               {view.trail.kind === "ready" ? (
                 <TrailReader
                   key={view.trail.evidence.step}
@@ -544,6 +616,12 @@ export function AtlasPage() {
               ) : (
                 trailNotice
               )}
+              {phone && view.trail.kind === "ready" ? (
+                <details className="note trail-key">
+                  <summary>Protein roles</summary>
+                  <RoleList map={map} counts={counts} />
+                </details>
+              ) : null}
             </aside>
           ) : null}
         </div>

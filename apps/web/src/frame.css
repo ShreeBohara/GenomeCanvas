@@ -123,6 +123,10 @@
 @media (max-width: 640px) {
   .frame-wordmark { display: none; }
   .frame-mark { justify-content: center; padding: 0; }
+  /* What the search finds takes the whole bar's width. */
+  .frame-map .frame-bar-inner { position: relative; }
+  .frame-map .frame-search .protein-search { position: static; }
+  .frame-map .frame-search .search-glyph { left: calc(var(--gc-target) + 1rem); }
   /* On a phone the search takes a row of its own under the mark and the way back. */
   .frame-page .frame-bar-inner { flex-wrap: wrap; padding-block: 0.25rem 0.625rem; }
   .frame-page .frame-search { order: 3; flex: 1 0 100%; }
@@ -311,17 +315,22 @@
   column-gap: 0.55rem;
   font-family: var(--gc-font-mono);
 }
+.search-section { padding: 0.5rem 0.9rem 0.25rem; border-top: 1px solid var(--gc-border); color: var(--gc-text-muted); font-size: var(--gc-text-xs); font-weight: var(--gc-weight-strong); }
+.search-results > :first-child > .search-section { border-top: 0; }
+.search-place { display: flex; align-items: center; gap: 0.5rem; font-weight: var(--gc-weight-strong); }
 .search-also { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
 .search-accession, .search-enter {
   color: var(--gc-text-muted);
   font-size: var(--gc-text-xs);
 }
-.search-enter {
-  margin-inline-start: auto;
+.search-enter { visibility: hidden;
+  float: right;
+  font-family: var(--gc-font-mono);
   padding-inline: 0.28rem;
   border: 1px solid var(--gc-border);
   border-radius: 0.2rem;
 }
+.search-result[aria-selected="true"] .search-enter { visibility: visible; }
 @media (hover: hover) {
   .search-result[aria-selected="false"]:hover { background: var(--gc-bg); }
 }
