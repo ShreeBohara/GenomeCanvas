@@ -65,7 +65,22 @@ export function alteredRelease(rows = 64): AlteredRelease {
   const groupsDocument = JSON.parse(readBuiltFile(groupsPath).toString("utf8")) as Json;
   const groups = (sample.groups as unknown as Json[])
     .filter((g) => members.has(g.group as number))
-    .map((g) => ({ ...g, size: members.get(g.group as number) }));
+    .map((g) => {
+      const size = members.get(g.group as number) as number;
+      // The protein that carries the name may not be among the rows kept.
+      const row = proteinRows.findIndex((p) => p.group === g.group);
+      const place = {
+        accession: proteinRows[row]?.accession,
+        at: [sample.x[row], sample.y[row]],
+        nearest: 1,
+        own: 1,
+      };
+      return { ...g, size, place };
+    });
+  const otherNamesPath = sample.manifest.files["other-names"]?.path;
+  if (otherNamesPath === undefined) throw new Error("the sample manifest lists no other names");
+  const otherNames = JSON.parse(readBuiltFile(otherNamesPath).toString("utf8")) as Json;
+  const names = (otherNames.names as unknown[]).slice(0, rows);
   const placedAccessions = new Set(proteinRows.filter((_, i) => placed(i)).map((p) => p.accession));
   const unplaced = sample.unplaced
     .filter((u) => u.row < rows)
@@ -82,6 +97,7 @@ export function alteredRelease(rows = 64): AlteredRelease {
       Buffer.from(JSON.stringify({ format: "protein-index/1", rows: proteinRows })),
     ],
     groups: ["groups", "json", Buffer.from(JSON.stringify({ ...groupsDocument, groups }))],
+    "other-names": ["other-names", "json", Buffer.from(JSON.stringify({ ...otherNames, names }))],
     unplaced: [
       "unplaced",
       "json",
