@@ -97,9 +97,19 @@ jobs:
             echo
             echo '```'
             ls -l ../build/tables/full || true
+            ls -l ../build/tables/full-failed || true
             ls -l ../build/release/atlas-full || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the check report of a build that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forge-tables-full-failed
+          path: build/tables/full-failed
+          retention-days: 14
+          # Absent when a later step failed, or a file could not be fetched.
+          if-no-files-found: ignore
       - name: Keep the tables and the check report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
