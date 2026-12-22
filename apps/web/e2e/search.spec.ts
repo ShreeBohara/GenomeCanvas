@@ -86,9 +86,19 @@ test("shows how many proteins match when the list is cut short", async ({ page }
   await search.fill("protein");
   const spoken = page.getByTestId("find-announcement");
   await expect(spoken).toContainText("the first 8 are listed");
-  const total = /^([\d,]+) proteins match/.exec((await spoken.textContent()) ?? "")?.[1];
   await expect(page.getByTestId("find-count")).toBeInViewport();
-  await expect(page.getByTestId("find-count")).toHaveText(`First 8 of ${total} matching proteins`);
+  // Read together: both grow when the other names arrive.
+  const totals = () =>
+    page.evaluate(() => {
+      const text = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent;
+      return {
+        spoken: /^([\d,]+) proteins match/.exec(text("find-announcement") ?? "")?.[1],
+        shown: /^First 8 of ([\d,]+) matching proteins$/.exec(text("find-count") ?? "")?.[1],
+      };
+    });
+  const { spoken: total, shown } = await totals();
+  expect(shown).toBeDefined();
+  expect(shown).toBe(total);
 
   await search.fill("titin");
   await expect(page.getByRole("option", { selected: true })).toContainText("Q8WZ42");
