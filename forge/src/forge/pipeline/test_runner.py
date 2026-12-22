@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 
 from forge.pipeline.arrow import build_table
 from forge.pipeline.lock import Artifact, Lock, Profile, Variant
-from forge.pipeline.runner import BuildError, plan, run_build
+from forge.pipeline.runner import BuildError, plan, run_build, without_pinned_results
 from forge.pipeline.schema import Column, TableSchema
 from forge.pipeline.stage import (
     Check,
@@ -62,7 +63,7 @@ def _setup(tmp_path: Path, text: bytes = b"alpha\nbeta\n") -> tuple[Lock, Path]:
         "sample": Variant(len(text), sha, None, "snapshots/words.txt", 2, "test"),
         "full": Variant(len(text), sha, "https://example.org/words.txt", None, 2, "test"),
     }
-    return Lock({"words": Artifact("words", "uniprot", "1", "Words.", variants)}), root
+    return Lock({"words": Artifact("words", "uniprot", "2026_04", "Words.", variants)}), root
 
 
 class Counter:
@@ -169,6 +170,22 @@ def test_the_ledger_rule_stops_the_build(
     with pytest.raises(BuildError, match=message):
         _run(tmp_path, _stages(counter), lock, root, ledger=_ledger(**ledger_change))
     assert counter.runs == 0
+
+
+def test_a_version_the_lock_does_not_name_stops_the_build(tmp_path: Path) -> None:
+    lock, root = _setup(tmp_path)
+    counter = Counter()
+    with pytest.raises(BuildError, match="lock says 2026_04, but the ledger says 2026_03"):
+        _run(tmp_path, _stages(counter), lock, root, ledger=_ledger(version="2026_03"))
+    assert counter.runs == 0
+
+
+def test_a_new_lock_can_run_every_stage_that_waits_for_no_pinned_result() -> None:
+    read, measure = sorted(_stages(Counter()), key=lambda s: s.name, reverse=True)
+    assert without_pinned_results([measure, read]) == [measure, read]
+    # What reads a derived artifact waits, and so does what reads its tables.
+    assert without_pinned_results([measure, replace(read, derived=("layout",))]) == []
+    assert without_pinned_results([replace(measure, derived=("layout",)), read]) == [read]
 
 
 def test_a_source_missing_from_the_ledger_stops_the_build(tmp_path: Path) -> None:

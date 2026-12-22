@@ -66,6 +66,7 @@ function RecordAtAddress({ accession, query }: { accession: string; query: strin
         search={
           <Find
             details={details}
+            edition={map}
             categoryLabels={map.manifest.categories.map((c) => c.label)}
             onChoose={(chosen) => {
               // As on the map, a chosen protein is shown on the map.

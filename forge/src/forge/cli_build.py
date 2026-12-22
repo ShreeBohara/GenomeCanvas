@@ -18,8 +18,9 @@ from forge.pipeline.fetch import fetch_pinned
 from forge.pipeline.lock import LockError, Profile, read_lock
 from forge.pipeline.manifest import (
     build_release_files,
+    clear_failure,
     release_name,
-    write_check_report_only,
+    write_failure,
     write_release,
 )
 from forge.pipeline.offline import forbid_network
@@ -50,9 +51,11 @@ def build(
             log=print,
         )
     except (BuildError, LockError) as error:
-        print(f"build stopped before any stage ran: {error}", file=sys.stderr)
-        for problem in getattr(error, "problems", ()):
+        problems = error.problems if isinstance(error, BuildError) else (str(error),)
+        print("build stopped:", file=sys.stderr)
+        for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
+        print(f"{out} was left as it was", file=sys.stderr)
         return 1
 
     for stage in result.stages:
@@ -65,12 +68,16 @@ def build(
                 f"  FAILED ({check.severity}) {check.name}: {check.detail} {list(check.examples)}"
             )
     if result.failed_errors or len(result.stages) < len(STAGES):
-        report = write_check_report_only(result, out)
+        report = write_failure(result, out)
         print(f"build failed; check report written to {report}", file=sys.stderr)
+        print(f"{out} was left as it was", file=sys.stderr)
         return 1
 
+    # Both are made before either is written, so a fault in one cannot leave the two apart.
     files = build_release_files(result)
+    atlas = build_atlas_files(result) if atlas_out is not None else {}
     write_release(files, out)
+    clear_failure(out)
     print(f"release {release_name(profile)} written to {out}")
     for name in sorted(result.tables):
         table = result.tables[name]
@@ -78,7 +85,6 @@ def build(
     for name, data in sorted(files.items()):
         print(f"  {len(data):>10} bytes  {name}")
     if atlas_out is not None:
-        atlas = build_atlas_files(result)
         write_atlas(atlas, atlas_out)
         print(f"release {atlas_release_name(profile)} written to {atlas_out}")
         for name, data in sorted(atlas.items()):

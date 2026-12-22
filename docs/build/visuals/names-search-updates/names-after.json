@@ -1,0 +1,56 @@
+{
+  "desktop-light": [
+    ["DNA-binding transcription factor activity", 332.1015625, 336.875],
+    ["S-adenosyl-L-methionine", 678.671875, 473.875],
+    ["Krueppel C2H2-type zinc-finger protein family", 244.484375, 500.875],
+    ["EGF-like domain", 559.71875, 669.875],
+    ["Mitochondrial matrix", 764.40625, 410.875],
+    ["Olfaction", 624, 780.875],
+    ["Helicase", 481.609375, 455.875],
+    ["WD repeat", 614.640625, 390.875],
+    ["Golgi apparatus", 619.828125, 605.875],
+    ["Protein kinase superfamily", 621.5546875, 296.875],
+    ["Ion channel", 669.8359375, 543.875],
+    ["Transport", 784.390625, 570.875],
+    ["Calcium ion binding", 629.6171875, 231.875],
+    ["Secreted", 432.5234375, 633.875],
+    ["T cell receptor", 416, 730.875],
+    ["Keratin", 276.3828125, 405.875],
+    ["USP17 subfamily", 504.21875, 521.875]
+  ],
+  "desktop-dark": [
+    ["DNA-binding transcription factor activity", 332.1015625, 336.875],
+    ["S-adenosyl-L-methionine", 678.671875, 473.875],
+    ["Krueppel C2H2-type zinc-finger protein family", 244.484375, 500.875],
+    ["EGF-like domain", 559.71875, 669.875],
+    ["Mitochondrial matrix", 764.40625, 410.875],
+    ["Olfaction", 624, 780.875],
+    ["Helicase", 481.609375, 455.875],
+    ["WD repeat", 614.640625, 390.875],
+    ["Golgi apparatus", 619.828125, 605.875],
+    ["Protein kinase superfamily", 621.5546875, 296.875],
+    ["Ion channel", 669.8359375, 543.875],
+    ["Transport", 784.390625, 570.875],
+    ["Calcium ion binding", 629.6171875, 231.875],
+    ["Secreted", 432.5234375, 633.875],
+    ["T cell receptor", 416, 730.875],
+    ["Keratin", 276.3828125, 405.875],
+    ["USP17 subfamily", 504.21875, 521.875]
+  ],
+  "phone-light": [
+    ["S-adenosyl-L-methionine", 237.671875, 429.90625],
+    ["EGF-like domain", 186.71875, 518.90625],
+    ["Cilium", 113.1328125, 435.90625],
+    ["Olfaction", 217, 569.90625],
+    ["Nucleolus", 178.0625, 345.90625],
+    ["Actin family", 280.2109375, 378.90625]
+  ],
+  "phone-dark": [
+    ["S-adenosyl-L-methionine", 237.671875, 429.90625],
+    ["EGF-like domain", 186.71875, 518.90625],
+    ["Cilium", 113.1328125, 435.90625],
+    ["Olfaction", 217, 569.90625],
+    ["Nucleolus", 178.0625, 345.90625],
+    ["Actin family", 280.2109375, 378.90625]
+  ]
+}

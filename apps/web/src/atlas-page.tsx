@@ -208,6 +208,7 @@ export function AtlasPage() {
         ) : (
           <Find
             details={details}
+            edition={map}
             categoryLabels={map?.manifest.categories.map((c) => c.label) ?? []}
             onChoose={focusRow}
           />

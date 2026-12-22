@@ -3,7 +3,13 @@ import { ReleaseError } from "./errors.js";
 import { nameKey, parseGroups } from "./groups.js";
 import { parseManifest } from "./manifest.js";
 import { loadRelease } from "./release.js";
-import { fakeDocuments, fakeFetch, fakeRelease, groupsVersion0 } from "./test-utils.js";
+import {
+  fakeDocuments,
+  fakeFetch,
+  fakeRelease,
+  groupsVersion0,
+  groupsVersion1,
+} from "./test-utils.js";
 
 type Json = Record<string, unknown>;
 
@@ -24,9 +30,9 @@ function refusal(document: unknown, format?: string): string {
   throw new Error("expected groups_invalid");
 }
 
-describe("parseGroups reading groups/1", () => {
+describe("parseGroups reading groups/2", () => {
   it("returns each name with its term, its wording and the numbers behind it", () => {
-    const [group] = parseGroups(current(), "groups/1");
+    const [group] = parseGroups(current(), "groups/2");
     expect(group?.label).toBe("DNA damage");
     expect(group?.name).toEqual({
       text: "DNA damage",
@@ -45,6 +51,12 @@ describe("parseGroups reading groups/1", () => {
       ["Phosphoprotein", true, null],
       ["DNA damage", false, 0],
     ]);
+  });
+
+  it("stands each name on the protein the edition chose", () => {
+    const [group] = parseGroups(current());
+    expect(group?.point).toEqual([1.5, -2]);
+    expect(group?.place).toEqual({ accession: "P04637", nearest: 2, own: 2 });
   });
 
   it("keeps the vocabulary's words and the reason beside a reworded name", () => {
@@ -114,6 +126,9 @@ describe("parseGroups reading groups/1", () => {
     ["an unknown wording", (_, __, name) => (name.wording = "paraphrased"), "wording"],
     ["a term without its identifier", (_, __, name) => delete name.term_id, "term_id"],
     ["a missing rule", (document) => delete document.rule, "rule"],
+    ["a group with no place", (_, group) => delete group.place, "place is not an object"],
+    ["a place with one coordinate", (_, group) => ((group.place as Json).at = [1]), "[x, y]"],
+    ["more of its own than were counted", (_, group) => ((group.place as Json).own = 3), "own"],
   ])("refuses %s", (_, change, detail) => {
     expect(refusal(current(change))).toContain(detail);
   });
@@ -121,6 +136,35 @@ describe("parseGroups reading groups/1", () => {
   it("compares names as the Forge does: not by case, hyphens or spacing", () => {
     expect(nameKey("RNA-binding")).toBe(nameKey("rna  binding"));
     expect(nameKey("RNA-binding")).not.toBe(nameKey("RNA-bindings"));
+  });
+});
+
+describe("a group's name in a whole release", () => {
+  const load = (change: (group: Json) => void) => {
+    const { files } = fakeRelease((d) => change((d.groups.groups as Json[])[0] as Json));
+    return loadRelease("https://data.example/r/", { fetch: fakeFetch(files) });
+  };
+
+  it.each<[string, Json, string]>([
+    ["nobody's position", { at: [0.875, 1] }, "does not stand where P04637 is drawn"],
+    ["a protein outside the group", { accession: "Q8WZ42" }, "Q8WZ42, which is not in it"],
+    ["a protein the release lacks", { accession: "P00000" }, "P00000, which is not in it"],
+  ])("refuses one that stands on %s", async (_, change, detail) => {
+    await expect(load((group) => Object.assign(group.place as Json, change))).rejects.toThrow(
+      detail,
+    );
+  });
+
+  it("still opens an older edition, where the name stands on the mean", async () => {
+    const { files } = fakeRelease((d) => {
+      d.groups = groupsVersion1();
+    });
+    const release = await loadRelease("https://data.example/old/", { fetch: fakeFetch(files) });
+    const group = release.details.groupByNumber.get(0);
+    expect(group?.point).toEqual([0.875, 1]);
+    expect(group?.place).toBeNull();
+    expect(group?.name?.text).toBe("DNA damage");
+    expect(group?.terms[0]?.broad).toBe(true);
   });
 });
 
@@ -162,7 +206,7 @@ describe("parseGroups reading an older edition's groups/0", () => {
 
 describe("parseGroups and the declared format", () => {
   it("refuses a format it does not know", () => {
-    expect(refusal({ ...current(), format: "groups/2" })).toContain("groups/0, groups/1");
+    expect(refusal({ ...current(), format: "groups/3" })).toContain("groups/0, groups/1, groups/2");
   });
 
   it("refuses a document that disagrees with the manifest", () => {

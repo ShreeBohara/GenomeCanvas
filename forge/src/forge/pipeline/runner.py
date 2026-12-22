@@ -29,6 +29,7 @@ from forge.pipeline.derived import (
     stale_inputs,
 )
 from forge.pipeline.lock import FORGE_ROOT, Artifact, Lock, LockError, Profile, Variant, verify_file
+from forge.pipeline.releases import settle_releases
 from forge.pipeline.schema import TableSchema, validate_schema
 from forge.pipeline.stage import Check, CheckContext, CheckOutcome, Severity, Stage, StageInputs
 
@@ -156,6 +157,20 @@ def plan(stages: Sequence[Stage], lock: Lock, derived: DerivedLock | None = None
             done.add(stage.name)
             remaining.remove(stage)
     return ordered
+
+
+def without_pinned_results(stages: Sequence[Stage]) -> list[Stage]:
+    """The stages that read no derived artifact, themselves or through a table they read.
+
+    They can run from a new lock before anything has been derived from it.
+    """
+    waiting = {s.name for s in stages if s.derived}
+    while True:
+        tables = {t for s in stages if s.name in waiting for t in s.output_names}
+        more = {s.name for s in stages if set(s.inputs) & tables} - waiting
+        if not more:
+            return [s for s in stages if s.name not in waiting]
+        waiting |= more
 
 
 def gate_sources(
@@ -359,6 +374,11 @@ def run_build(
     paths = resolve_artifacts(ordered, lock, profile, cache_root / "downloads", fetch, forge_root)
     variants = {a: lock.artifact(a).variant(profile) for a in paths}
     result.artifacts = {a: (lock.artifact(a), variants[a]) for a in paths}
+    result.sources, releases, disagreements = settle_releases(
+        result.sources, result.artifacts, paths
+    )
+    if disagreements:
+        raise BuildError(disagreements)
     derived_ids = sorted({d for s in ordered for d in s.derived})
     derived_paths = {
         d: resolve_derived(derived_lock.artifact(d), profile, forge_root) for d in derived_ids
@@ -405,7 +425,11 @@ def run_build(
         table_hashes.update(hashes)
 
         context = CheckContext(
-            tables=dict(result.tables), variants=variants, profile=profile, derived=result.derived
+            tables=dict(result.tables),
+            variants=variants,
+            profile=profile,
+            derived=result.derived,
+            releases=releases,
         )
         stage_checks = [_run_check(c, stage, context) for c in stage.checks]
         result.checks.extend(stage_checks)

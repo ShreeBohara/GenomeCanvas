@@ -34,6 +34,9 @@ SEQUENCE_ALPHABET: Final = frozenset("ACDEFGHIKLMNPQRSTVWYUOXBZ")
 # Daltons per residue. Glycine (57) and tryptophan (186) bound any real
 # sequence; a mean outside 70..170 means mass or length was misread.
 MASS_PER_RESIDUE: Final = (70.0, 170.0)
+# One cut product in this many may be spelled differently on the sequence. In 2026_04 it is
+# 1 of 1,373.
+_CUT_PRODUCTS_UNMATCHED: Final = 20
 _EVIDENCE_TABLES: Final = (
     "features",
     "gene_names",
@@ -122,6 +125,27 @@ def _count_matches(context: CheckContext) -> CheckOutcome:
             f"{rows} proteins, but {variant.reported_by} reports {variant.reported_records}"
         )
     return passing(f"{rows} proteins, as {variant.reported_by} reports")
+
+
+@_check(
+    "proteins: the newest entry is as old as the release",
+    "proteins",
+    "Entries of one UniProt release shown under the version of another.",
+)
+def _release_matches(context: CheckContext) -> CheckOutcome:
+    release = context.releases.get("uniprot")
+    if release is None or release.released is None:
+        return failing("no pinned UniProt file gives the date of its release")
+    newest = max(str(d) for d in context.table("proteins").column("modified"))
+    released = release.released.isoformat()
+    # UniProt stamps every entry it changes with the date of the release that carries it. The
+    # sample may hold none of those, so there the date is only an upper limit.
+    if newest > released or (context.profile == "full" and newest < released):
+        return failing(
+            f"the newest entry was changed on {newest}, but release {release.version} is of "
+            f"{released}"
+        )
+    return passing(f"release {release.version} of {released}; the newest entry is of {newest}")
 
 
 @_check(
@@ -477,6 +501,28 @@ def _keywords(context: CheckContext) -> CheckOutcome:
 
 
 @_check(
+    "part_names: cut products are named in the protein's own chains and peptides",
+    "part_names",
+    "The name of a part given to a protein that is not cut into it.",
+)
+def _cut_products(context: CheckContext) -> CheckOutcome:
+    """UniProt writes a cut product twice, among the names and on the sequence. The two agree
+    but for a rare spelling, so a few differences pass and are counted."""
+    tables = {"part_names": context.table("part_names"), "features": context.table("features")}
+    found = sql.rows(
+        tables,
+        "select n.accession || ' ' || n.name, exists(select 1 from features f "
+        "where f.accession = n.accession and f.description = n.name "
+        "and f.type in ('chain', 'peptide', 'propeptide')) from part_names n "
+        "where n.part = 'cut product' and n.is_recommended order by 1",
+    )
+    lost = [r[0] for r in found if not r[1]]
+    if len(lost) * _CUT_PRODUCTS_UNMATCHED > len(found):
+        return failing(f"{len(lost)} of {len(found)} cut products are on no chain", lost)
+    return passing(f"{len(found) - len(lost)} of {len(found)} cut products are also on the chain")
+
+
+@_check(
     "gene_names: the protein's gene symbol is a primary gene name",
     "gene_names",
     "The symbol on the protein row drifting from the gene names it was taken from.",
@@ -596,6 +642,7 @@ UNIPROT_CHECKS: Final[tuple[Check, ...]] = (
     _unique_accession,
     _accession_format,
     _count_matches,
+    _release_matches,
     _human,
     _reviewed,
     _entry_name,
@@ -614,6 +661,7 @@ UNIPROT_CHECKS: Final[tuple[Check, ...]] = (
     _xref_ids,
     _alphafold,
     _keywords,
+    _cut_products,
     _primary,
     _diseases,
     _canonical,
@@ -625,6 +673,7 @@ UNIPROT_CHECKS: Final[tuple[Check, ...]] = (
             "sequences",
             "isoforms",
             "gene_names",
+            "part_names",
             "cross_references",
             "features",
             "go_annotations",

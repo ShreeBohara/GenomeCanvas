@@ -45,22 +45,34 @@ jobs:
           from dataclasses import replace
           from pathlib import Path
           from time import monotonic
-          from urllib.error import URLError
-          from forge.pipeline.fetch import fetch_pinned
+          from forge.pipeline.fetch import UpstreamChangedError, fetch_pinned
           from forge.pipeline.lock import read_lock
 
           source = read_lock().artifact("alphafold_human_structures").variant("full")
           start = monotonic()
           cache = Path("../build/forge-cache/downloads")
+          # This immutable mirror holds the original tar; the lock still controls its size and hash.
+          mirror = ("https://huggingface.co/datasets/LiteFold/AlphaFoldDB/resolve/"
+                    "d02cdd13bd2903a31ac7eb3341110164f157e109/latest/UP000005640_9606_HUMAN_v6.tar")
+          kept_from = "the build cache"
+          if not (cache / source.sha256).exists():
+              kept_from = f"the first host ({source.url})"
           try:
+              # Continues a cut connection on its own; raises only when it could not finish.
               fetch_pinned(source, cache, "AlphaFold DB v6")
-          except URLError as error:
-              # This immutable mirror holds the original tar; the lock still controls its size and hash.
-              mirror = ("https://huggingface.co/datasets/LiteFold/AlphaFoldDB/resolve/"
-                        "d02cdd13bd2903a31ac7eb3341110164f157e109/latest/UP000005640_9606_HUMAN_v6.tar")
-              print(f"AlphaFold archive host unavailable ({error}); checking the pinned mirror", flush=True)
+          except UpstreamChangedError as error:
+              # The first host served the whole file and it is not the locked one. The mirror
+              # holds the locked file, so the build stays honest, but someone must refresh the lock.
+              print(f"::warning title=AlphaFold archive has changed upstream::{error} "
+                    "(Using the pinned mirror; refresh the lock on purpose.)", flush=True)
               fetch_pinned(replace(source, url=mirror), cache, "AlphaFold DB v6 mirror")
-          print(f"Verified AlphaFold archive: {source.bytes:,} bytes in {monotonic()-start:.1f} s")
+              kept_from = f"the pinned mirror ({mirror})"
+          except OSError as error:
+              # A refused connection, a timeout, or a download cut off more often than it could be continued.
+              print(f"::warning title=AlphaFold archive host failed::{error} (Using the pinned mirror.)", flush=True)
+              fetch_pinned(replace(source, url=mirror), cache, "AlphaFold DB v6 mirror")
+              kept_from = f"the pinned mirror ({mirror})"
+          print(f"Verified AlphaFold archive from {kept_from}: {source.bytes:,} bytes in {monotonic()-start:.1f} s")
           PY
       - name: Build
         # GNU time prints the peak memory; the build prints its own wall time.
@@ -85,9 +97,19 @@ jobs:
             echo
             echo '```'
             ls -l ../build/tables/full || true
+            ls -l ../build/tables/full-failed || true
             ls -l ../build/release/atlas-full || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the check report of a build that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forge-tables-full-failed
+          path: build/tables/full-failed
+          retention-days: 14
+          # Absent when a later step failed, or a file could not be fetched.
+          if-no-files-found: ignore
       - name: Keep the tables and the check report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

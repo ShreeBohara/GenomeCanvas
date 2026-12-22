@@ -33,6 +33,8 @@ const REVIEWED_EDITIONS = new Map<string, AtlasProfile>([
   ["c6b5094907ca0fbb8735e6a424d5b73f01e02dea4cfedb8ac3ff3da0bd240ea7", "atlas-sample"],
   ["e32a941ab555a5f47465ceb5f26c72b9d8058b2ad9bc24815e4c5822b9ef106c", "atlas-sample"],
   ["c0f0aaaa67ccc743479ec6cc8062fa52822149f7912f8d4e535f6989d8466f52", "atlas-full"],
+  ["a43e43ec261431a8129a755b8d13a8cec75417758cc8a5fef947c5fbbd2dcb81", "atlas-sample"],
+  ["73913b2dc0ec4c54aa685838f2bd273a3b23136f338962d8f6b730f3ce4a7dcf", "atlas-full"],
 ]);
 
 const IDENTITIES = {
@@ -126,6 +128,9 @@ export type TrailState =
 const TITIN_REASON =
   "Longer than 12,000 residues. UniProt computes no embedding for sequences this long, so this protein has no place on the similarity map.";
 
+// Which release it is follows from the reviewed digest, so an update needs no edit here.
+const UNIPROT_RELEASE = /^\d{4}_\d{2}$/;
+
 const UNVERIFIED = "The protein evidence for this step could not be verified in this edition.";
 
 /** checkDetails already reconciles row order, finite coordinate pairs and group membership.
@@ -163,7 +168,8 @@ export function resolveTrail(
     protein.geneSymbol !== expected.symbol ||
     !Number.isSafeInteger(protein.length) ||
     protein.length <= 0 ||
-    source?.version !== "2026_04" ||
+    source === undefined ||
+    !UNIPROT_RELEASE.test(source.version) ||
     !source.name.includes("ProtT5 embeddings") ||
     map.manifest.map.kind !== "predicted"
   ) {

@@ -46,12 +46,22 @@ export interface GroupName {
   readonly reason: string | null;
 }
 
+/** The member a group's name stands on (see `docs/formats/groups-2.md`). */
+export interface GroupPlace {
+  readonly accession: string;
+  /** How many of the placed proteins nearest to it were counted, itself included. */
+  readonly nearest: number;
+  /** How many of those belong to the group. */
+  readonly own: number;
+}
+
 export interface Group {
   readonly group: number;
   /** Members in this release. In the sample, sizes count only the sample's members. */
   readonly size: number;
-  /** The members' mean position, for placing a label. */
-  readonly centre: readonly [number, number];
+  /** Where its name stands: `place`'s protein, or the members' mean in an edition without one. */
+  readonly point: readonly [number, number];
+  readonly place: GroupPlace | null;
   /** The name to show, `name.text`; null when the group has no name. */
   readonly label: string | null;
   readonly name: GroupName | null;
@@ -59,6 +69,7 @@ export interface Group {
 }
 
 type Json = Record<string, unknown>;
+type GroupsFormat = (typeof GROUPS_FORMATS)[number];
 
 function invalid(detail: string): never {
   throw new ReleaseError("groups_invalid", detail);
@@ -131,16 +142,29 @@ function parseTerm(value: unknown, field: string, current: boolean): GroupTerm {
   return { ...evidence(item, field), broad, namesGroup };
 }
 
-function base(item: Json, field: string, current: boolean) {
-  const centre = item.centre;
-  if (!Array.isArray(centre) || centre.length !== 2) invalid(`${field}.centre is not [x, y]`);
+function position(value: unknown, field: string): readonly [number, number] {
+  if (!Array.isArray(value) || value.length !== 2) invalid(`${field} is not [x, y]`);
+  return [finite(value[0], `${field}[0]`), finite(value[1], `${field}[1]`)];
+}
+
+/** groups/0 and groups/1 gave the members' mean; groups/2 gives a member of the group. */
+function standing(item: Json, field: string, format: GroupsFormat): Pick<Group, "point" | "place"> {
+  if (format !== "groups/2")
+    return { point: position(item.centre, `${field}.centre`), place: null };
+  const value = object(item.place, `${field}.place`);
+  const nearest = whole(value.nearest, `${field}.place.nearest`, 1);
+  const own = whole(value.own, `${field}.place.own`, 1);
+  if (own > nearest) invalid(`${field}.place.own is more than the proteins counted`);
+  const accession = text(value.accession, `${field}.place.accession`);
+  return { point: position(value.at, `${field}.place.at`), place: { accession, nearest, own } };
+}
+
+function base(item: Json, field: string, format: GroupsFormat) {
+  const current = format !== "groups/0";
   return {
     group: whole(item.group, `${field}.group`, 0),
     size: whole(item.size, `${field}.size`, 1),
-    centre: [
-      finite(centre[0], `${field}.centre[0]`),
-      finite(centre[1], `${field}.centre[1]`),
-    ] as const,
+    ...standing(item, field, format),
     label: item.label === null ? null : text(item.label, `${field}.label`),
     terms: list(item.terms, `${field}.terms`).map((t, j) =>
       parseTerm(t, `${field}.terms[${j}]`, current),
@@ -150,7 +174,7 @@ function base(item: Json, field: string, current: boolean) {
 
 /** groups/0 named a group by its most significant passing term, in the vocabulary's words. */
 function parseVersion0(item: Json, field: string): Group {
-  const group = base(item, field, false);
+  const group = base(item, field, "groups/0");
   if (group.label === null) return { ...group, name: null };
   const termId = text(item.label_term_id, `${field}.label_term_id`);
   const behind = group.terms.find((t) => t.termId === termId);
@@ -198,9 +222,9 @@ function parseRule(value: unknown): Rule {
   return { broad: new Set(broad), rewordings: new Map(rewordings), coverageMin };
 }
 
-/** groups/1 adds the naming rule: no broad terms, no shared names, the vocabulary's words kept. */
-function parseVersion1(item: Json, field: string, rule: Rule): Group {
-  const group = base(item, field, true);
+/** groups/1 added the naming rule: no broad terms, no shared names, the vocabulary's words kept. */
+function parseNamed(item: Json, field: string, format: GroupsFormat, rule: Rule): Group {
+  const group = base(item, field, format);
   if (item.name === null) {
     if (group.label !== null) invalid(`${field} has a label and no name`);
     return { ...group, name: null };
@@ -229,7 +253,7 @@ function parseVersion1(item: Json, field: string, rule: Rule): Group {
 }
 
 /**
- * Check a parsed groups document, `groups/0` or `groups/1`. Groups are
+ * Check a parsed groups document in any format of `GROUPS_FORMATS`. Groups are
  * returned in the file's order. `format`, when given, is what the manifest
  * says the file is, and the document must agree.
  */
@@ -238,13 +262,14 @@ export function parseGroups(value: unknown, format?: string): Group[] {
   const declared = GROUPS_FORMATS.find((f) => f === value.format);
   if (declared === undefined) invalid(`format is not one of ${GROUPS_FORMATS.join(", ")}`);
   if (format !== undefined && format !== declared) invalid(`format is not ${format}`);
-  const rule = declared === "groups/1" ? parseRule(value.rule) : null;
+  const rule = declared === "groups/0" ? null : parseRule(value.rule);
   const seen = new Set<number>();
   const names = new Map<string, number>();
   return list(value.groups, "groups").map((entry, i): Group => {
     const field = `groups[${i}]`;
     const item = object(entry, field);
-    const group = rule === null ? parseVersion0(item, field) : parseVersion1(item, field, rule);
+    const group =
+      rule === null ? parseVersion0(item, field) : parseNamed(item, field, declared, rule);
     if (seen.has(group.group)) invalid(`${field} repeats group ${group.group}`);
     seen.add(group.group);
     if (rule !== null && group.label !== null) {

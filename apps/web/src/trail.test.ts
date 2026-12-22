@@ -102,6 +102,12 @@ describe("the p53 and titin evidence", () => {
         resolveTrail(address("p53"), { ...map, manifest: { ...map.manifest, sources } }, d).kind,
       ).toBe("refused");
     }
+    // A reviewed edition of UniProt's next release needs no change to the code.
+    const next = map.manifest.sources.map((s) => ({ ...s, version: "2027_01" }));
+    expect(
+      resolveTrail(address("p53"), { ...map, manifest: { ...map.manifest, sources: next } }, d)
+        .kind,
+    ).toBe("ready");
     map.points.y[0] = Number.NaN;
     expect(resolveTrail(address("p53"), map, d).kind).toBe("refused");
   });

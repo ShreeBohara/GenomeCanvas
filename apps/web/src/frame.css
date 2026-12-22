@@ -263,16 +263,30 @@
   color: var(--gc-text-muted);
   font: 0.72rem/1.25rem var(--gc-font-mono);
 }
-.search-results, .search-empty {
+.search-popup, .search-empty {
   position: absolute;
   inset: calc(100% + 0.35rem) 0 auto;
   max-height: min(45dvh, 25rem, max(0px, calc(var(--search-visible-space, 100dvh) - 0.75rem)));
   overflow: auto;
-  overscroll-behavior: contain;
   border: 1px solid var(--gc-border);
   border-radius: 0.4rem;
   background: var(--gc-surface);
   box-shadow: var(--gc-elevation-panel);
+}
+/* The count stays put while the list under it scrolls. */
+.search-popup { display: flex; flex-direction: column; overflow: hidden; }
+.search-results { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.search-count {
+  flex: none;
+  /* Gives its line to the results where a phone's keyboard leaves less than two of them. */
+  max-height: max(0px, calc((var(--search-visible-space, 100dvh) - 9rem) * 100));
+  overflow: hidden;
+  padding-inline: 0.9rem;
+  /* A whole number of pixels, or the last result cannot scroll fully into view. */
+  line-height: 1.75rem;
+  border-bottom: 1px solid var(--gc-border);
+  color: var(--gc-text-muted);
+  font-size: var(--gc-text-xs);
 }
 .search-empty, .search-result { padding: 0.65rem 0.9rem; font-size: 0.875rem; }
 .search-result {
@@ -293,6 +307,7 @@
   column-gap: 0.55rem;
   font-family: var(--gc-font-mono);
 }
+.search-also { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
 .search-accession, .search-enter {
   color: var(--gc-text-muted);
   font-size: var(--gc-text-xs);

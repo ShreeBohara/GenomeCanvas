@@ -43,8 +43,37 @@ export interface BuiltRelease {
     readonly group: number;
     readonly size: number;
     readonly label: string | null;
+    readonly place: { readonly accession: string; readonly at: readonly [number, number] };
     readonly terms: readonly { q_value: number }[];
   }[];
+}
+
+/** One name of `other-names`, on the row that carries it, with its sources' labels. */
+export interface BuiltOtherName {
+  readonly row: number;
+  readonly name: string;
+  readonly sources: readonly string[];
+  /** Whether it names the protein, or only a part of it. */
+  readonly of: "protein" | "part";
+}
+
+export function readOtherNames(release: BuiltRelease): BuiltOtherName[] {
+  const path = release.manifest.files["other-names"]?.path;
+  if (path === undefined) throw new Error(`${release.name} has no other names`);
+  const file = JSON.parse(readBuiltFile(path, release.name).toString("utf8")) as {
+    names: (string | number)[][];
+    sources: { bit: number; label: string; of: "protein" | "part" }[];
+  };
+  return file.names.flatMap((list, row) =>
+    list.flatMap((name, i) => {
+      if (typeof name !== "string") return [];
+      const mask = Number(list[i + 1]);
+      const given = file.sources.filter((s) => (mask & s.bit) !== 0);
+      const of = given.some((s) => s.of === "protein") ? "protein" : "part";
+      const sources = given.filter((s) => s.of === of).map((s) => s.label);
+      return [{ row, name, sources, of }];
+    }),
+  );
 }
 
 export function releaseFolder(name: string): URL {

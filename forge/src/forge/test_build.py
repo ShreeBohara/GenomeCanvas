@@ -144,6 +144,48 @@ def test_mutated_input_is_caught_by_the_check_written_for_it(
     assert caught_by in [c.name for c in result.failed_errors]
 
 
+def _hashes(*folders: Path) -> dict[str, str]:
+    return {
+        str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+        for folder in folders
+        for p in sorted(folder.iterdir())
+    }
+
+
+def test_a_failed_build_leaves_the_last_good_tables_and_release_as_they_were(
+    sample: BuildResult, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out, atlas, failed = (tmp_path / n for n in ("full", "atlas", "full-failed"))
+    monkeypatch.setattr(cli_build, "forbid_network", lambda: None)
+
+    def build(result: BuildResult) -> int:
+        monkeypatch.setattr(cli_build, "run_build", lambda *_, **__: result)
+        return cli_build.build("sample", out, tmp_path / "cache", TODAY, atlas)
+
+    assert build(sample) == 0
+    good = _hashes(out, atlas)
+    root, lock = _mutated_root(tmp_path, _drop_titin)
+    broken = _build(tmp_path / "cache", lock=lock, forge_root=root)
+    assert build(broken) == 1
+    assert _hashes(out, atlas) == good
+    (report,) = failed.iterdir()
+    assert json.loads(report.read_bytes())["failed"] > 0
+    # The next good build leaves no old complaint behind.
+    assert build(sample) == 0
+    assert _hashes(out, atlas) == good
+    assert not failed.exists()
+
+
+def test_the_sample_shows_the_version_its_files_state(sample: BuildResult) -> None:
+    sources = json.loads(build_release_files(sample)["manifest.json"])["sources"]
+    for source in ("uniprot", "hgnc", "alphafold-db"):
+        releases = {i["release"] for i in sources[source]["inputs"].values()}
+        assert releases == {sources[source]["version"]}
+    header = gzip.decompress((FORGE_ROOT / "snapshots/uniprot_keywlist.sample.txt.gz").read_bytes())
+    assert f"Release:     {sources['uniprot']['version']} of ".encode() in header
+    assert f"release {sources['uniprot']['version']} (" in sources["uniprot"]["attribution"]
+
+
 def test_the_command_forbids_the_network_for_the_sample(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

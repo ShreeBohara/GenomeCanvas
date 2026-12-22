@@ -1,15 +1,17 @@
-"""`python -m forge derive projection|map`: compute and pin what a build only reads.
+"""`python -m forge derive projection|map|supplement`: compute and pin what a build only reads.
 
 Decision record 12: a result that cannot be reproduced bit for bit on another
 machine is computed once, here, and pinned in `forge/derived.lock.json` with its
-provenance. Needs the optional analysis group (`uv sync --group analysis`) and
-a full table release plus the full downloads in the cache. Never part of a
-build or of CI.
+provenance. The tables it needs come from the stages that read no pinned result,
+run here from the lock, because after new downloads are pinned no full release
+can be built until these have been computed again. Never part of a build or of CI.
+`projection` and `map` need the optional analysis group (`uv sync --group analysis`).
 
     projection  the 1,024 x 256 integer matrix behind the compact vectors, with
                 the neighbour recall it keeps, for the chosen size and the others tried
     map         the two-dimensional layout and the groups, chosen among several
                 methods by neighbour preservation, with the function-transfer test
+    supplement  the AlphaFold DB models of linked proteins that its human archive lacks
 """
 
 from __future__ import annotations
@@ -19,10 +21,13 @@ import json
 import platform
 import sys
 import time
-from collections.abc import Callable, Mapping
+import urllib.error
+from collections.abc import Callable, Iterable, Mapping, Set
 from dataclasses import replace
+from datetime import date
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Final
 
 import numpy as np
@@ -34,7 +39,8 @@ from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.stage import MAP_ID
 from forge.atlas.tables import PINNED_MAP
 from forge.atlas.terms import family_levels
-from forge.pipeline import sql
+from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
+from forge.pipeline import fetch, sql
 from forge.pipeline.arrow import Table, build_table, decode_parquet, encode_parquet
 from forge.pipeline.derived import (
     DEFAULT_DERIVED,
@@ -43,9 +49,16 @@ from forge.pipeline.derived import (
     DerivedVariant,
     format_derived,
     read_derived,
+    resolve_derived,
 )
-from forge.pipeline.lock import FORGE_ROOT, read_lock
+from forge.pipeline.fetch import fetch_pinned
+from forge.pipeline.lock import FORGE_ROOT, read_lock, verify_file
+from forge.pipeline.runner import BuildError, run_build, without_pinned_results
 from forge.stages import STAGES
+from forge.structures.archive import held_accessions
+from forge.structures.inputs import SourceModel, read_snapshot, write_snapshot
+from forge.structures.stage import ARCHIVE_ID, SUPPLEMENT_ID
+from forge.structures.supplement import MODEL_FOLDER, read_whole_model
 
 SEED: Final = 42
 PROJECTION_FILE: Final = "derived/projection.npy"
@@ -64,24 +77,38 @@ def _platform() -> str:
     return f"{platform.system()} {platform.machine()}, Python {platform.python_version()}"
 
 
-def _load_tables(release: Path, names: tuple[str, ...]) -> dict[str, Table]:
-    manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
-    if manifest.get("profile") != "full":
-        raise SystemExit("derive from a full table release")
-    schemas = {s.name: s for stage in STAGES for s in stage.outputs}
-    return {
-        n: decode_parquet((release / manifest["tables"][n]["path"]).read_bytes(), schemas[n])
-        for n in names
-    }
+def _tables(cache: Path, today: date) -> dict[str, Table]:
+    """Every full table that needs no pinned result, built from the lock or read from the cache."""
+    result = run_build(
+        without_pinned_results(STAGES),
+        lock=read_lock(),
+        ledger=parse_ledger(read_ledger(DEFAULT_LEDGER)),
+        profile="full",
+        today=today,
+        cache_root=cache,
+        fetch=fetch_pinned,
+        log=print,
+    )
+    if result.failed_errors:
+        for check in result.failed_errors:
+            print(f"  FAILED {check.name}: {check.detail} {list(check.examples)}", file=sys.stderr)
+        raise BuildError(["the tables to derive from failed their checks; nothing was pinned"])
+    return result.tables
 
 
-def _embedded(release: Path, cache: Path) -> tuple[list[str], dict[str, bytes], str]:
-    tables = _load_tables(release, ("proteins",))
-    accessions = sorted(str(a) for a in tables["proteins"].column("accession"))
-    sha = read_lock().artifact(embeddings.EMBEDDINGS_ARTIFACT).variant("full").sha256
-    path = cache / "downloads" / sha
+def _download(artifact_id: str, cache: Path) -> tuple[Path, str]:
+    """The verified path of a pinned full download, and its SHA-256."""
+    variant = read_lock().artifact(artifact_id).variant("full")
+    path = cache / "downloads" / variant.sha256
     if not path.is_file():
-        raise SystemExit("the embeddings are not in the download cache; run a full build first")
+        path = fetch_pinned(variant, cache / "downloads", artifact_id)
+    verify_file(path, variant, artifact_id)
+    return path, variant.sha256
+
+
+def _embedded(proteins: Table, cache: Path) -> tuple[list[str], dict[str, bytes], str]:
+    accessions = sorted(str(a) for a in proteins.column("accession"))
+    path, sha = _download(embeddings.EMBEDDINGS_ARTIFACT, cache)
     vectors = embeddings.read_embeddings(path, accessions)
     return sorted(vectors), vectors, sha
 
@@ -115,9 +142,9 @@ def _pin(
     print(f"pinned {full_path}: {len(data)} bytes, SHA-256 {variant.sha256}")
 
 
-def projection(release: Path, cache: Path) -> int:
+def projection(cache: Path, today: date) -> int:
     started = time.monotonic()
-    accessions, vectors, sha = _embedded(release, cache)
+    accessions, vectors, sha = _embedded(_tables(cache, today)["proteins"], cache)
     exact = embeddings.exact_integers([vectors[a] for a in accessions])
     unit = evaluation.unit_rows(exact.astype(np.float64))
     truth, _ = evaluation.nearest(unit, 10)
@@ -162,7 +189,7 @@ def projection(release: Path, cache: Path) -> int:
         truth, evaluation.nearest(evaluation.unit_rows(full_one_byte), 10)[0]
     )
     provenance = {
-        "command": "python -m forge derive projection --tables ../build/tables/full",
+        "command": "python -m forge derive projection",
         "method": (
             "Right singular vectors of the row-normalised ProtT5 vectors of every embedded "
             "reviewed "
@@ -320,7 +347,7 @@ def _groups(unit: np.ndarray, accessions: list[str]) -> tuple[list[int], dict[st
 
 
 def _function_transfer(
-    unit: np.ndarray, accessions: list[str], tables: Mapping[str, Table]
+    unit: np.ndarray, accessions: list[str], tables: Mapping[str, Table], release: str
 ) -> dict[str, object]:
     index = {a: i for i, a in enumerate(accessions)}
     codes = ", ".join(f"'{c}'" for c in evaluation.GROUND_TRUTH_CODES)
@@ -392,8 +419,8 @@ def _function_transfer(
             "F-max over thresholds 0.01 to 1.00."
         ),
         "ground_truth": (
-            "GO annotations in UniProt 2026_04 with evidence EXP, IDA, IPI, IMP, IGI, IEP, TAS or "
-            "IC (" + ", ".join(evaluation.GROUND_TRUTH_CODES) + "), any assigner, without "
+            f"GO annotations in UniProt {release} with evidence EXP, IDA, IPI, IMP, IGI, IEP, TAS "
+            "or IC (" + ", ".join(evaluation.GROUND_TRUTH_CODES) + "), any assigner, without "
             "GO:0005515 protein binding. Terms are not propagated to their ancestors: the GO "
             "ontology is not among this step's downloads, so a prediction of a parent of the "
             "true term counts as wrong. That makes every number here lower than CAFA's."
@@ -409,9 +436,10 @@ def _function_transfer(
     }
 
 
-def similarity_map(release: Path, cache: Path) -> int:
+def similarity_map(cache: Path, today: date) -> int:
     started = time.monotonic()
-    accessions, vectors, sha = _embedded(release, cache)
+    tables = _tables(cache, today)
+    accessions, vectors, sha = _embedded(tables["proteins"], cache)
     exact = embeddings.exact_integers([vectors[a] for a in accessions])
     unit = evaluation.unit_rows(exact.astype(np.float64))
     compared: dict[str, dict[str, object]] = {}
@@ -429,8 +457,8 @@ def similarity_map(release: Path, cache: Path) -> int:
     chosen = max(compared, key=lambda n: (_score(compared[n]), n))  # type: ignore[arg-type]
     print(f"chosen: {chosen}", flush=True)
     groups, group_record = _groups(unit, accessions)
-    tables = _load_tables(release, ("go_annotations", "comments"))
-    transfer = _function_transfer(unit, accessions, tables)
+    source = read_lock().artifact("uniprot_human_xml")
+    transfer = _function_transfer(unit, accessions, tables, source.release)
     layout = layouts[chosen].astype(np.float32)
     table = build_table(
         PINNED_MAP,
@@ -442,10 +470,8 @@ def similarity_map(release: Path, cache: Path) -> int:
             "group": groups,
         },
     )
-    lock = read_lock()
-    xml = lock.artifact("uniprot_human_xml").variant("full").sha256
     provenance = {
-        "command": "python -m forge derive map --tables ../build/tables/full",
+        "command": "python -m forge derive map",
         "proteins": len(accessions),
         "layout": {
             "chosen": chosen,
@@ -468,10 +494,101 @@ def similarity_map(release: Path, cache: Path) -> int:
     _pin(
         MAP_ID,
         "The similarity map: a two-dimensional position and a group for every embedded protein.",
-        {embeddings.EMBEDDINGS_ARTIFACT: sha, "uniprot_human_xml": xml},
+        {embeddings.EMBEDDINGS_ARTIFACT: sha, "uniprot_human_xml": source.variant("full").sha256},
         provenance,
         MAP_FILE,
         encode_parquet(table),
+    )
+    return 0
+
+
+def _model_name(accession: str) -> str:
+    return f"AF-{accession}-F1-model_v6.cif"
+
+
+def _offered(url: str) -> bool:
+    """Whether AlphaFold DB serves this file; any answer but yes or no stops the command."""
+    try:
+        fetch.head(url)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+    return True
+
+
+def choose_supplement(
+    linked: Iterable[str],
+    held: Set[str],
+    kept: Mapping[str, SourceModel],
+    offered: Callable[[str], bool],
+) -> tuple[list[str], list[str], list[str]]:
+    """The linked proteins the archive lacks: models already pinned, to fetch, and not offered."""
+    lacking = sorted(set(linked) - held)
+    keep = [a for a in lacking if a in kept]
+    asked = {a: offered(MODEL_FOLDER + _model_name(a)) for a in lacking if a not in kept}
+    return keep, [a for a, yes in asked.items() if yes], [a for a, yes in asked.items() if not yes]
+
+
+def supplement(cache: Path, today: date) -> int:
+    """Pin the models of linked proteins the archive lacks, fetching only the ones not yet held.
+
+    AlphaFold DB's v6 files do not change, so a model pinned before is taken from the pinned
+    snapshot, which holds its parsed fields whole, and its recorded file hash stays with it.
+    """
+    started = time.monotonic()
+    rows = sql.rows(
+        {"r": _tables(cache, today)["cross_references"]},
+        "select distinct accession from r where database = 'AlphaFoldDB' order by accession",
+    )
+    archive_path, archive_sha = _download(ARCHIVE_ID, cache)
+    with archive_path.open("rb") as stream:
+        held = held_accessions(stream)
+    previous = read_derived().artifact(SUPPLEMENT_ID)
+    pins = previous.provenance["individual_models"]
+    if not isinstance(pins, dict):
+        raise BuildError([f"{SUPPLEMENT_ID} names no pins for its models"])
+    kept = {m.accession: m for m in read_snapshot(resolve_derived(previous, "full"))}
+    keep, wanted, missing = choose_supplement([str(r[0]) for r in rows], held, kept, _offered)
+    models = {a: kept[a] for a in keep}
+    individual: dict[str, object] = {a: pins[a] for a in keep}
+    for accession in wanted:
+        url = MODEL_FOLDER + _model_name(accession)
+        got = fetch.fetch_unpinned(url, cache / "downloads" / "incoming" / _model_name(accession))
+        path = got.path.replace(cache / "downloads" / got.sha256)
+        individual[accession] = {"bytes": got.bytes, "sha256": got.sha256, "url": url}
+        models[accession] = read_whole_model(path, accession)
+    with TemporaryDirectory(dir=cache) as folder:
+        snapshot = Path(folder) / "supplement.xz"
+        write_snapshot(snapshot, (models[a] for a in sorted(models)))
+        data = snapshot.read_bytes()
+    dropped = sorted(set(kept) - set(models))
+    print(
+        f"{len(keep)} models kept, {len(wanted)} fetched, {len(dropped)} dropped "
+        f"{dropped[:5]}, {len(missing)} not offered {missing[:5]}; "
+        f"{time.monotonic() - started:.1f} s"
+    )
+    _pin(
+        SUPPLEMENT_ID,
+        previous.description,
+        {
+            ARCHIVE_ID: archive_sha,
+            "uniprot_human_xml": read_lock().artifact("uniprot_human_xml").variant("full").sha256,
+        },
+        {
+            "checked": today.isoformat(),
+            "command": "python -m forge derive supplement",
+            "individual_models": dict(sorted(individual.items())),
+            "method": (
+                "Take each reviewed protein that UniProt links to AlphaFold DB and the human "
+                "archive lacks. Keep the fields of a v6 model pinned before; ask AlphaFold DB for "
+                "the others, pin the hash of each file it serves and read it with the archive's "
+                "ModelCIF parser. Rebuild from the files: python -m forge.structures.supplement."
+            ),
+            "unavailable": {a: 404 for a in missing},
+        },
+        previous.variant("full").path,
+        data,
     )
     return 0
 

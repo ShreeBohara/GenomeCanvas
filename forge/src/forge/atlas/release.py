@@ -7,9 +7,11 @@ by accession. Formats are written down in `docs/formats/`.
 
     points        points/1        position and colour class; NaN for no position
     proteins      protein-index/1 accession, gene symbol, name, class, score, length, group
-    groups        groups/1        each group's size, centre, name and the terms behind it
+    groups        groups/2        each group's size, name, where it stands and the terms behind it
     vectors       vectors-q8/0    compact vectors for search; absent rows marked
     unplaced      unplaced/0      every protein with no position, and why
+    other-names   other-names/1   other names of each protein and of its parts, with their sources
+    closest-pack  closest-pack/1  each protein's ten closest by its whole vector
 """
 
 from __future__ import annotations
@@ -23,16 +25,22 @@ from pathlib import Path
 from typing import Final
 
 from forge.atlas import classes
+from forge.atlas.closest import closest_files
 from forge.atlas.groups import COUNT_MIN, COVERAGE_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
 from forge.atlas.map_shapes import map_shape_files
 from forge.atlas.names import BROAD_TERMS, REWORDINGS, name_key, shown_text
+from forge.atlas.places import NEAREST
 from forge.atlas.projection import COMPONENTS
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.stage import MAP_ID
 from forge.atlas.terms import Term
 from forge.atlas.vectors import FORMAT_NAME as VECTORS_FORMAT
 from forge.atlas.vectors import encode_vectors
+from forge.identity.other_names import OTHER_NAMES
+from forge.identity.other_names import SOURCES as NAME_SOURCES
 from forge.pipeline import sql
+from forge.pipeline.arrow import Table
+from forge.pipeline.folder import replace_release
 from forge.pipeline.manifest import sources_section
 from forge.pipeline.runner import BuildResult
 from forge.points import FORMAT_NAME_V1 as POINTS_FORMAT
@@ -45,12 +53,13 @@ from forge.uniprot.reading import curated_files
 
 RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
-GROUPS_FORMAT: Final = "groups/1"
+GROUPS_FORMAT: Final = "groups/2"
 UNPLACED_FORMAT: Final = "unplaced/0"
+OTHER_NAMES_FORMAT: Final = "other-names/1"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
 _OWN_FILE: Final = re.compile(
-    r"\A(?:points|proteins|groups|vectors|unplaced|shape-directory|shape-pack|backbones|curated"
+    r"\A(?:points|proteins|groups|vectors|unplaced|other-names|closest|closest-pack|shape-directory|shape-pack|backbones|curated"
     r"|(?:structure|annotations)-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
 )
 LIMITS: Final = (
@@ -166,6 +175,14 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         "unplaced": (_named("unplaced", unplaced, "json"), unplaced, UNPLACED_FORMAT),
     }
     accessions = [str(row[0]) for row in rows]
+    other_names = _json(_other_names_document(t[OTHER_NAMES.name], accessions), indent=None)
+    files["other-names"] = (
+        _named("other-names", other_names, "json"),
+        other_names,
+        OTHER_NAMES_FORMAT,
+    )
+    for key, data, extension, fmt in closest_files(t, accessions):
+        files[key] = (_named(key, data, extension), data, fmt)
     for key, data, extension, fmt in structure_files(t, accessions):
         files[key] = (_named(key, data, extension), data, fmt)
     blocks = [data for key, (_, data, _) in files.items() if key.startswith("structure-")]
@@ -238,14 +255,44 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _other_names_document(table: Table, accessions: list[str]) -> dict[str, object]:
+    """One list per protein, in the release's row order: a name, its sources, the next name …
+
+    The sources of a name are one whole number, the sum of the `bit`s of those that give it.
+    """
+    bits = {source.id: 1 << i for i, source in enumerate(NAME_SOURCES)}
+    held: dict[str, list[object]] = {accession: [] for accession in accessions}
+    for accession, name, given_by in sql.rows(
+        {"n": table}, "select accession, name, given_by from n order by accession, name_index"
+    ):
+        sources = [str(s) for s in given_by] if isinstance(given_by, list) else []
+        held[str(accession)] += [name, sum(bits[s] for s in sources)]
+    return {
+        "format": OTHER_NAMES_FORMAT,
+        "kind": "curated",
+        "names": [held[accession] for accession in accessions],
+        "sources": [
+            {
+                "bit": bits[s.id],
+                "id": s.id,
+                "label": s.label,
+                "of": s.of,
+                "source": s.source,
+                "what": s.what,
+            }
+            for s in NAME_SOURCES
+        ],
+    }
+
+
 def _groups_document(result: BuildResult) -> dict[str, object]:
     t = result.tables
     groups = sql.rows(
         {"g": t["groups"]},
-        'select "group", size, centre_x, centre_y, label, label_term_id, label_source, '
-        'label_term, label_wording from g order by "group"',
+        'select "group", size, label, label_term_id, label_source, label_term, label_wording, '
+        'place_accession, place_x, place_y, place_nearest, place_own from g order by "group"',
     )
-    named = {name_key(str(row[4])): row[0] for row in groups if row[4] is not None}
+    named = {name_key(str(row[2])): row[0] for row in groups if row[2] is not None}
     terms = sql.rows(
         {"t": t["group_terms"]},
         'select "group", rank, source, term_id, term, count, fold, p_value, q_value from t '
@@ -274,7 +321,6 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
         "format": GROUPS_FORMAT,
         "groups": [
             {
-                "centre": [cx, cy],
                 "group": g,
                 "label": label,
                 "name": None
@@ -287,10 +333,24 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
                     "wording": wording,
                     **evidence[(int(str(g)), str(source), str(term_id))],
                 },
+                "place": {"accession": accession, "at": [x, y], "nearest": nearest, "own": own},
                 "size": size,
                 "terms": listed.get(int(str(g)), []),
             }
-            for g, size, cx, cy, label, term_id, source, term, wording in groups
+            for (
+                g,
+                size,
+                label,
+                term_id,
+                source,
+                term,
+                wording,
+                accession,
+                x,
+                y,
+                nearest,
+                own,
+            ) in groups
         ],
         "rule": {
             "broad_terms": [
@@ -308,6 +368,12 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
                 "group left without one has no name. A name whose first word is all lower "
                 "case is shown with a capital first letter; the rewordings listed here are "
                 "GenomeCanvas's, and each name keeps its term in the vocabulary's words."
+            ),
+            "place": (
+                f"A name stands on the member of its group with the most of the group among the "
+                f"{NEAREST} placed proteins nearest to it, itself included; among equals, on the "
+                "one with the most of the group among as many nearest proteins as the group has "
+                "members, then on the one closest to those, then on the first accession."
             ),
             "q_max": Q_MAX,
             "rewordings": [
@@ -365,12 +431,4 @@ def _map_section(result: BuildResult) -> dict[str, object]:
 
 
 def write_atlas(files: Mapping[str, bytes], out_dir: Path) -> None:
-    """Write the files, first removing this writer's files from an earlier build; manifest last."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.iterdir():
-        if old.is_file() and (old.name == MANIFEST_FILE or _OWN_FILE.match(old.name)):
-            old.unlink()
-    for name, data in sorted(files.items()):
-        if name != MANIFEST_FILE:
-            (out_dir / name).write_bytes(data)
-    (out_dir / MANIFEST_FILE).write_bytes(files[MANIFEST_FILE])
+    replace_release(files, out_dir, _OWN_FILE)

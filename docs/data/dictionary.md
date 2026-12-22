@@ -16,6 +16,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`sequences`](#sequences) | uniprot | uniprot | accession | The canonical amino-acid sequence of each protein. |
 | [`isoforms`](#isoforms) | uniprot | uniprot | accession, isoform_id | Isoforms UniProt lists for each protein. Only the canonical (displayed) isoform's sequence is in this release; the others are described, not spelled out. |
 | [`gene_names`](#gene_names) | uniprot | uniprot | accession, gene_index, name_index | Every gene name and synonym UniProt records for each protein. |
+| [`part_names`](#part_names) | uniprot | uniprot | accession, ordinal | Names UniProt gives to parts of a protein: what it is cut into (bradykinin, from KNG1) and the domains it includes. They are not names of the whole protein. |
 | [`cross_references`](#cross_references) | uniprot | uniprot | accession, database, id, ordinal | Links from each protein to records in other databases, as UniProt gives them (Ensembl, HGNC, AlphaFoldDB, PDB, Reactome, ChEMBL, OpenTargets and about 130 more). Gene Ontology links are in go_annotations instead. |
 | [`features`](#features) | uniprot | uniprot | accession, ordinal | Sequence features with positions: domains, regions, sites, modified residues, signal and transmembrane segments, natural variants, secondary structure and every other feature type UniProt records. |
 | [`go_annotations`](#go_annotations) | uniprot | uniprot | accession, go_id, ordinal | Gene Ontology terms UniProt assigns to each protein, with their evidence. |
@@ -26,6 +27,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`evidence_codes`](#evidence_codes) | evidence_codes | none (the Forge's own) | code | The proposed mapping from UniProt's evidence codes to the four kinds of value. Needs review by a biologist; not settled. |
 | [`hgnc_genes`](#hgnc_genes) | hgnc | hgnc | hgnc_id | Approved human genes from HGNC, with their Ensembl gene and UniProt accessions. |
 | [`crosswalk`](#crosswalk) | crosswalk | uniprot, hgnc | accession | For each protein: its Ensembl gene, HGNC gene and approved symbol, each marked unique, ambiguous or missing, with the reason. |
+| [`other_names`](#other_names) | other_names | uniprot, hgnc | accession, name_index | Names a protein or its gene is known by besides its symbol and its recommended name, and names of the parts it is cut into or includes, for search. |
 | [`embedding_coverage`](#embedding_coverage) | embeddings | uniprot | accession | One row per reviewed human protein: whether UniProt's ProtT5 embeddings file holds a vector for it, and if not, why not. |
 | [`compact_vectors`](#compact_vectors) | embeddings | uniprot | accession | Each embedded protein's vector, projected to 256 values and rounded to one signed byte each, for nearest-neighbour search in the browser. |
 | [`keyword_list`](#keyword_list) | keyword_list | uniprot | keyword_id | Every keyword in UniProt's controlled vocabulary, with its category and its place in UniProt's keyword hierarchy. |
@@ -33,6 +35,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`map_positions`](#map_positions) | map | uniprot | accession | Each protein's position on the similarity map, read from the pinned layout. A protein without an embedding has no position. |
 | [`groups`](#groups) | groups | uniprot | group | The groups of the map, with their names. A group is named only by an annotation significantly over-represented in it, chosen by the naming rule in forge.atlas.names; otherwise it has no name. |
 | [`group_terms`](#group_terms) | groups | uniprot | group, source, term_id | Every over-representation test behind the group names: one row per group and annotation carried by at least one member. |
+| [`closest_proteins`](#closest_proteins) | closest | uniprot | accession, rank | The ten proteins whose whole ProtT5 vectors are most similar to each embedded protein's, closest first. The map keeps only about half of them nearby. |
 | [`structure_coverage`](#structure_coverage) | structures | alphafold-db, uniprot | accession | One structure-coverage decision per reviewed human protein. |
 | [`structure_models`](#structure_models) | structures | alphafold-db, uniprot | accession, fragment | One independently predicted AlphaFold DB model, in its source frame. |
 | [`structure_residues`](#structure_residues) | structures | alphafold-db | accession, fragment | Aligned per-residue arrays for one independent model, in source order. |
@@ -113,6 +116,20 @@ Sources: uniprot. Key, and sort order: `accession`, `gene_index`, `name_index`. 
 | `name_type` | string | no | curated | UniProt's type for the name: primary, synonym, ORF or ordered locus. |
 | `evidence` | list<evidence> | no | curated | UniProt's evidence for this row: each item an ECO code and, where UniProt gives one, its source such as PubMed:10500182. Empty when UniProt attaches none. |
 | `evidence_kind` | string | yes | pipeline | Proposed kind of this row (measured, curated or predicted) from its evidence codes, by the mapping in the table evidence_codes. Not yet reviewed by a biologist. Null when the row has no evidence code. |
+
+## part_names
+
+Names UniProt gives to parts of a protein: what it is cut into (bradykinin, from KNG1) and the domains it includes. They are not names of the whole protein.
+
+Sources: uniprot. Key, and sort order: `accession`, `ordinal`. Schema fingerprint: `2a8276aeb0dbaeaa`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession, for example P38398. |
+| `ordinal` | int32 | no | pipeline | Position of this row's element within its UniProt entry, from 0. Keeps UniProt's own order and makes the row unique. |
+| `part` | string | no | curated | What the name is for: cut product (UniProt's component, a chain or peptide the protein is cut into) or included domain (UniProt's domain, most often an enzyme within a longer protein). |
+| `name` | string | no | curated | The name, as UniProt writes it. |
+| `is_recommended` | bool | no | curated | True for the part's recommended full name, false for its other names. Each part starts with a recommended name, and the rows up to the next one belong to it. |
 
 ## cross_references
 
@@ -300,6 +317,19 @@ Sources: uniprot, hgnc. Key, and sort order: `accession`. Schema fingerprint: `0
 | `ensembl_candidates` | list<string> | no | identifier | Every Ensembl gene considered, sorted. More than one when ambiguous. |
 | `symbol_agrees` | bool | yes | pipeline | Whether UniProt's symbol equals HGNC's approved symbol. Null when either is missing. |
 
+## other_names
+
+Names a protein or its gene is known by besides its symbol and its recommended name, and names of the parts it is cut into or includes, for search.
+
+Sources: uniprot, hgnc. Key, and sort order: `accession`, `name_index`. Schema fingerprint: `0485c77982e01c94`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession. |
+| `name_index` | int32 | no | pipeline | Order of the name within the protein, from 0. |
+| `name` | string | no | curated | The name, spelled as the first source gives it. |
+| `given_by` | list<string> | no | curated | Which pinned records give the name, ignoring capitals: uniprot_gene (gene synonyms, ORF names and further genes), uniprot_protein (other full and short names), hgnc_symbol (approved symbol where UniProt's differs), hgnc_alias, hgnc_previous; and, for a part and not the protein, uniprot_cut_product and uniprot_included_domain. |
+
 ## embedding_coverage
 
 One row per reviewed human protein: whether UniProt's ProtT5 embeddings file holds a vector for it, and if not, why not.
@@ -371,14 +401,17 @@ Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `0fa6177
 
 The groups of the map, with their names. A group is named only by an annotation significantly over-represented in it, chosen by the naming rule in forge.atlas.names; otherwise it has no name.
 
-Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `b02a95e5a186f688`.
+Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `a3e41ea991c4adf4`.
 
 | Column | Type | Null allowed | Kind | Description |
 |---|---|---|---|---|
 | `group` | int32 | no | predicted | The protein's group on the map: a Louvain community of the embeddings' nearest-neighbour graph, numbered from 0 by size, largest first. |
 | `size` | int32 | no | pipeline | How many proteins in this release are in the group. |
-| `centre_x` | float32 | no | predicted | Mean x of the group's members. |
-| `centre_y` | float32 | no | predicted | Mean y of the group's members. |
+| `place_accession` | string | no | pipeline | The member the group's name stands on: the one with the most of its own group among the placed proteins nearest to it (the rule is in forge.atlas.places). |
+| `place_x` | float32 | no | predicted | That member's x on the map. |
+| `place_y` | float32 | no | predicted | That member's y on the map. |
+| `place_nearest` | int32 | no | pipeline | How many placed proteins nearest to that member were looked at, itself included: 25, or all of them on a smaller map. |
+| `place_own` | int32 | no | pipeline | How many of those belong to the group. |
 | `label` | string | yes | pipeline | The group's name as a reader sees it: its most significant over-represented annotation that is not a broad term and does not describe another group better. Null when no annotation qualifies. |
 | `label_term_id` | string | yes | identifier | Identifier of the name's term: a keyword id, a GO id, or family: and the family name. Null with the name. |
 | `label_source` | string | yes | pipeline | Where the name's term comes from: family, keyword or go. Null with the name. |
@@ -406,6 +439,19 @@ Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fing
 | `q_value` | float64 | no | pipeline | Benjamini-Hochberg q-value over every test in the release. |
 | `significant` | bool | no | pipeline | True when q is at most 0.01, fold at least 2 and count at least 3. |
 | `rank` | int32 | yes | pipeline | Rank among the terms that can label the group (significant and carried by at least a fifth of its members), from 1, the most significant. Null otherwise. |
+
+## closest_proteins
+
+The ten proteins whose whole ProtT5 vectors are most similar to each embedded protein's, closest first. The map keeps only about half of them nearby.
+
+Sources: uniprot. Key, and sort order: `accession`, `rank`. Schema fingerprint: `cf5d81fdaa03aae7`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession. |
+| `rank` | int32 | no | predicted | 1 for the closest protein, up to 10. |
+| `closest` | string | no | predicted | The accession of the protein at this rank. |
+| `similarity` | float64 | no | predicted | Cosine similarity of the two vectors, rounded to four decimals; 1 is the same direction. Computed in whole numbers. |
 
 ## structure_coverage
 

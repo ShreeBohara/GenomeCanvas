@@ -7,7 +7,7 @@
         "reported_by": "AlphaFold DB download_metadata.json, UP000005640_9606_HUMAN_v6.tar",
         "reported_records": 23586,
         "sha256": "1de6f3d7df0373be7d49e61cb4a9eb501b0a2216aeec262471812fac9faeeaa6",
-        "url": "https://ftp.ebi.ac.uk/pub/databases/alphafold/latest/UP000005640_9606_HUMAN_v6.tar"
+        "url": "https://ftp.ebi.ac.uk/pub/databases/alphafold/v6/UP000005640_9606_HUMAN_v6.tar"
       },
       "release": "v6",
       "sample": {
@@ -18,7 +18,7 @@
       "source": "alphafold-db"
     },
     "hgnc_complete_set": {
-      "description": "HGNC's complete set of approved human genes, monthly archive of 6 October 2026.",
+      "description": "HGNC's complete set of approved human genes, a monthly archive.",
       "full": {
         "bytes": 16973125,
         "sha256": "8bf6f686e640dbc864a346484626953621b0500d900d26cd085a35c2782d725d",

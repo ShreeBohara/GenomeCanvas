@@ -19,10 +19,11 @@ import numpy as np
 import pytest
 
 from forge.atlas.names import is_broad, name_key, shown_text
+from forge.atlas.places import name_places
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.release import build_atlas_files
 from forge.atlas.stage import GROUPS_STAGE, MAP_ID
-from forge.atlas.tables import GROUPS, PINNED_MAP
+from forge.atlas.tables import GROUP_TERMS, GROUPS, MAP_POSITIONS, PINNED_MAP
 from forge.atlas.terms import Term
 from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
 from forge.pipeline.arrow import Table, build_table, encode_parquet, read_parquet
@@ -101,7 +102,7 @@ def test_the_manifest_names_every_file_with_its_hash(atlas: dict[str, bytes]) ->
 
 
 def _group_name_problems(document: dict[str, object]) -> list[str]:
-    """Read a groups/1 document as an outsider would: by its own rule block only."""
+    """Read a groups/2 document as an outsider would: by its own rule block only."""
     rule = document["rule"]
     assert isinstance(rule, dict)
     broad = {row["term_id"] for row in rule["broad_terms"]}
@@ -139,8 +140,8 @@ def _group_name_problems(document: dict[str, object]) -> list[str]:
 
 def test_the_sample_release_names_its_groups_by_the_rule(atlas: dict[str, bytes]) -> None:
     document = json.loads(_file(atlas, "groups"))
-    assert document["format"] == "groups/1"
-    assert json.loads(atlas["manifest.json"])["files"]["groups"]["format"] == "groups/1"
+    assert document["format"] == "groups/2"
+    assert json.loads(atlas["manifest.json"])["files"]["groups"]["format"] == "groups/2"
     assert _group_name_problems(document) == []
     assert any(g["name"] is not None for g in document["groups"])
 
@@ -152,9 +153,12 @@ def test_the_built_full_release_names_its_groups_by_the_rule() -> None:
     manifest = json.loads((folder / "manifest.json").read_text())
     entry = manifest["files"]["groups"]
     document = json.loads((folder / entry["path"]).read_bytes())
-    assert entry["format"] == document["format"] == "groups/1"
+    assert entry["format"] == document["format"] == "groups/2"
     assert _group_name_problems(document) == []
-    assert len(document["groups"]) == 135
+    # Counted when the map was computed, so it moves with the map and not with this stage.
+    recorded = read_derived().artifact(MAP_ID).provenance["groups"]
+    assert isinstance(recorded, dict)
+    assert len(document["groups"]) == recorded["count"]
 
 
 def _with_name(groups: Table, group: int, term: Term | None) -> Table:
@@ -182,13 +186,14 @@ def test_the_naming_check_refuses_each_way_a_stage_could_break_the_rule(
     # files here. On the whole proteome the check is what stops it.
     check = next(c for c in GROUPS_STAGE.checks if c.name == "groups: names follow the naming rule")
 
-    def problems(groups: Table) -> tuple[str, ...]:
-        outcome = check.run(CheckContext({**sample.tables, GROUPS.name: groups}, {}))
+    groups, terms = sample.tables[GROUPS.name], sample.tables[GROUP_TERMS.name]
+
+    def problems(groups: Table, terms: Table = terms) -> tuple[str, ...]:
+        changed = {GROUPS.name: groups, GROUP_TERMS.name: terms}
+        outcome = check.run(CheckContext({**sample.tables, **changed}, {}))
         return () if outcome.passed else outcome.examples
 
-    groups = sample.tables[GROUPS.name]
     assert problems(groups) == ()
-    terms = sample.tables["group_terms"]
     columns = [terms.column(c) for c in ("group", "rank", "source", "term_id", "term")]
     ranked = [
         (int(str(g)), Term(str(s), str(i), str(t)))
@@ -203,21 +208,167 @@ def test_the_naming_check_refuses_each_way_a_stage_could_break_the_rule(
 
     group, term = next((g, t) for g, t in ranked if is_broad(t))
     broad = problems(_with_name(groups, group, term))
-    assert f"group {group}: {term.name!r} is a broad term" in broad
+    assert f"group {group}: {shown_text(term)[0]!r} is a broad term" in broad
 
-    group, term = next(
-        (g, t)
-        for g, t in ranked
-        if not is_broad(t) and holders.get(name_key(shown_text(t)[0]), g) != g
+    # Whether two groups of the sample rank one term changes with the data, so give one
+    # named group's term to another.
+    low, high = sorted(holders.values())[:2]
+    row, term = next(
+        (i, Term(str(s), str(t), str(name)))
+        for i, (g, rank, s, t, name) in enumerate(zip(*columns, strict=True))
+        if g == low and rank is not None
     )
-    text = shown_text(term)[0]
-    low, high = sorted((group, holders[name_key(text)]))
-    assert f"groups {low} and {high} share {text!r}" in problems(_with_name(groups, group, term))
+    shared = {
+        name: [*terms.column(name), high if name == "group" else terms.column(name)[row]]
+        for name in terms.schema.column_names
+    }
+    both = _with_name(_with_name(groups, low, term), high, term)
+    said = problems(both, build_table(GROUP_TERMS, shared))
+    assert f"groups {low} and {high} share {shown_text(term)[0]!r}" in said
 
-    text, group = min(holders.items(), key=lambda item: item[1])
+    group = min(holders.values())
     label = groups.column("label")[groups.column("group").index(group)]
     unnamed = problems(_with_name(groups, group, None))
     assert f"group {group} would rather be {label!r}, which no group is" in unnamed
+
+
+def _with_place(groups: Table, group: int, **changed: object) -> Table:
+    columns = {name: groups.column(name) for name in groups.schema.column_names}
+    row = columns["group"].index(group)
+    for name, value in changed.items():
+        columns[name][row] = value
+    return build_table(GROUPS, columns)
+
+
+def _place_problems(tables: dict[str, Table]) -> tuple[str, ...]:
+    name = "groups: names stand among their own proteins"
+    check = next(c for c in GROUPS_STAGE.checks if c.name == name)
+    outcome = check.run(CheckContext(tables, {}))
+    return () if outcome.passed else outcome.examples
+
+
+def test_a_name_off_its_own_proteins_stops_the_build(sample: BuildResult) -> None:
+    groups, positions = sample.tables[GROUPS.name], sample.tables["map_positions"]
+    assert _place_problems({**sample.tables}) == ()
+    at = {
+        str(a): (x, y, g)
+        for a, x, y, g in zip(
+            *(positions.column(c) for c in ("accession", "x", "y", "group")), strict=True
+        )
+        if g is not None
+    }
+    group = next(
+        int(str(g))
+        for g, size, label in zip(
+            *(groups.column(c) for c in ("group", "size", "label")), strict=True
+        )
+        if label is not None and int(str(size)) > 2
+    )
+    members = [(float(str(x)), float(str(y))) for x, y, g in at.values() if g == group]
+    mean = {
+        "place_x": sum(x for x, _ in members) / len(members),
+        "place_y": sum(y for _, y in members) / len(members),
+    }
+    moved = _place_problems({**sample.tables, GROUPS.name: _with_place(groups, group, **mean)})
+    assert "does not stand on one of its own proteins" in moved[0]
+
+    stranger, (x, y, _) = next((a, p) for a, p in at.items() if p[2] != group)
+    elsewhere = _with_place(groups, group, place_accession=stranger, place_x=x, place_y=y)
+    wrong = _place_problems({**sample.tables, GROUPS.name: elsewhere})
+    assert "does not stand on one of its own proteins" in wrong[0]
+
+    counted = _with_place(groups, group, place_own=25)
+    assert "recorded as 25" in _place_problems({**sample.tables, GROUPS.name: counted})[0]
+
+
+def test_a_large_group_whose_name_is_outnumbered_stops_the_build() -> None:
+    """The sample's groups are too small for this, so a made-up map: 20 dots among 30 others."""
+    accessions = [f"P{i:05d}" for i in range(50)]
+    membership = [0 if i % 5 < 2 else 1 for i in range(50)]
+    line = [float(i) for i in range(50)]
+    count = len(accessions)
+    positions = build_table(
+        MAP_POSITIONS,
+        {
+            "accession": [*accessions],
+            "placed": [True] * count,
+            "x": [*line],
+            "y": [0.0] * count,
+            "group": [*membership],
+            "pinned_vector_sha256": ["0" * 64] * count,
+        },
+    )
+    places = name_places(
+        {a: (x, 0.0) for a, x in zip(accessions, line, strict=True)},
+        dict(zip(accessions, membership, strict=True)),
+    )
+
+    def groups(label: str | None) -> Table:
+        columns: dict[str, list[object]] = {name: [None, None] for name in GROUPS.column_names}
+        columns |= {
+            "group": [0, 1],
+            "size": [20, 30],
+            "label": [label, None],
+            "place_accession": [places[g].accession for g in (0, 1)],
+            "place_x": [places[g].x for g in (0, 1)],
+            "place_y": [places[g].y for g in (0, 1)],
+            "place_nearest": [25, 25],
+            "place_own": [places[g].own for g in (0, 1)],
+        }
+        return build_table(GROUPS, columns)
+
+    found = _place_problems({"groups": groups("Scattered"), "map_positions": positions})
+    assert "only" in found[0]
+    assert "of the 25 nearest proteins are its own" in found[0]
+    # Without a name nothing is written on the map, so nothing misleads.
+    assert _place_problems({"groups": groups(None), "map_positions": positions}) == ()
+
+
+def test_the_other_names_file_holds_each_proteins_own_names_in_row_order(
+    sample: BuildResult, atlas: dict[str, bytes]
+) -> None:
+    document = json.loads(_file(atlas, "other-names"))
+    assert document["format"] == "other-names/1"
+    assert document["kind"] == "curated"
+    rows = [r["accession"] for r in json.loads(_file(atlas, "proteins"))["rows"]]
+    assert len(document["names"]) == len(rows)
+    bits = {s["id"]: s["bit"] for s in document["sources"]}
+    ledger = json.loads(atlas["manifest.json"])["sources"]
+    assert all(s["source"] in ledger for s in document["sources"])
+    table = sample.tables["other_names"]
+    recorded: dict[str, list[object]] = {a: [] for a in rows}
+    for a, name, given in zip(
+        *(table.column(c) for c in ("accession", "name", "given_by")), strict=True
+    ):
+        assert isinstance(given, list)
+        recorded[str(a)] += [name, sum(bits[str(s)] for s in given)]
+    assert document["names"] == [recorded[a] for a in rows]
+    tp53 = document["names"][rows.index("P04637")]
+    assert tp53[tp53.index("P53") + 1] == bits["uniprot_gene"] + bits["hgnc_alias"]
+
+
+def test_the_closest_file_holds_each_proteins_own_ten_in_row_order(
+    sample: BuildResult, atlas: dict[str, bytes]
+) -> None:
+    rows = [r["accession"] for r in json.loads(_file(atlas, "proteins"))["rows"]]
+    unplaced = {u["accession"] for u in json.loads(_file(atlas, "unplaced"))["rows"]}
+    pack = _file(atlas, "closest-pack")
+    assert len(pack) == 60 * len(rows)
+    table = sample.tables["closest_proteins"]
+    listed: dict[str, list[tuple[object, int]]] = {a: [] for a in rows}
+    for a, other, similarity in zip(
+        *(table.column(c) for c in ("accession", "closest", "similarity")), strict=True
+    ):
+        assert isinstance(similarity, float)
+        listed[str(a)].append((other, round(similarity * 10_000)))
+    for row, accession in enumerate(rows):
+        slots = struct.unpack_from("<10I10h", pack, 60 * row)
+        if accession in unplaced:
+            assert slots == (0xFFFFFFFF,) * 10 + (0,) * 10
+        else:
+            assert [(rows[r], s) for r, s in zip(slots[:10], slots[10:], strict=True)] == (
+                listed[accession]
+            )
 
 
 def test_every_file_is_servable_and_every_data_file_is_hashed(atlas: dict[str, bytes]) -> None:
@@ -329,7 +480,7 @@ def test_a_layout_pinned_to_other_downloads_stops_the_build(tmp_path: Path) -> N
     (root / "derived.lock.json").write_text(
         format_derived(DerivedLock({**derived.artifacts, MAP_ID: stale}))
     )
-    with pytest.raises(BuildError, match="compute it again"):
+    with pytest.raises(BuildError, match="run: python -m forge derive map"):
         _build(tmp_path / "cache", root=root)
 
 

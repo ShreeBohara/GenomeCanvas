@@ -7,6 +7,7 @@ import tarfile
 import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
+from os import SEEK_CUR
 from typing import BinaryIO
 
 MEMBER = re.compile(r"AF-([A-Z0-9]{6,10})-F([1-9][0-9]{0,3})-model_v(6)\.(cif|pdb)\.gz")
@@ -32,6 +33,19 @@ def parse_member_name(name: str) -> MemberName:
     if match is None:
         raise ValueError(f"unexpected archive name {name!r}")
     return MemberName(match[1], int(match[2]), int(match[3]), match[4])
+
+
+def held_accessions(stream: BinaryIO) -> set[str]:
+    """Every protein the archive has a model of, from the names alone, skipping the models.
+
+    For a file whose hash the lock has already vouched for; `members` checks the tar itself.
+    """
+    held: set[str] = set()
+    while (header := stream.read(BLOCK)) != bytes(BLOCK):
+        info = tarfile.TarInfo.frombuf(header, "ascii", "strict")
+        held.add(parse_member_name(info.name).accession)
+        stream.seek(info.size + (-info.size) % BLOCK, SEEK_CUR)
+    return held
 
 
 def gunzip(data: bytes) -> bytes:

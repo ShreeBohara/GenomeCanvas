@@ -5,7 +5,7 @@ export const GZIP_TRANSFER = {
 } as const;
 
 // Smaller objects save too little to justify a second R2 object.
-const LARGE_ATLAS_JSON = /^(proteins|groups|unplaced)\.[0-9a-f]{16}\.json$/;
+const LARGE_ATLAS_JSON = /^(proteins|groups|unplaced|other-names)\.[0-9a-f]{16}\.json$/;
 const POINT_MAP = /^points\.[0-9a-f]{16}\.bin$/;
 const MIN_GZIP_BYTES = 64 * 1024;
 

@@ -6,7 +6,7 @@
     python -m forge sample select
     python -m forge sample cut
     python -m forge dictionary [--check]
-    python -m forge derive projection|map --tables <full table release>
+    python -m forge derive projection|map|supplement
 
 `build` is the pipeline. The sample profile reads only files committed to the
 repository and cannot open a network connection. The full profile downloads
@@ -24,10 +24,15 @@ from pathlib import Path
 from typing import Final
 
 from forge import cli_build, cli_lock, cli_sample, dictionary
-from forge.pipeline.lock import FORGE_ROOT
+from forge.pipeline.fetch import StorageError
+from forge.pipeline.lock import FORGE_ROOT, LockError
+from forge.pipeline.runner import BuildError
 
 REPOSITORY: Final = FORGE_ROOT.parent
 DEFAULT_CACHE: Final = REPOSITORY / "build" / "forge-cache"
+
+
+DERIVED_RESULTS: Final = ("projection", "map", "supplement")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -66,9 +71,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     derive = commands.add_parser(
         "derive", help="compute and pin a derived artifact (needs: uv sync --group analysis)"
     )
-    derive.add_argument("what", choices=("projection", "map"))
-    derive.add_argument("--tables", type=Path, required=True, help="a full table release folder")
+    derive.add_argument("what", choices=DERIVED_RESULTS)
     derive.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
+    derive.add_argument(
+        "--today", type=date.fromisoformat, default=None, help="date for the ledger check"
+    )
 
     docs = commands.add_parser("dictionary", help="write the data dictionary from the schemas")
     docs.add_argument(
@@ -93,9 +100,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "derive":
         from forge import derive as derive_module
 
-        if args.what == "projection":
-            return derive_module.projection(args.tables, args.cache)
-        return derive_module.similarity_map(args.tables, args.cache)
+        commands_by_name = {
+            "projection": derive_module.projection,
+            "map": derive_module.similarity_map,
+            "supplement": derive_module.supplement,
+        }
+        try:
+            code = commands_by_name[args.what](args.cache, args.today or date.today())
+        except (BuildError, LockError, StorageError, OSError) as error:
+            print(f"nothing was pinned: {error}", file=sys.stderr)
+            code = 1
+        print(f"wall time {time.monotonic() - started:.1f} s")
+        return code
     return dictionary.main(check=args.check)
 
 

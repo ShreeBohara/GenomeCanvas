@@ -22,13 +22,15 @@ vectors. Proteins without a position keep their row.
 |---|---|---|
 | `points` | `points/1` | [`points-v1.md`](points-v1.md) |
 | `proteins` | `protein-index/1` | below |
-| `groups` | `groups/1` | [`groups-1.md`](groups-1.md); earlier editions wrote `groups/0`, below |
+| `groups` | `groups/2` | [`groups-2.md`](groups-2.md); earlier editions wrote [`groups/1`](groups-1.md) and `groups/0`, below |
 | `vectors` | `vectors-q8/0` | [`vectors-q8-v0.md`](vectors-q8-v0.md) |
 | `unplaced` | `unplaced/0` | below |
+| `other-names` | `other-names/1` | [`other-names-1.md`](other-names-1.md): the names proteins are also known by, and those of their parts, read when a reader searches |
+| `closest`, `closest-pack` | `closest-directory/1`, `closest-pack/1` | [`closest-1.md`](closest-1.md): each protein's ten closest by its whole vector |
 | `structure-N` | `structure-index/1` | [Model identity, status and range](backbones-1.md) for up to 256 consecutive proteins |
 | `backbones` | `backbones/1` | [Exact C-alpha positions and residue confidence](backbones-1.md) |
 
-These last two entries first appear in editions with structure evidence. A saved edition that predates them still opens with its original evidence.
+`structure-N` and `backbones` first appear in editions with structure evidence, and `other-names` and the `closest` files in editions after it. A saved edition that predates them still opens with its original evidence.
 
 ## manifest.json: `release/1`
 
@@ -53,7 +55,7 @@ These last two entries first appear in editions with structure evidence. A saved
 A reader checks each file's length and SHA-256 before decoding, and refuses a
 file whose `format` is not the one it knows.
 
-The uploader can also store a gzip transport for atlas index, groups and
+The uploader can also store a gzip transport for atlas index, groups, other-names and
 unplaced files at least 64 KiB long if compression makes them smaller. Clients
 that can decompress gzip may request `?encoding=gzip` on the file URL. A
 compressed response has media type `application/gzip`. If that copy has never
@@ -79,7 +81,7 @@ canonical URLs continue to serve the original files and their byte ranges.
 | `category` | string | the colour class id, one of the manifest's `categories` |
 | `annotation_score` | 1–5 or null | UniProt's annotation score: how much is recorded, not how true it is |
 | `length` | integer | residues in the canonical sequence |
-| `group` | integer or null | the protein's group (see [`groups-1.md`](groups-1.md)); null when not placed |
+| `group` | integer or null | the protein's group (see [`groups-2.md`](groups-2.md)); null when not placed |
 
 Changes from `protein-index/0`: adds `annotation_score`, `length` and `group`;
 `gene_symbol` and `name` may be null; `category` is a colour class id.
@@ -87,7 +89,7 @@ Changes from `protein-index/0`: adds `annotation_score`, `length` and `group`;
 ## groups/0
 
 Written by editions before the readable names; a reader still reads it
-(decision record 15). New editions write [`groups/1`](groups-1.md).
+(decision record 15). New editions write [`groups/2`](groups-2.md).
 
 ```json
 {"format": "groups/0", "rule": {…}, "groups": [

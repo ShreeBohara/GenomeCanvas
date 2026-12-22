@@ -156,9 +156,19 @@ def format_derived(derived: DerivedLock) -> str:
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+# Not the command in an artifact's provenance: that is how it was computed then.
+RECOMPUTE: Final = {
+    "projection": "derive projection",
+    "similarity_map": "derive map",
+    "alphafold_v6_supplement": "derive supplement",
+}
+
+
 def stale_inputs(artifact: DerivedArtifact, lock: Lock) -> list[str]:
     """Every recorded input that is not the download the lock pins now."""
     problems: list[str] = []
+    command = RECOMPUTE.get(artifact.id)
+    remedy = "compute it again" if command is None else f"run: python -m forge {command}"
     for input_id, recorded in sorted(artifact.inputs.items()):
         if input_id not in lock.artifacts:
             problems.append(
@@ -169,8 +179,7 @@ def stale_inputs(artifact: DerivedArtifact, lock: Lock) -> list[str]:
         if pinned != recorded:
             problems.append(
                 f"{artifact.id} was computed from {input_id} with SHA-256 {recorded[:16]}…, "
-                f"but the lock pins {pinned[:16]}…; compute it again with the command in its "
-                "provenance"
+                f"but the lock pins {pinned[:16]}…; {remedy}"
             )
     return problems
 

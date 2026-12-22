@@ -3,9 +3,9 @@
 //
 //   corepack pnpm --filter @genomecanvas/web exec tsx --conditions=source scripts/measure-search.ts
 import { readFileSync } from "node:fs";
-import { createProteinSearch, loadRelease } from "@genomecanvas/query";
+import { createProteinSearch, loadOtherNames, loadRelease } from "@genomecanvas/query";
 
-// Gene symbols, accessions, words and fragments of names, and misses: 60 queries.
+// Gene symbols, accessions, words and fragments of names, everyday names, and misses.
 const QUERIES = [
   "TP53",
   "BRCA1",
@@ -63,6 +63,23 @@ const QUERIES = [
   "ser",
   "a",
   "zz",
+  "her2",
+  "pd-l1",
+  "TNF-α",
+  "p38",
+  "PSA",
+  "beta-actin",
+  "bradykinin",
+  "HSP70",
+  "integrin",
+  "GABA receptor",
+  "collagen IV",
+  "protein kinase A",
+  "LC3B",
+  "TM",
+  "p",
+  "alpha",
+  "mitogen-activated protein kinase p38 alpha",
   "xqzv",
   "nonexistent protein",
   "q9",
@@ -70,12 +87,14 @@ const QUERIES = [
 ];
 
 const dir = new URL("../../../build/release/atlas-full/", import.meta.url);
-const release = await loadRelease("https://local.invalid/release/atlas-full/", {
-  fetch: async (input) =>
+const options = {
+  fetch: async (input: URL | RequestInfo) =>
     new Response(readFileSync(new URL(String(input).split("/").pop() ?? "", dir))),
-});
+};
+const release = await loadRelease("https://local.invalid/release/atlas-full/", options);
+const otherNames = await loadOtherNames(release, options);
 const t0 = performance.now();
-const search = createProteinSearch(release.details.proteins);
+const search = createProteinSearch(release.details.proteins, otherNames);
 const buildMs = performance.now() - t0;
 
 const RUNS = 20;
@@ -87,18 +106,28 @@ for (let r = 0; r < RUNS; r++) {
     times.push(performance.now() - start);
   }
 }
+const slowest = QUERIES.map((query) => {
+  const runs = Array.from({ length: RUNS }, () => {
+    const start = performance.now();
+    search.find(query, 8);
+    return performance.now() - start;
+  });
+  return { query, medianMs: Number(runs.sort((a, b) => a - b)[RUNS / 2]?.toFixed(3)) };
+}).sort((a, b) => b.medianMs - a.medianMs);
 times.sort((a, b) => a - b);
 const at = (p: number) => times[Math.min(times.length - 1, Math.floor(p * times.length))] as number;
 console.log(
   JSON.stringify(
     {
       proteins: release.details.proteins.length,
+      otherNames: otherNames?.names.reduce((sum, list) => sum + list.length / 2, 0) ?? 0,
       queries: QUERIES.length,
       runsEach: RUNS,
       indexBuildMs: Number(buildMs.toFixed(1)),
       medianMs: Number(at(0.5).toFixed(3)),
       p95Ms: Number(at(0.95).toFixed(3)),
       maxMs: Number(at(1).toFixed(3)),
+      slowest: slowest.slice(0, 3),
     },
     null,
     2,

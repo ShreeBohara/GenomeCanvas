@@ -12,14 +12,14 @@ also pins each file here by size and SHA-256.
 | `uniprot_annotation_scores.sample.tsv.gz` | Their annotation scores | UniProt REST API, release 2026_04 |
 | `hgnc_complete_set.sample.tsv.gz` | HGNC rows that name one of the 200 or are cross-referenced by one | HGNC complete set, monthly archive of 2026-10-06 |
 
-To regenerate them after refreshing the lock (both commands read the cached
-full downloads and change nothing else):
-
-```bash
-uv run python -m forge build --profile full --out ../build/tables/full
-uv run python -m forge sample select --release ../build/tables/full
-uv run python -m forge sample cut
-```
+The releases above are those the committed files were cut from; the lock names
+each file's release, and the build stops when a file says otherwise. To cut the
+files again after pinning new downloads, follow
+[`docs/runbooks/uniprot-refresh.md`](../../docs/runbooks/uniprot-refresh.md).
+The command is `uv run python -m forge sample cut`; it reads the cached full
+downloads and changes nothing else. The list of 200 stays as it is unless one
+of them left UniProt; then choose again from a full build with
+`uv run python -m forge sample select --release ../build/tables/full`.
 
 The tabular sources keep the selected entries or rows and use gzip with no timestamp where applicable. For AlphaFold DB the snapshot keeps the fields used by the reader, including every fragment of the selected proteins. Positions and confidence retain the precision of the deposited files. The supplemental snapshots for models retrieved individually live in `forge/derived/`. [Source inventory and regeneration commands](../../docs/build/reports/structure-input.md)
 
