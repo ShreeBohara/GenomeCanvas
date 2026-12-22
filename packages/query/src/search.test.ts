@@ -351,7 +351,12 @@ describe("several words that a name has apart or in another order", () => {
     expect(found("collagen ivo")).toEqual(["COL11A1"]);
     expect(found("kinase protein A")).toEqual(["PRKACA"]);
     expect(found("receptor D")).toEqual(["DRD3"]);
-    expect(found("c-m")).toEqual([]);
+    expect(found("c m")).toEqual([]);
+  });
+
+  it("takes words joined by a hyphen as one name, which nothing here has", () => {
+    expect(found("receptor histamine")).toContain("HRH1");
+    expect(found("receptor-histamine")).toEqual([]);
   });
 });
 

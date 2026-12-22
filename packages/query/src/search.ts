@@ -49,12 +49,13 @@ import type { ProteinRecord } from "./proteins.js";
  * collagen; "Collagenase 3" and "Collagen and calcium-binding EGF domain-containing
  * protein 1" are not, though they begin the same way.
  *
- * Ranks 22 to 27 are for two words or more, which must all be in one name, in any
- * order, and one of them must have three characters. Two names that share the words
- * between them are no match. A word of one or two letters is the start of too many
- * others to count as one, so it has to stand alone or before a number: the "a" of
- * "protein kinase A" is not "activated", and "D" is in "D3". A number is never the
- * start of a longer number.
+ * Ranks 22 to 27 are for words typed with a space between them, which must all be in
+ * one name, in any order, and one of them must have three characters. "alpha-SMA" is
+ * one word to who types it, and SGTA, "Small glutamine-rich ... protein alpha", is not
+ * what they mean. Two names that share the words between them are no match. A word of
+ * one or two letters is the start of too many others to count as one, so it has to
+ * stand alone or before a number: the "a" of "protein kinase A" is not "activated",
+ * and "D" is in "D3". A number is never the start of a longer number.
  *
  * A part's name comes after every name that is the protein's own and as
  * close, and after the symbols that start with the query. Retroviral proteins
@@ -211,7 +212,8 @@ interface Scattered {
   readonly started: RegExp;
 }
 
-function scatteredOf(word: string): Scattered | null {
+function scatteredOf(q: string, word: string): Scattered | null {
+  if (!q.includes(" ")) return null;
   const each = [...new Set(word.trim().split(" "))].sort((a, b) => b.length - a.length);
   if (each.length < 2 || (each[0] as string).length < 3) return null;
   // A line of the text is one name, so what looks ahead from its start stays in that name.
@@ -491,7 +493,7 @@ export function createProteinSearch(
         q,
         plain,
         look,
-        scattered: scatteredOf(look.word),
+        scattered: scatteredOf(q, look.word),
         member: memberOf(plain),
         built: builtOn(plain),
       };
