@@ -52,3 +52,9 @@ dependency updates are on from the start.
   `main`; `preview.yml` uploads a version of the staging Worker per pull request
   with its own alias. Both look for the Cloudflare secrets first and are skipped,
   not failed, while there are none.
+
+## Amendment, 2026-12-21: publishing by hand
+
+[Decision 19](0019-publishing-by-hand.md) replaces the Delivery point above and
+the previews per pull request. Deploys start by hand, one commit at a time, and
+there is no preview workflow.
