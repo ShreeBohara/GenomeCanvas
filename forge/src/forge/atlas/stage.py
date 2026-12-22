@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from typing import Final
 
 from forge.atlas import classes, embeddings, families
@@ -10,6 +11,7 @@ from forge.atlas.groups import TermTest, ranked_significant, term_tests
 from forge.atlas.keyword_list import ARTIFACT as KEYWORD_ARTIFACT
 from forge.atlas.keyword_list import KEYWORD_LIST, keyword_table, read_keyword_list
 from forge.atlas.names import BROAD_TERMS, REWORDINGS, WORDINGS, GroupName, name_groups, unstable
+from forge.atlas.places import GRID, MAJORITY, NEAREST, name_places
 from forge.atlas.projection import COMPONENTS, compact_vectors, read_projection
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.tables import (
@@ -568,20 +570,21 @@ def _run_groups(inputs: StageInputs) -> StageOutput:
         )
         if x is not None and y is not None
     }
-    members: dict[int, list[str]] = {}
-    for accession, group in sorted(membership.items()):
-        members.setdefault(group, []).append(accession)
-    group_ids = sorted(members)
+    sizes = Counter(membership.values())
+    places = name_places(xy, membership)
+    group_ids = sorted(sizes)
     columns: dict[str, list[object]] = {n: [] for n in GROUPS.column_names}
     for group in group_ids:
         name = names.get(group)
         label = name.test.term if name else None
-        sx = sum(xy[a][0] for a in members[group])
-        sy = sum(xy[a][1] for a in members[group])
+        place = places[group]
         columns["group"].append(group)
-        columns["size"].append(len(members[group]))
-        columns["centre_x"].append(sx / len(members[group]))
-        columns["centre_y"].append(sy / len(members[group]))
+        columns["size"].append(sizes[group])
+        columns["place_accession"].append(place.accession)
+        columns["place_x"].append(place.x)
+        columns["place_y"].append(place.y)
+        columns["place_nearest"].append(place.nearest)
+        columns["place_own"].append(place.own)
         columns["label"].append(name.text if name else None)
         columns["label_term_id"].append(label.term_id if label else None)
         columns["label_source"].append(label.source if label else None)
@@ -698,6 +701,57 @@ def _names_follow_the_rule(context: CheckContext) -> CheckOutcome:
     )
 
 
+def _names_stand_among_their_own(context: CheckContext) -> CheckOutcome:
+    """Count again what lies around each name, in SQL and from the positions alone."""
+    tables = {"g": context.table("groups"), "p": context.table("map_positions")}
+    rows = sql.rows(
+        tables,
+        f"""
+        with dots as (
+            select accession, "group" as own_group, x, y,
+                   floor(x::double * {GRID} + 0.5) as gx, floor(y::double * {GRID} + 0.5) as gy
+            from p where placed
+        ), places as (
+            select "group", label, size, place_accession, place_x, place_y, place_own,
+                   floor(place_x::double * {GRID} + 0.5) as gx,
+                   floor(place_y::double * {GRID} + 0.5) as gy
+            from g
+        ), near as (
+            select places."group", dots.own_group,
+                   row_number() over (
+                       partition by places."group"
+                       order by (dots.gx - places.gx) ** 2 + (dots.gy - places.gy) ** 2, accession
+                   ) as nth
+            from places cross join dots
+        ), counted as (
+            select "group", count(*) filter (own_group = "group") as own
+            from near where nth <= {NEAREST} group by "group"
+        )
+        select places."group", label, size, own, place_own,
+               coalesce(dots.own_group = places."group" and dots.x = place_x and dots.y = place_y,
+                        false)
+        from places join counted using ("group")
+        left join dots on dots.accession = place_accession
+        order by places."group"
+        """,
+    )
+    problems: list[str] = []
+    for group, label, size, own, recorded, on_member in rows:
+        name = f"group {group}" if label is None else f"{label!r} (group {group})"
+        if not on_member:
+            problems.append(f"{name} does not stand on one of its own proteins")
+        elif own != recorded:
+            problems.append(f"{name}: {own} of the nearest are its own, recorded as {recorded}")
+        elif label is not None and int(str(size)) >= MAJORITY > int(str(own)):
+            problems.append(f"{name}: only {own} of the {NEAREST} nearest proteins are its own")
+    if problems:
+        return failing(f"{len(problems)} name(s) not among their own proteins", problems)
+    return passing(
+        f"every name stands on a protein of its group, and in groups of {MAJORITY} or more at "
+        f"least {MAJORITY} of the {NEAREST} proteins nearest to it are the group's own"
+    )
+
+
 def _naming_tables_name_real_terms(context: CheckContext) -> CheckOutcome:
     spelled = {
         str(k): str(n)
@@ -752,7 +806,7 @@ def _q_values_are_benjamini_hochberg(context: CheckContext) -> CheckOutcome:
 
 GROUPS_STAGE: Final = Stage(
     name="groups",
-    version=2,
+    version=3,
     sources=("uniprot",),
     artifacts=(),
     inputs=(
@@ -781,6 +835,13 @@ GROUPS_STAGE: Final = Stage(
             "describes better than the group holding it.",
             "error",
             _names_follow_the_rule,
+        ),
+        Check(
+            "groups: names stand among their own proteins",
+            "groups",
+            "A name written over another group's proteins.",
+            "error",
+            _names_stand_among_their_own,
         ),
         Check(
             "groups: the naming rule's terms are the vocabularies'",

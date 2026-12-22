@@ -371,14 +371,17 @@ Sources: uniprot. Key, and sort order: `accession`. Schema fingerprint: `0fa6177
 
 The groups of the map, with their names. A group is named only by an annotation significantly over-represented in it, chosen by the naming rule in forge.atlas.names; otherwise it has no name.
 
-Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `b02a95e5a186f688`.
+Sources: uniprot. Key, and sort order: `group`. Schema fingerprint: `a3e41ea991c4adf4`.
 
 | Column | Type | Null allowed | Kind | Description |
 |---|---|---|---|---|
 | `group` | int32 | no | predicted | The protein's group on the map: a Louvain community of the embeddings' nearest-neighbour graph, numbered from 0 by size, largest first. |
 | `size` | int32 | no | pipeline | How many proteins in this release are in the group. |
-| `centre_x` | float32 | no | predicted | Mean x of the group's members. |
-| `centre_y` | float32 | no | predicted | Mean y of the group's members. |
+| `place_accession` | string | no | pipeline | The member the group's name stands on: the one with the most of its own group among the placed proteins nearest to it (the rule is in forge.atlas.places). |
+| `place_x` | float32 | no | predicted | That member's x on the map. |
+| `place_y` | float32 | no | predicted | That member's y on the map. |
+| `place_nearest` | int32 | no | pipeline | How many placed proteins nearest to that member were looked at, itself included: 25, or all of them on a smaller map. |
+| `place_own` | int32 | no | pipeline | How many of those belong to the group. |
 | `label` | string | yes | pipeline | The group's name as a reader sees it: its most significant over-represented annotation that is not a broad term and does not describe another group better. Null when no annotation qualifies. |
 | `label_term_id` | string | yes | identifier | Identifier of the name's term: a keyword id, a GO id, or family: and the family name. Null with the name. |
 | `label_source` | string | yes | pipeline | Where the name's term comes from: family, keyword or go. Null with the name. |

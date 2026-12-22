@@ -168,12 +168,22 @@ GROUPS: Final = TableSchema(
         _GROUP,
         Column("size", "int32", "How many proteins in this release are in the group.", "pipeline"),
         Column(
-            "centre_x",
-            "float32",
-            "Mean x of the group's members.",
-            "predicted",
+            "place_accession",
+            "string",
+            "The member the group's name stands on: the one with the most of its own group among "
+            "the placed proteins nearest to it (the rule is in forge.atlas.places).",
+            "pipeline",
         ),
-        Column("centre_y", "float32", "Mean y of the group's members.", "predicted"),
+        Column("place_x", "float32", "That member's x on the map.", "predicted"),
+        Column("place_y", "float32", "That member's y on the map.", "predicted"),
+        Column(
+            "place_nearest",
+            "int32",
+            "How many placed proteins nearest to that member were looked at, itself included: 25, "
+            "or all of them on a smaller map.",
+            "pipeline",
+        ),
+        Column("place_own", "int32", "How many of those belong to the group.", "pipeline"),
         Column(
             "label",
             "string",

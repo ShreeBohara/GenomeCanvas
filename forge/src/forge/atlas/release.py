@@ -7,7 +7,7 @@ by accession. Formats are written down in `docs/formats/`.
 
     points        points/1        position and colour class; NaN for no position
     proteins      protein-index/1 accession, gene symbol, name, class, score, length, group
-    groups        groups/1        each group's size, centre, name and the terms behind it
+    groups        groups/2        each group's size, name, where it stands and the terms behind it
     vectors       vectors-q8/0    compact vectors for search; absent rows marked
     unplaced      unplaced/0      every protein with no position, and why
 """
@@ -26,6 +26,7 @@ from forge.atlas import classes
 from forge.atlas.groups import COUNT_MIN, COVERAGE_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
 from forge.atlas.map_shapes import map_shape_files
 from forge.atlas.names import BROAD_TERMS, REWORDINGS, name_key, shown_text
+from forge.atlas.places import NEAREST
 from forge.atlas.projection import COMPONENTS
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.stage import MAP_ID
@@ -45,7 +46,7 @@ from forge.uniprot.reading import curated_files
 
 RELEASE_FORMAT: Final = "release/1"
 INDEX_FORMAT: Final = "protein-index/1"
-GROUPS_FORMAT: Final = "groups/1"
+GROUPS_FORMAT: Final = "groups/2"
 UNPLACED_FORMAT: Final = "unplaced/0"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
@@ -242,10 +243,10 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
     t = result.tables
     groups = sql.rows(
         {"g": t["groups"]},
-        'select "group", size, centre_x, centre_y, label, label_term_id, label_source, '
-        'label_term, label_wording from g order by "group"',
+        'select "group", size, label, label_term_id, label_source, label_term, label_wording, '
+        'place_accession, place_x, place_y, place_nearest, place_own from g order by "group"',
     )
-    named = {name_key(str(row[4])): row[0] for row in groups if row[4] is not None}
+    named = {name_key(str(row[2])): row[0] for row in groups if row[2] is not None}
     terms = sql.rows(
         {"t": t["group_terms"]},
         'select "group", rank, source, term_id, term, count, fold, p_value, q_value from t '
@@ -274,7 +275,6 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
         "format": GROUPS_FORMAT,
         "groups": [
             {
-                "centre": [cx, cy],
                 "group": g,
                 "label": label,
                 "name": None
@@ -287,10 +287,24 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
                     "wording": wording,
                     **evidence[(int(str(g)), str(source), str(term_id))],
                 },
+                "place": {"accession": accession, "at": [x, y], "nearest": nearest, "own": own},
                 "size": size,
                 "terms": listed.get(int(str(g)), []),
             }
-            for g, size, cx, cy, label, term_id, source, term, wording in groups
+            for (
+                g,
+                size,
+                label,
+                term_id,
+                source,
+                term,
+                wording,
+                accession,
+                x,
+                y,
+                nearest,
+                own,
+            ) in groups
         ],
         "rule": {
             "broad_terms": [
@@ -308,6 +322,12 @@ def _groups_document(result: BuildResult) -> dict[str, object]:
                 "group left without one has no name. A name whose first word is all lower "
                 "case is shown with a capital first letter; the rewordings listed here are "
                 "GenomeCanvas's, and each name keeps its term in the vocabulary's words."
+            ),
+            "place": (
+                f"A name stands on the member of its group with the most of the group among the "
+                f"{NEAREST} placed proteins nearest to it, itself included; among equals, on the "
+                "one with the most of the group among as many nearest proteins as the group has "
+                "members, then on the one closest to those, then on the first accession."
             ),
             "q_max": Q_MAX,
             "rewordings": [
