@@ -61,7 +61,7 @@ Slow the page down, not the Mac: Chromium's `Emulation.setCPUThrottlingRate`, as
 
 Yours: `apps/web/playwright.config.ts`, `apps/web/playwright.full.config.ts`, and in `apps/web/e2e/` the files `helpers.ts`, `map-state.ts`, `map-engine.spec.ts`, `commands.spec.ts`, `trail.spec.ts`, `map-shapes.spec.ts` and any other test that needs B or C. For the unit tests, the Vitest settings of `apps/web` and the packages.
 
-The data step (`names-search-updates`) is merged, so no other step is changing the browser tests now.
+The map screen step (`map-screen`) is changing the browser tests, so this step starts once that one is merged. It begins by setting longer waits in `playwright.config.ts`; look at what that leaves of part B, and at the tests as they are then.
 
 ## Not in scope
 

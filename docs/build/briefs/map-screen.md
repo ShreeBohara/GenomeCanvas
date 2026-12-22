@@ -25,7 +25,7 @@ The map is the page:
 4. Decisions 13 (the first command), 15 (retained editions), 17 (backbones on the map) and 18 (the direction). Also the pictures in `docs/build/visuals/interface-direction/` and `docs/build/visuals/interface-before/`. The three prototypes are in `build/design/prototypes/` once you have cloned the build folder (see Constraints); open them in a browser and try them. They are mockups: take their behaviour and look, not their code. The instrument (`a-instrument.html`) is the model for this screen.
 5. Reports: `docs/build/reports/interface-foundation.md`, `region-names.md`, `map-engine.md` and `names-search-updates.md`. They describe what you build on. Formats: `docs/formats/groups-2.md` (region names and where they stand), `closest-1.md` and `other-names-1.md`.
 6. Code: `apps/web/src/atlas-page.tsx`, `atlas-view.tsx`, `focused.tsx`, `find.tsx`, `about.tsx`, `use-view.ts`, `trail-reader.tsx`, and the browser tests in `apps/web/e2e/`.
-7. In `docs/build/STATUS.md`, the rows of "Follow-ups noted during verification" that name the map screen step. Each is yours: fix it, or say in the report why not.
+7. In `docs/build/STATUS.md`, the rows of "Follow-ups noted during verification" that name the map screen step. Each is yours: fix it, or say in the report why not. The same holds for what the "Left open" paragraphs of three records there leave to this step: the interface's foundation, the map engine and the region names.
 
 What an independent review found on 19 December and is still so, to fix:
 - The map takes 56% of a 1440×900 screen and 26% of a phone with a protein selected.
@@ -44,6 +44,8 @@ What an independent review found on 19 December and is still so, to fix:
 - **Region names come from the release**, with the evidence the region-names step put beside them. Nothing names a region in the app's own code.
 
 ## What to build
+
+First, in a commit of its own, **longer waits in the browser tests**: in `playwright.config.ts`, an expectation may wait 20 s and a test may take 120 s. These tests draw the map in software on a computer that is often busy, and slowness has failed eight sound runs in two days, most of them at the default wait of 5 s ([`steady-browser-tests`](steady-browser-tests.md)). A wait ends as soon as its condition holds, so a good run gets no slower. A test you write or change waits for the state a reader ends up in. It never needs a frame from the middle of a short move.
 
 A. **The map owns the page.**
    - It fills the frame, and controls float over it.
@@ -99,16 +101,17 @@ Never:
 - **Ports and data.** Use the ports your starting prompt gives you. Clone the main checkout's ignored build folder with `cp -cR <main checkout>/build ./build`, and never write into the main checkout.
 - **Files.** Leave the protein page's files and stylesheet as they are; its own step comes next. If you need a change in a shared piece from the foundation, make it small, and name it in the report.
 - **Release data.** Nothing in `forge/` changes, so both editions keep their bytes.
+- **This Mac is shared** with other projects. Start a browser suite at a load below about 25 (`sysctl -n vm.loadavg`), run one at a time, and write the load beside every result. No other step is changing the browser tests while you work.
 
 ## Not in scope
 
-The protein page. The loupe, which a later step builds and which replaces "Compare shapes"; leave "Compare shapes" working until then. The walkthrough's content. The engine's internals, apart from wiring. Region names themselves.
+The protein page. The loupe, which a later step builds and which replaces "Compare shapes"; leave "Compare shapes" working until then. The walkthrough's words and steps; its place on the new screen is yours, and it keeps working at both sizes with Previous and Next in reach. The engine's internals, apart from wiring. Region names themselves.
 
 ## Done when
 
 Give the command and the last lines of its output for each.
 
-1. `corepack pnpm check:all` exits 0, with your ports set. The full-edition browser checks pass too (`corepack pnpm e2e:full`, with the full release in your build folder).
+1. `corepack pnpm check:all` exits 0, with your ports set. The full-edition browser checks pass too (`corepack pnpm e2e:full`, with the full release in your build folder). List every browser test that was there before and is now removed or changed, with what covers its behaviour today.
 2. **The map's share of the screen**, from a browser test:
    - at 360×640, 375×812, 768×1024, 1440×900 and 2560×1440;
    - with nothing selected and with p53 selected;
@@ -132,7 +135,11 @@ Give the command and the last lines of its output for each.
 
 ## How to work
 
-Decide and document; do not stop to ask. Look at your own screens at both sizes and in both themes as you go, not only at the end. Work on your own branch in your own worktree. Commit there, never rewrite a commit, and do not push; the lead verifies, merges into `v2` and pushes.
+Decide and document; do not stop to ask. Look at your own screens at both sizes and in both themes as you go, not only at the end.
+
+**Stop once, half way, to show it.** When A to D stand in a first complete version, before you polish them, commit it with its pictures: the first view, p53 selected and a role filtered, at both sizes and in both themes. End your turn with a reply that begins with `HALFWAY`: where the pictures are, what you decided, and what you are not yet happy with. The lead looks, shows the owner and answers in the same chat. Then finish the step.
+
+Work on your own branch in your own worktree. Commit there, never rewrite a commit, and do not push; the lead verifies, merges into `v2` and pushes.
 
 If the step runs long, cut in this order and report `STATUS: PARTIAL`: the command bar's actions (keep its search), then the backbone drawing in the panel. Do not cut the 80% rule, deselection, the link round trip, keyboard use, accessibility or the budgets.
 
