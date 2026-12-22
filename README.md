@@ -10,7 +10,7 @@ own computer: the short version takes [three commands](#run-it-on-your-computer)
 
 ![A map of human proteins drawn as dots, coloured by broad biological role, with names over groups of similar proteins, and a panel explaining the colours](docs/images/map.png)
 
-*The whole map, pictured on 21 December 2026. Positions are computed from
+*The whole map, pictured on 22 December 2026. Positions are computed from
 UniProt's sequence embeddings: they suggest likeness and are not a measurement.*
 
 ## What works today
@@ -19,7 +19,9 @@ UniProt's sequence embeddings: they suggest likeness and are not a measurement.*
   listed with the reason, and can still be searched. Zoom into a neighbourhood
   and, where there is room, dots become simplified outlines of predicted
   structures.
-- **Search** by gene symbol, protein name or accession.
+- **Search** by gene symbol, accession or any other name on record at UniProt
+  or HGNC, the committee that names human genes: HER2 finds ERBB2, and
+  bradykinin finds KNG1, the protein it is cut from.
 - **A page for each protein:** a predicted structure you can rotate, coloured by
   the model's confidence; UniProt's sentence on what the protein does, with its
   evidence, or a statement that there is none (17,361 have one and 3,068 do
@@ -36,8 +38,8 @@ UniProt's sequence embeddings: they suggest likeness and are not a measurement.*
   questions.
 - There are no interaction networks or pathways, and disease is only what
   UniProt's own entry says.
-- Search misses many everyday names: HER2 does not find ERBB2.
-- Some names on the map sit over proteins that belong to another group.
+- Search knows only the names on record: alpha-SMA finds nothing, and EGF
+  receptor lists other proteins but not EGFR.
 - A structure is a prediction of one chain, not an experiment. 214 very long
   proteins are predicted in separate pieces, 46 have no model, and 42 models
   were made from an older sequence; each page says which applies.
@@ -101,12 +103,14 @@ in [`docs/adr/`](docs/adr/README.md).
 | [UniProtKB/Swiss-Prot](https://www.uniprot.org/help/license) 2026_04, CC BY 4.0 | Names, sequences, features, function |
 | [UniProt ProtT5 embeddings](https://www.uniprot.org/help/embeddings) 2026_04, CC BY 4.0 | Positions on the map |
 | [AlphaFold DB](https://alphafold.ebi.ac.uk/download) v6, CC BY 4.0 | Predicted structures |
-| [HGNC](https://www.genenames.org/about/license/) 2026-10-06, CC0 | Gene symbols |
+| [HGNC](https://www.genenames.org/about/license/) 2026-10-06, CC0 | Gene symbols and other names |
 
-Each source's version, licence and required attribution is in
-[`forge/sources.yaml`](forge/sources.yaml), and none is used until its licence
-has been read. [How far to trust the map](docs/data/reading-the-map.md) is
-measured and written down.
+The exact files are pinned in
+[`forge/downloads.lock.json`](forge/downloads.lock.json). Each source's licence
+and required attribution is in [`forge/sources.yaml`](forge/sources.yaml), and
+none is used until its licence has been read.
+[How far to trust the map](docs/data/reading-the-map.md) is measured and written
+down.
 
 ## Licence
 
