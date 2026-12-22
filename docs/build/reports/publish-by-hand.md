@@ -1,6 +1,6 @@
 STATUS: PARTIAL
 Exit criteria: 9 of 10 passed
-Commits: `2be6ccc..5ef36d7` (13) on `claude/publish-by-hand-45d362`, from `ebc1394`, then this report's commit. Nothing is pushed, no pull request was opened or edited, and nothing was started on GitHub.
+Commits: `2be6ccc..23f3618` (16, the first report `20fc0ef` among them) on `claude/publish-by-hand-45d362`, from `ebc1394`, then this report's commit. Nothing is pushed, no pull request was opened or edited, and nothing was started on GitHub.
 
 Adding the two secrets now publishes nothing. A publication is one start of the Deploy workflow that names a commit and an environment, followed by the owner's approval. The setup guide and the README are rewritten.
 
@@ -247,6 +247,33 @@ $
 All three print nothing: the tree is clean, the branch is not on GitHub, and the Deploy workflow has never been started by hand. `git log --oneline ebc1394..HEAD` lists one concern per commit.
 
 `origin/v2` is at `87b8d5a`, behind the commit this branch starts from, so the lead's push carries the work orders too.
+
+## After the lead's check
+
+Three corrections, in `aa82d74` and `23f3618`.
+
+1. **A misplaced token now fails the tests.** The old test read only the steps' `env`. It now lists every place in `deploy.yml` that reads a secret, and expects exactly the token and account ID in the `env` of the three steps that talk to Cloudflare. `secretReferences` in `rules.ts` finds the places, with the same definition of a secret as the rule for all workflows.
+2. **A refusal has to stop the run.** A new test expects no `if` on the deploy job and no `continue-on-error` on the request job or its check step. It also expects no `if` on the check step: a skipped check would let the deploy job start.
+3. **The guide dates the approved commit 2 December.**
+
+Each change to `deploy.yml` below was made alone, run with `vitest run scripts/publishing`, and undone.
+
+| Change | Result | Failing test |
+|---|---|---|
+| Token in the deploy job's `env` | 1 failed of 41 | gives the token only to the steps that talk to Cloudflare |
+| Token in the workflow's `env` | 1 failed | the same |
+| Token in the request job's `env` | 2 failed | the same, and checks the request first |
+| Token in another step's `env` | 1 failed | gives the token only to the steps… |
+| Token in another step's `with` | 1 failed | the same |
+| Token in another step's `run` | 2 failed | the same, and publishes nothing unless a person starts it |
+| `if: always()` on the deploy job | 1 failed | lets a refusal stop the run |
+| `continue-on-error` on the request job | 1 failed | the same |
+| `continue-on-error` on the check step | 1 failed | the same |
+| `if: false` on the check step | 1 failed | the same |
+
+Restored: `41 passed`. Biome on `apps/web/scripts/publishing` and `tsc -p tsconfig.node.json --noEmit` exit 0. As asked, no `check`, build or browser test was run again.
+
+Still not caught: one of the three steps could copy the token into `$GITHUB_ENV`, which would hand it to later steps without naming a secret anywhere new.
 
 ## What was built
 
