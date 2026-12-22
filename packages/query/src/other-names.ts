@@ -10,14 +10,19 @@ export interface OtherNameSource {
   readonly id: string;
   /** What a reader sees beside a name this source gives: "HGNC alias". */
   readonly label: string;
+  /**
+   * What its names are for: the whole protein, or only a part of it, such as a
+   * peptide it is cut into. KNG1 contains bradykinin and is not called that.
+   */
+  readonly of: "protein" | "part";
 }
 
-/** The names proteins are known by besides their symbol and recommended name. */
+/** The names proteins, and parts of them, are known by besides symbol and recommended name. */
 export interface OtherNames {
   /**
    * Per row of the release: a name, the sum of the `bit`s of the sources that
    * give it, the next name and its sum, and so on. Kept flat, as in the file,
-   * because there are about 95,000 names.
+   * because there are about 98,000 names.
    */
   readonly names: readonly (readonly (string | number)[])[];
   readonly sources: readonly OtherNameSource[];
@@ -39,10 +44,14 @@ function parseSources(value: unknown): OtherNameSource[] {
     const source = item as Record<string, unknown>;
     // One bit each, in order, so that a sum names its sources in one way only.
     if (source.bit !== 2 ** i) invalid(`sources[${i}].bit is not ${2 ** i}`);
+    if (source.of !== "protein" && source.of !== "part") {
+      invalid(`sources[${i}].of is neither protein nor part`);
+    }
     return {
       bit: 2 ** i,
       id: text(source.id, `sources[${i}].id`),
       label: text(source.label, `sources[${i}].label`),
+      of: source.of,
     };
   });
 }

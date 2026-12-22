@@ -46,6 +46,11 @@ describe("parseOtherNames", () => {
     ["a source nobody lists", (d) => ((d.names as unknown[])[0] = ["P53", 32]), "known source"],
     ["a blank name", (d) => ((d.names as unknown[])[0] = [" ", 1]), "blank"],
     ["sources out of order", (d) => (d.sources as unknown[]).reverse(), "bit"],
+    [
+      "a source that does not say what its names are for",
+      (d) => delete (d.sources as Json[])[1]?.of,
+      "sources[1].of",
+    ],
     ["a source without a label", (d) => delete (d.sources as Json[])[1]?.label, "label"],
   ])("refuses %s", (_, change, detail) => {
     expect(refusal(change)).toContain(detail);

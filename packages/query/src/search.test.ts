@@ -1,6 +1,7 @@
 import type { UniProtAccession } from "@genomecanvas/protocol";
 import { describe, expect, it } from "vitest";
 import { formatProbability } from "./format.js";
+import type { OtherNameSource } from "./other-names.js";
 import type { ProteinRecord } from "./proteins.js";
 import { createProteinSearch } from "./search.js";
 
@@ -43,7 +44,9 @@ describe("createProteinSearch", () => {
     ];
     const find = createProteinSearch(records).find;
     expect(find("TP5").rows).toEqual([1, 0]);
-    expect(find("tumor").rows).toEqual([1, 0]);
+    expect(find("p53").rows).toEqual([1, 0]);
+    // Not between ranks: the longer symbol's name begins with the word.
+    expect(find("tumor").rows).toEqual([0, 1]);
     expect(find("TP53I11").rows).toEqual([0]);
   });
 
@@ -79,12 +82,14 @@ describe("createProteinSearch", () => {
 });
 
 describe("createProteinSearch with other names", () => {
-  const SOURCES = [
-    { bit: 1, id: "uniprot_gene", label: "UniProt gene name" },
-    { bit: 2, id: "uniprot_protein", label: "UniProt protein name" },
-    { bit: 4, id: "hgnc_symbol", label: "HGNC approved symbol" },
-    { bit: 8, id: "hgnc_alias", label: "HGNC alias" },
-    { bit: 16, id: "hgnc_previous", label: "HGNC previous symbol" },
+  const SOURCES: OtherNameSource[] = [
+    { bit: 1, id: "uniprot_gene", label: "UniProt gene name", of: "protein" },
+    { bit: 2, id: "uniprot_protein", label: "UniProt protein name", of: "protein" },
+    { bit: 4, id: "hgnc_symbol", label: "HGNC approved symbol", of: "protein" },
+    { bit: 8, id: "hgnc_alias", label: "HGNC alias", of: "protein" },
+    { bit: 16, id: "hgnc_previous", label: "HGNC previous symbol", of: "protein" },
+    { bit: 32, id: "uniprot_cut_product", label: "UniProt cut product", of: "part" },
+    { bit: 64, id: "uniprot_included_domain", label: "UniProt included domain", of: "part" },
   ];
   // Names and sources as the pinned UniProt and HGNC files give them, a few per protein.
   const RECORDS: [ProteinRecord, (string | number)[]][] = [
@@ -123,7 +128,9 @@ describe("createProteinSearch with other names", () => {
   it("finds a protein by another name and says which, and who gives it", () => {
     const found = search.find("her2");
     expect(found.rows.map((r) => records[r]?.geneSymbol)).toEqual(["ERBB2"]);
-    expect(found.foundBy).toEqual([{ name: "HER2", sources: ["UniProt gene name", "HGNC alias"] }]);
+    expect(found.foundBy).toEqual([
+      { name: "HER2", sources: ["UniProt gene name", "HGNC alias"], of: "protein" },
+    ]);
   });
 
   it("says nothing of other names when the protein's own symbol or name matched", () => {
@@ -159,6 +166,123 @@ describe("createProteinSearch with other names", () => {
     expect(without.find("HER2")).toEqual({ rows: [], foundBy: [], total: 0 });
     for (const q of ["erbb2", "P04626", "Tumor necrosis factor"])
       expect(without.find(q).rows).toEqual(search.find(q).rows);
+  });
+
+  describe("the names of parts", () => {
+    // As UniProt gives them: KNG1 is cut to give bradykinin, CAD includes three enzymes, and
+    // the last is a protein of a retrovirus in the genome.
+    const PARTS: [ProteinRecord, (string | number)[]][] = [
+      [protein("P01042", "KNG1", "Kininogen-1"), ["BDK", 9, "Bradykinin", 32, "Kallidin I", 32]],
+      [protein("P01019", "AGT", "Angiotensinogen"), ["Serpin A8", 2, "Angiotensin-2", 32]],
+      [protein("P12821", "ACE", "Angiotensin-converting enzyme"), ["DCP1", 9]],
+      [protein("P30411", "BDKRB2", "B2 bradykinin receptor"), ["BK-2 receptor", 2]],
+      [protein("P27708", "CAD", "Multifunctional protein CAD"), ["Dihydroorotase", 64]],
+      [protein("P07204", "THBD", "Thrombomodulin"), ["TM", 10, "CD141", 10]],
+      [protein("P60508", "ERVFRD-1", "Syncytin-2"), ["Transmembrane protein", 32, "TM", 32]],
+      [protein("Q9UHN6", "TMEM2", "Cell surface hyaluronidase"), []],
+      [protein("P01275", "GCG", "Pro-glucagon"), ["GLP-1", 40, "GLP-1(7-37)", 32]],
+      [protein("P0C6A0", "ZGLP1", "GATA-type zinc finger protein 1"), ["GLP-1", 10]],
+    ];
+    const held = PARTS.map(([p]) => p);
+    const { find } = createProteinSearch(held, {
+      names: PARTS.map(([, n]) => n),
+      sources: SOURCES,
+    });
+    const found = (q: string) => find(q).rows.map((r) => held[r]?.geneSymbol);
+
+    it("finds the protein that holds the part first, and says the name is a part's", () => {
+      expect(found("bradykinin")).toEqual(["KNG1", "BDKRB2"]);
+      expect(find("bradykinin").foundBy).toEqual([
+        { name: "Bradykinin", sources: ["UniProt cut product"], of: "part" },
+        null,
+      ]);
+      expect(find("dihydroorotase").foundBy).toEqual([
+        { name: "Dihydroorotase", sources: ["UniProt included domain"], of: "part" },
+      ]);
+      expect(found("angiotensin")).toEqual(["AGT", "ACE"]);
+    });
+
+    it("keeps a part's name below the same name of a protein and symbols that start so", () => {
+      expect(found("TM")).toEqual(["THBD", "TMEM2", "ERVFRD-1"]);
+    });
+
+    it("credits a name that the protein and its part share to the protein's own sources", () => {
+      expect(find("GLP-1").foundBy[0]).toEqual({
+        name: "GLP-1",
+        sources: ["HGNC alias"],
+        of: "protein",
+      });
+      // Both are called GLP-1 by two sources; GCG has more names built on it.
+      expect(found("GLP-1")).toEqual(["GCG", "ZGLP1"]);
+    });
+  });
+
+  it("puts a protein whose symbol is a member of a shared name before the others", () => {
+    const carriers: [ProteinRecord, (string | number)[]][] = [
+      [
+        protein("P63162", "SNRPN", "Small nuclear ribonucleoprotein-associated protein N"),
+        ["SMN", 11, "Sm-N", 2],
+      ],
+      [protein("Q16637", "SMN1", "Survival motor neuron protein"), ["SMN", 1]],
+    ];
+    const { find } = createProteinSearch(
+      carriers.map(([p]) => p),
+      { names: carriers.map(([, n]) => n), sources: SOURCES },
+    );
+    expect(find("SMN").rows).toEqual([1, 0]);
+  });
+});
+
+describe("the order inside a family", () => {
+  const FAMILY = [
+    protein("P42768", "WAS", "Actin nucleation-promoting factor WAS"),
+    protein("P60709", "ACTB", "Actin, cytoplasmic 1"),
+    protein("P68133", "ACTA1", "Actin, alpha skeletal muscle"),
+    protein("P12814", "ACTN1", "Alpha-actinin-1"),
+    protein("P35609", "ACTN2", "Actinin alpha 2"),
+    protein("P0DMV8", "HSPA1A", "Heat shock 70 kDa protein 1A"),
+    protein("Q5R3I4", "TTC38", "Tetratricopeptide repeat protein 38"),
+    protein("P08123", "COL1A2", "Collagen alpha-2(I) chain"),
+    protein("P03956", "MMP1", "Interstitial collagenase"),
+    protein("P02452", "COL1A1", "Collagen alpha-1(I) chain"),
+    protein("P53420", "COL4A4", "Collagen alpha-4(IV) chain"),
+    protein("O43889", "CREB3", "Cyclic AMP-responsive element-binding protein 3"),
+    protein("P16220", "CREB1", "Cyclic AMP-responsive element-binding protein 1"),
+    protein("P14635", "CCNB1", "G2/mitotic-specific cyclin-B1"),
+    protein("P18084", "ITGB5", "Integrin beta-5"),
+    protein("O95965", "ITGBL1", "Integrin beta-like protein 1"),
+    protein("O75578", "ITGA10", "Integrin alpha-10"),
+    protein("O00238", "ILK", "Integrin-linked protein kinase"),
+  ];
+  const { find } = createProteinSearch(FAMILY, {
+    names: FAMILY.map((p) => {
+      if (p.geneSymbol === "HSPA1A") return ["HSP70-1", 2];
+      return p.geneSymbol === "TTC38" ? ["HSP70 cochaperone", 2] : [];
+    }),
+    sources: [
+      { bit: 1, id: "uniprot_gene", label: "UniProt gene name", of: "protein" },
+      { bit: 2, id: "uniprot_protein", label: "UniProt protein name", of: "protein" },
+    ],
+  });
+  const found = (q: string) => find(q).rows.map((r) => FAMILY[r]?.geneSymbol);
+
+  it("puts the members of a family before what only begins with its name", () => {
+    expect(found("actin")).toEqual(["ACTB", "ACTA1", "WAS", "ACTN2", "ACTN1"]);
+    expect(found("collagen")).toEqual(["COL1A1", "COL1A2", "COL4A4", "MMP1"]);
+    // "Integrin beta-like" names something else, however short its symbol.
+    expect(found("integrin")).toEqual(["ITGB5", "ITGA10", "ILK", "ITGBL1"]);
+  });
+
+  it("puts a name that is the query and a number before a name that mentions it", () => {
+    expect(found("HSP70")).toEqual(["HSPA1A", "TTC38"]);
+  });
+
+  it("reads the numbers in symbols of one length as numbers", () => {
+    expect(found("CREB")).toEqual(["CREB1", "CREB3"]);
+  });
+
+  it("finds a word that the record spaces differently", () => {
+    expect(found("cyclinB1")).toEqual(["CCNB1"]);
   });
 });
 
