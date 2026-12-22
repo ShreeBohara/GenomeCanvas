@@ -75,6 +75,12 @@ export function rejectionText(rejection: Rejection): string {
         : `“${rejection.input}” is not a UniProt accession, such as P04637, so nothing is focused.`;
     case "several_entities":
       return `${rejection.count} proteins were named, and a focus takes one, so nothing is focused.`;
+    case "unknown_role":
+      return rejection.input === ""
+        ? "No protein role was named, so every role is shown."
+        : `“${rejection.input}” is not a protein role in this release, so every role is shown.`;
+    case "no_role_named":
+      return "No protein role was named, so every role is shown.";
     case "not_a_command":
     case "unknown_type":
       return "That request does not name a protein, so nothing is focused.";

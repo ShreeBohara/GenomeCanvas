@@ -1,8 +1,12 @@
 export type {
   Catalogue,
+  ClearFilterCommand,
+  ClearFocusCommand,
   Command,
   CompareShapesCommand,
+  FilterRolesCommand,
   FocusCommand,
+  HighlightRoleCommand,
   Rejection,
   Validation,
   ViewState,

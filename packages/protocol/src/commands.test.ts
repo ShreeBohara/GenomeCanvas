@@ -75,9 +75,9 @@ describe("validateCommand", () => {
 describe("reduce and dispatch", () => {
   it("focuses the entity, and returns the same state when nothing changes", () => {
     const focused = reduce(INITIAL_VIEW, { type: "focus", entity: TP53 });
-    expect(focused).toEqual({ focus: "P04637" });
+    expect(focused).toEqual({ focus: "P04637", roles: [] });
     expect(reduce(focused, { type: "focus", entity: TP53 })).toBe(focused);
-    expect(INITIAL_VIEW).toEqual({ focus: null });
+    expect(INITIAL_VIEW).toEqual({ focus: null, roles: [] });
   });
 
   it("applies nothing when a command is rejected, and returns the rejection", () => {
@@ -93,7 +93,7 @@ describe("reduce and dispatch", () => {
   it("applies a valid command, a protein without a position included", () => {
     const result = dispatch(INITIAL_VIEW, { type: "focus", entity: "Q8WZ42" }, RELEASE);
     expect(result.validation.ok).toBe(true);
-    expect(result.state).toEqual({ focus: "Q8WZ42" });
+    expect(result.state).toEqual({ focus: "Q8WZ42", roles: [] });
   });
 });
 
@@ -116,5 +116,50 @@ describe("compare-shapes", () => {
       ok: false,
       rejection: { code: "no_map_position" },
     });
+  });
+});
+
+describe("clear-focus", () => {
+  it("lets go of the protein and keeps the filter", () => {
+    const state = { focus: TP53, roles: ["enzyme"] };
+    expect(dispatch(state, { type: "clear-focus" }, RELEASE).state).toEqual({
+      focus: null,
+      roles: ["enzyme"],
+    });
+    expect(reduce(INITIAL_VIEW, { type: "clear-focus" })).toBe(INITIAL_VIEW);
+  });
+});
+
+describe("roles", () => {
+  const catalogue: Catalogue = { ...RELEASE, roles: ["receptor", "immune", "enzyme"] };
+  const filter = (roles: unknown) => validateCommand({ type: "filter-roles", roles }, catalogue);
+
+  it("filters to roles in the release's order, each once, and clears", () => {
+    const { state } = dispatch(
+      { focus: TP53, roles: [] },
+      { type: "filter-roles", roles: ["enzyme", "receptor", "enzyme"] },
+      catalogue,
+    );
+    expect(state).toEqual({ focus: TP53, roles: ["receptor", "enzyme"] });
+    expect(reduce(state, { type: "filter-roles", roles: ["receptor", "enzyme"] })).toBe(state);
+    expect(reduce(state, { type: "clear-filter" })).toEqual({ focus: TP53, roles: [] });
+  });
+
+  it("refuses the whole filter when one role is not the release's", () => {
+    expect(filter(["enzyme", "kinase"])).toEqual({
+      ok: false,
+      rejection: { code: "unknown_role", input: "kinase" },
+    });
+    expect(filter([])).toEqual({ ok: false, rejection: { code: "no_role_named" } });
+    expect(filter("enzyme")).toEqual({ ok: false, rejection: { code: "no_role_named" } });
+  });
+
+  it("brings out a role in passing, which changes no view state", () => {
+    const state = { focus: TP53, roles: ["immune"] };
+    const at = (role: unknown) => dispatch(state, { type: "highlight-role", role }, catalogue);
+    expect(at("enzyme").validation.ok).toBe(true);
+    expect(at("enzyme").state).toBe(state);
+    expect(at(null).validation.ok).toBe(true);
+    expect(at("kinase").validation).toMatchObject({ rejection: { code: "unknown_role" } });
   });
 });

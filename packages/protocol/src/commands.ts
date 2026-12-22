@@ -17,14 +17,45 @@ export interface CompareShapesCommand {
   readonly entity: EntityId;
   readonly row: number;
 }
-export type Command = FocusCommand | CompareShapesCommand;
+
+/** Let go of the focused entity. */
+export interface ClearFocusCommand {
+  readonly type: "clear-focus";
+}
+
+/** Bring out the proteins of these roles, in the release's order and each named once. */
+export interface FilterRolesCommand {
+  readonly type: "filter-roles";
+  readonly roles: readonly string[];
+}
+
+/** Show every role alike again. */
+export interface ClearFilterCommand {
+  readonly type: "clear-filter";
+}
+
+/** Bring out one role while a reader points at it, or none. Passing, so it changes no view state. */
+export interface HighlightRoleCommand {
+  readonly type: "highlight-role";
+  readonly role: string | null;
+}
+
+export type Command =
+  | FocusCommand
+  | CompareShapesCommand
+  | ClearFocusCommand
+  | FilterRolesCommand
+  | ClearFilterCommand
+  | HighlightRoleCommand;
 
 /** What the commands so far control. */
 export interface ViewState {
   readonly focus: EntityId | null;
+  /** The roles brought out; empty when every role is shown alike. */
+  readonly roles: readonly string[];
 }
 
-export const INITIAL_VIEW: ViewState = { focus: null };
+export const INITIAL_VIEW: ViewState = { focus: null, roles: [] };
 
 /**
  * The release a command is checked against. Only the release knows which
@@ -33,6 +64,8 @@ export const INITIAL_VIEW: ViewState = { focus: null };
 export interface Catalogue {
   has(id: EntityId): boolean;
   placedRow?(id: EntityId): number | undefined;
+  /** The ids of the release's roles, in its order. */
+  readonly roles?: readonly string[];
 }
 
 /**
@@ -49,7 +82,9 @@ export type Rejection =
     }
   | { readonly code: "no_map_position"; readonly entity: EntityId }
   | { readonly code: "not_in_release"; readonly entity: EntityId }
-  | { readonly code: "several_entities"; readonly count: number };
+  | { readonly code: "several_entities"; readonly count: number }
+  | { readonly code: "no_role_named" }
+  | { readonly code: "unknown_role"; readonly input: string };
 
 export type Validation =
   | { readonly ok: true; readonly command: Command }
@@ -57,6 +92,21 @@ export type Validation =
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function unknownRole(input: unknown): Validation {
+  const text = typeof input === "string" ? input.slice(0, 64) : "";
+  return { ok: false, rejection: { code: "unknown_role", input: text } };
+}
+
+function validateRoles(input: unknown, known: readonly string[]): Validation {
+  if (!Array.isArray(input) || input.length === 0)
+    return { ok: false, rejection: { code: "no_role_named" } };
+  // One unknown role refuses them all: a filter that quietly lost a role would show something else.
+  const unknown = input.findIndex((role) => !known.includes(role));
+  if (unknown >= 0) return unknownRole(input[unknown]);
+  const roles = known.filter((role) => input.includes(role));
+  return { ok: true, command: { type: "filter-roles", roles } };
 }
 
 /**
@@ -68,8 +118,23 @@ export function validateCommand(input: unknown, catalogue: Catalogue): Validatio
   if (!isObject(input) || typeof input.type !== "string") {
     return { ok: false, rejection: { code: "not_a_command" } };
   }
-  if (input.type !== "focus" && input.type !== "compare-shapes") {
-    return { ok: false, rejection: { code: "unknown_type", type: input.type.slice(0, 64) } };
+  switch (input.type) {
+    case "clear-focus":
+    case "clear-filter":
+      return { ok: true, command: { type: input.type } };
+    case "filter-roles":
+      return validateRoles(input.roles, catalogue.roles ?? []);
+    case "highlight-role": {
+      const { role } = input;
+      if (role === null) return { ok: true, command: { type: "highlight-role", role } };
+      if (typeof role !== "string" || !catalogue.roles?.includes(role)) return unknownRole(role);
+      return { ok: true, command: { type: "highlight-role", role } };
+    }
+    case "focus":
+    case "compare-shapes":
+      break;
+    default:
+      return { ok: false, rejection: { code: "unknown_type", type: input.type.slice(0, 64) } };
   }
   const raw = input.entity;
   // A link with the same key twice (?focus=A&focus=B) names several; a focus takes one.
@@ -104,6 +169,17 @@ export function reduce(state: ViewState, command: Command): ViewState {
     case "compare-shapes":
     case "focus":
       return state.focus === command.entity ? state : { ...state, focus: command.entity };
+    case "clear-focus":
+      return state.focus === null ? state : { ...state, focus: null };
+    case "filter-roles":
+      return state.roles.length === command.roles.length &&
+        state.roles.every((role, i) => role === command.roles[i])
+        ? state
+        : { ...state, roles: command.roles };
+    case "clear-filter":
+      return state.roles.length === 0 ? state : { ...state, roles: [] };
+    case "highlight-role":
+      return state;
   }
 }
 
