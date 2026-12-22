@@ -96,12 +96,12 @@ in [`docs/adr/`](docs/adr/README.md).
 
 ## Where the data comes from
 
-| Source | Used for | Licence |
-|---|---|---|
-| [UniProtKB/Swiss-Prot](https://www.uniprot.org/help/license) 2026_04 | Names, sequences, features, function | CC BY 4.0 |
-| [UniProt ProtT5 embeddings](https://www.uniprot.org/help/embeddings) 2026_04 | Positions on the map | CC BY 4.0 |
-| [AlphaFold DB](https://alphafold.ebi.ac.uk/download) v6 | Predicted structures | CC BY 4.0 |
-| [HGNC](https://www.genenames.org/about/license/) 2026-10-06 | Gene symbols | CC0 |
+| Source and licence | Used for |
+|---|---|
+| [UniProtKB/Swiss-Prot](https://www.uniprot.org/help/license) 2026_04, CC BY 4.0 | Names, sequences, features, function |
+| [UniProt ProtT5 embeddings](https://www.uniprot.org/help/embeddings) 2026_04, CC BY 4.0 | Positions on the map |
+| [AlphaFold DB](https://alphafold.ebi.ac.uk/download) v6, CC BY 4.0 | Predicted structures |
+| [HGNC](https://www.genenames.org/about/license/) 2026-10-06, CC0 | Gene symbols |
 
 Each source's version, licence and required attribution is in
 [`forge/sources.yaml`](forge/sources.yaml), and none is used until its licence
