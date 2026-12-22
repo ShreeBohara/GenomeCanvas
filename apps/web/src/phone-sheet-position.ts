@@ -6,8 +6,8 @@ export type SheetPosition = "peek" | "half" | "full";
 
 export const SHEET_POSITIONS: readonly SheetPosition[] = ["peek", "half", "full"];
 
-/** The peek shows the handle and the sheet's title. */
-const PEEK_PX = 92;
+/** The peek shows the sheet's title over its handle, and keeps the map 80% of a 360 × 640 phone. */
+const PEEK_PX = 80;
 /** Full height leaves the command bar and its gutters in sight above the sheet. */
 const FULL_INSET_PX = 72;
 

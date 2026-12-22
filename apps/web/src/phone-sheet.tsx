@@ -2,6 +2,8 @@
 // at a peek, at half height or at full height. A reader drags its handle,
 // taps it to go up a place, or moves it with the arrow keys, Home and End.
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { IconButton } from "./icon-button.js";
+import { CloseIcon } from "./icons.js";
 import {
   cycledPosition,
   nearestPosition,
@@ -28,10 +30,20 @@ interface PhoneSheetProps {
   readonly title: string;
   readonly position: SheetPosition;
   readonly onPositionChange: (position: SheetPosition) => void;
+  readonly onClose?: (() => void) | undefined;
+  /** What stands at the top in place of the title's words; its heading takes this id. */
+  readonly heading?: ((titleId: string) => ReactNode) | undefined;
   readonly children: ReactNode;
 }
 
-export function PhoneSheet({ title, position, onPositionChange, children }: PhoneSheetProps) {
+export function PhoneSheet({
+  title,
+  position,
+  onPositionChange,
+  onClose,
+  heading,
+  children,
+}: PhoneSheetProps) {
   const sheet = useRef<HTMLElement>(null);
   const draggedLast = useRef(false);
   const [container, setContainer] = useState(0);
@@ -40,7 +52,8 @@ export function PhoneSheet({ title, position, onPositionChange, children }: Phon
   const bodyId = useId();
 
   useEffect(() => {
-    const parent = sheet.current?.parentElement;
+    // What the sheet is laid out in, which need not be its parent.
+    const parent = sheet.current?.offsetParent;
     if (!parent) return;
     const measure = () => setContainer(parent.clientHeight);
     measure();
@@ -58,6 +71,7 @@ export function PhoneSheet({ title, position, onPositionChange, children }: Phon
     <section
       ref={sheet}
       className="phone-sheet"
+      data-cover="sheet"
       aria-labelledby={titleId}
       data-position={position}
       data-dragging={drag !== null}
@@ -122,9 +136,20 @@ export function PhoneSheet({ title, position, onPositionChange, children }: Phon
         }}
         onPointerCancel={() => setDrag(null)}
       />
-      <h2 id={titleId} className="sheet-title">
-        {title}
-      </h2>
+      <div className="sheet-head">
+        {heading ? (
+          heading(titleId)
+        ) : (
+          <h2 id={titleId} className="sheet-title">
+            {title}
+          </h2>
+        )}
+      </div>
+      {onClose ? (
+        <IconButton label={`Close ${title}`} onClick={onClose} className="sheet-close">
+          <CloseIcon />
+        </IconButton>
+      ) : null}
       <div id={bodyId} className="sheet-body" hidden={position === "peek" && drag === null}>
         {children}
       </div>

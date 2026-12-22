@@ -8,13 +8,13 @@ import {
 
 describe("sheetHeight", () => {
   it("rests at a peek, half the container and all but the command bar", () => {
-    expect(sheetHeight("peek", 800)).toBe(92);
+    expect(sheetHeight("peek", 800)).toBe(80);
     expect(sheetHeight("half", 800)).toBe(400);
     expect(sheetHeight("full", 800)).toBe(728);
   });
 
   it("never makes the half taller than full or shorter than the peek in a small container", () => {
-    expect(sheetHeight("half", 150)).toBe(92);
+    expect(sheetHeight("half", 150)).toBe(80);
     expect(sheetHeight("full", 60)).toBe(60);
     expect(sheetHeight("half", 60)).toBe(60);
   });
