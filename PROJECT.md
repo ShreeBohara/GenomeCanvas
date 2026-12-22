@@ -39,7 +39,7 @@ The p53 and titin walkthrough also opens offline as a [single reading file](docs
 
 - **Coverage.** The full edition publishes 24 scientific tables and 91 atlas files including its manifest. The offline sample covers 200 proteins, including 176 placed single-model shapes. Both preserve older edition links and the p53 and titin walkthrough.
 - **Verification and speed.** Mac and Linux matched all 117 full-edition files and 38 sample files. The M3 Pro measured 59.9 fps median at 1440 × 900 in two draw calls, with 47.7–59.5 fps at the slowest 1%. First-map data was 190,291 bytes. All 120 sample and 47 full-edition browser checks passed locally on December 3; the sample has 157 since the interface's foundation, and all pass on GitHub. [Measurements and check results](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). The older slow-4G walkthrough results remain in the November ledger.
-- **Delivery.** The owner approved one public staging deployment of the 200-protein sample at `94ddd34` for a Slack self-DM test. GitHub lists neither required Cloudflare repository secret. The [staging run](https://github.com/ShreeBohara/GenomeCanvas/actions/runs/47038629262) skipped deployment. The BRCA1 preview has been verified locally and still needs a public check.
+- **Delivery.** The owner approved one public staging deployment of the 200-protein sample at `94ddd34` for a Slack self-DM test. Nothing is published yet. Since 2026-12-21 no push publishes: the owner starts the Deploy workflow by hand and approves the run ([decision 19](docs/adr/0019-publishing-by-hand.md)). The BRCA1 preview has been verified locally and still needs a public check.
 
 | Step | What | State |
 |---|---|---|
@@ -50,7 +50,7 @@ The p53 and titin walkthrough also opens offline as a [single reading file](docs
 | 2B | Structures from AlphaFold DB | Protein viewer verified. Full and sample releases match on macOS and Linux, 2026-12-02. |
 | 2C | Knowledge graph: Open Targets, STRING, Reactome | Not started |
 | 2F | Assemble one release; publish the dataset | Not started |
-| — | First public staging deployment | Sample at `94ddd34` approved. Waits for `publish-by-hand` to be merged, then for the GitHub Actions secrets |
+| — | First public staging deployment | Sample at `94ddd34` approved, from before the structures and the function text. Waits for the owner to follow the [setup guide](docs/runbooks/first-deploy.md), and perhaps to approve a newer commit once round one is merged |
 | Atlas reading layout | Responsive map, search and evidence inspector (first slice of Phase 4) | Built and verified, 2026-11-30 |
 | First sourced Trail | Two reviewed proteins, step links, text reading path and release evidence | Built and verified locally on the sample and full atlas, 2026-11-30 |
 | Reader search | Open the intended protein, keep similar results distinguishable, and preserve keyboard or touch selection | Built and verified, 2026-11-30 |
@@ -66,7 +66,7 @@ Each step's work order is in `docs/build/briefs/`, its report in `docs/build/rep
 
 **The way to a first public version, from 2026-12-21.** The owner asked the lead to review the whole project and then to start the first of three rounds. [The review](docs/build/STATUS.md#a-review-of-the-whole-project-2026-12-21) found the foundations sound and four faults in the way of a public version: 30 of the 117 region names stand over other groups' proteins, search misses everyday names such as HER2, the next UniProt release cannot be loaded, and adding the Cloudflare secrets would publish on every push. It also found that the walkthroughs, which are what sets this project apart, had fallen to the end of the queue. The order from here:
 
-1. **Round one, two steps in parallel, started on 2026-12-21.** The data ([`names-search-updates`](docs/build/briefs/names-search-updates.md)): names on their own proteins, search by everyday names, a data update that runs, and the download fix. Delivery and the public page ([`publish-by-hand`](docs/build/briefs/publish-by-hand.md)): nothing is published unless the owner starts it, a setup guide that works, and a README that is true.
+1. **Round one, two steps in parallel, started on 2026-12-21.** The data ([`names-search-updates`](docs/build/briefs/names-search-updates.md)): names on their own proteins, search by everyday names, a data update that runs, and the download fix. Delivery and the public page ([`publish-by-hand`](docs/build/briefs/publish-by-hand.md)), verified and merged the same day ([record](docs/build/STATUS.md#publishing-by-hand-and-the-public-page-2026-12-21)): nothing is published unless the owner starts it, a setup guide that works, and a README that is true.
 2. **Round two, one step after the other,** because they change the same files: `map-screen`, then `protein-page-design`. The lead first brings both work orders up to date with round one.
 3. **Round three: three sourced walkthroughs that open the site, then a public launch.** `walkthrough-biology` is the starting point. Each needs a biologist's review before launch.
 4. **After launch:** the loupe, the lighter engine, and the drug and pathway data (step 2C).
@@ -103,7 +103,7 @@ The original long-range plan, with each phase’s build list, exit criteria and 
 
 | # | Phase | Ships | State |
 |---|---|---|---|
-| 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built. The approved staging test awaits its deployment credentials. |
+| 1 | Foundations | A live skeleton with CI, previews and infrastructure as code | Built. Decision 19 removed the previews. The approved staging test waits for the owner's setup. |
 | 2 | The Forge | The whole human proteome as an open dataset with a DOI | Protein, map and structure data are verified on macOS and Linux. The graph and dataset publication remain open. |
 | 3 | The Atlas engine | Draw available backbones at 60 frames a second | The production map draws verified backbones where neighbours have room. The M3 Pro measurements and limits are in the December 3 ledger. The M1 Air reference remains unmeasured. |
 | 4 | Product and design | The interface people actually use | Redesign under way, 2026-12-19: [decision 18](docs/adr/0018-an-instrument-with-a-loupe.md) and the steps in section 4. Before it: the atlas layout, individual protein pages, shared-link previews and interactive structure view work locally. |
@@ -192,7 +192,7 @@ Move a task up when a worker comes back partial or fails verification twice, and
 
 On December 21 the owner asked the lead to plan and check but not to build: every feature, fix, check or piece of research goes to a chat of its own, with a prompt the lead writes. The owner then had round one started (section 4). On December 19 the owner handed the lead role to Claude, allowed it to use subagents and further sessions, and asked it to plan and carry out the interface phase. The limits above and below still hold: no merge into `main`, no deployment, no account and no purchase without the owner. On December 2 the owner chose the structure viewer. On December 3 the owner prioritised neighbourhood shapes and curated protein pages, independently of reader sessions.
 
-On 2026-12-02 the owner approved one public staging deployment of the 200-protein sample from `v2` commit `94ddd34`. Once the Cloudflare secrets are available, the lead can run that deployment, check the public BRCA1 preview and give the owner the link to send to themselves in Slack.
+On 2026-12-02 the owner approved one public staging deployment of the 200-protein sample from `v2` commit `94ddd34`. The owner starts and approves it, by the [setup guide](docs/runbooks/first-deploy.md); no agent starts or approves a Deploy run. The lead then checks the public BRCA1 preview and gives the owner the link to send to themselves in Slack.
 
 **Not allowed without asking:** merging into `main`, deploying, creating accounts, entering credentials, buying anything, changing repository or machine settings, pushing any branch but `v2`, downloads much larger than the above.
 
@@ -200,7 +200,7 @@ On 2026-12-02 the owner approved one public staging deployment of the 200-protei
 
 | What | Needed for |
 |---|---|
-| **Not before `publish-by-hand` is merged,** because until then the secrets would publish on every push: enable R2, prepare the staging bucket and add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to GitHub Actions. [Setup instructions](docs/runbooks/first-deploy.md), being corrected in the same step | The approved sample deployment and Slack preview test |
+| Follow the [setup guide](docs/runbooks/first-deploy.md), about 30 minutes: the Cloudflare account with R2 and its buckets, a token, and a GitHub environment that holds the two secrets and asks for the owner's approval. The secrets go into that environment, never into the repository's own. It can wait until round one is merged, so that a newer commit than `94ddd34` can be approved | The approved sample deployment and Slack preview test |
 | Give a biologist the [sample reading copy](docs/build/visuals/offline-walkthrough/p53-titin-sample-b52f02eab451.html). Ask them to check the sources, the distinction between a curated sequence and a predicted position, and how the text explains a missing dot. Before launch, also review the ten colour classes and group naming. Send corrections or explicit acceptance. | Scientific review of the first walkthrough, then launch |
 | Invite five likely users, including at least two people who teach biology. Use the [15-minute session guide](docs/runbooks/reader-session.md) and return anonymised observations of explanations, source use and next questions. A shared screen or local copy works. The ten-reader demand test comes later. | Choosing the next walkthrough and the data it needs |
 | When considering a guide or a richer molecular viewer, spend two hours trying AtlasAI (Human Protein Atlas), ESM Atlas and PlayMolecule’s Speak to a Protein. Bring back a task each helps you do better, with an example. | The original plan’s hands-on comparison, alongside the reader sessions |
@@ -221,17 +221,17 @@ On 2026-12-02 the owner approved one public staging deployment of the 200-protei
 | `docs/data/`, `docs/formats/`, `docs/runbooks/` | The data dictionary and how to read the map; the file formats; steps only the owner can take |
 | `apps/web/`, `packages/` | The app and its Worker; the protocol, the release reader, the engine, the design tokens |
 | `forge/` | The data pipeline, its locks, its committed sample and its licence ledger |
-| `infra/`, `.github/workflows/` | Cloud resources as code; CI, deploy, preview and the full data build |
+| `infra/`, `.github/workflows/` | Cloud resources as code; CI, publishing by hand and the full data build |
 
 ## 11. Handoff
 
-**Round one, 2026-12-21.** The owner ended the pause of 2026-12-19 and had round one started: `names-search-updates` and `publish-by-hand`, each in its own chat and worktree, neither merged. Whoever takes over checks each branch as section 8 says, merges it into `v2`, records it and pushes. `names-search-updates` changes a lock, so its push starts the Linux full build. The fix for interrupted downloads, two commits on branch `worktree-agent-a27df8ccb10b64c91`, is part of `names-search-updates`. The Linux full build of `92a6613` passed on its second attempt on 2026-12-20 (run 50540294431). Region names, the map engine and the interface's foundation are merged and pushed. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
+**Round one, 2026-12-21.** The owner ended the pause of 2026-12-19 and had round one started. `publish-by-hand` is verified and merged. `names-search-updates` is still being built, in its own chat and worktree on branch `claude/names-search-updates-285e78`. Whoever takes over checks that branch as section 8 says, merges it into `v2`, records it and pushes. It changes a lock, so its push starts the Linux full build. The fix for interrupted downloads, two commits on branch `worktree-agent-a27df8ccb10b64c91`, is part of it. After that merge the README's two lines on missed and misplaced names, its picture and the text of pull request 5 need another look. The Linux full build of `92a6613` passed on its second attempt on 2026-12-20 (run 50540294431). Region names, the map engine and the interface's foundation are merged and pushed. The three design prototypes are in the lead's ignored `build/design/prototypes/` folder.
 
-Start with sections 3 and 4 and the [December 3 verification record](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). Run `corepack pnpm dev:full` for the p53 neighbourhood in the recording. The offline sample has a different neighbourhood. The owner is arranging reader and biologist feedback and will say when the staging secrets are ready.
+Start with sections 3 and 4 and the [December 3 verification record](docs/build/STATUS.md#map-shapes-and-curated-protein-pages-2026-12-03). Run `corepack pnpm dev:full` for the p53 neighbourhood in the recording. The offline sample has a different neighbourhood. The owner is arranging reader and biologist feedback and will say when the staging setup is done.
 
 ### Historical pause of 2026-11-29
 
-The notes below describe the November pause. The v6 archive has since been pinned and read. The current implementation is in `forge/src/forge/structures/`. Sections 3 and 4 carry the current status and plan.
+The notes below describe the November pause. The v6 archive has since been pinned and read, so the download cache is now about 5.4 GB. The current implementation is in `forge/src/forge/structures/`. Sections 3 and 4 carry the current status and plan.
 
 **What was stopped.** The worker on step 2B, about fifteen minutes in, during design; it wrote [`docs/build/reports/phase-2b-paused.md`](docs/build/reports/phase-2b-paused.md). The local development server. Nothing else was running: no scheduled jobs, no other workers.
 

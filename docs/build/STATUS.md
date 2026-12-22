@@ -4,6 +4,16 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### Publishing by hand, and the public page, 2026-12-21
+
+Nothing in this repository publishes unless the owner starts it. The Deploy workflow has no trigger but a start by hand that names a commit, in all 40 digits, and an environment. A first job without secrets refuses a wrong request, and the Cloudflare secrets will live in a GitHub environment that waits for the owner's approval ([decision 19](../adr/0019-publishing-by-hand.md)). The preview workflow is gone. The setup guide and the README are rewritten, the smaller documents say what is true, the required check has its right name, and comments are stripped from a style sheet in one pass, which answers the open code scanning alert. One Claude Sonnet 5.6 worker built it in a chat of its own ([report](reports/publish-by-hand.md)). The owner approved the merge.
+
+**What the lead checked.** The browser tests passed, but not yet in one run: with other projects holding this Mac at a load of 40 to 170 on 11 cores, a full run passed 149 of 157 and lost 8 to timeouts and dropped frames. Seven of those passed when run alone, and the eighth passed six times in six after failing once more. The TypeScript checks (606 tests), the Python checks (272 tests) and the sample's 61 data checks passed, and first-load JavaScript is still 119.3 KB gzipped. The lead ran the request script against the repository's real commits in 20 ways. It accepted the approved commit for staging, in small or capital letters. It refused the other 18 and handed nothing on: among them a commit not yet merged, one not yet on GitHub, version 1, a tag's own number, a start from another branch or from a tag called `v2`, and values holding a space, a line break or full-width digits. The lead then broke the workflow and the script in 19 ways of its own. The tests caught 17 and missed two: the token given to the whole deploy job, as the old workflow did, and a deploy job told to run after a refusal. The worker closed both, and those 19 and five more are now all caught. `actionlint` is clean. The 74 links in the changed documents resolve, the README's protein counts match the full release, and the guide's prices, limits and menu names match Cloudflare's and GitHub's own pages.
+
+**Looked at.** The README as GitHub renders it, at desktop and phone widths, and the approved commit beside today's version.
+
+**Left open.** The approved commit `94ddd34` is from before the structures, the function text and the shapes on the map, so the owner may prefer to approve a newer one. That a start with inputs works from `v2` is not proven until the owner makes one. No test sees the settings on github.com, and none catches a step that copies the token into `$GITHUB_ENV`; the owner's approval stands before both. Once `names-search-updates` is merged, two lines of the README, its picture and the text of pull request 5 need another look.
+
 ### A review of the whole project, 2026-12-21
 
 At the owner's request the lead, Claude Opus 5.6, reviewed everything on every branch before any new work, at `4b42616`. Four reviewers of the same model read the app and engine, the pipeline and data, the delivery and public page, and the plan against the code. The lead repeated the checks that decide what comes next. Those are the ones below; what only a reviewer saw is marked.
@@ -323,7 +333,8 @@ Small, none blocking. Each belongs to the step named.
 |---|---|
 | The release route sets `Content-Length` from the first bucket read; if the manifest is replaced between its two reads the length can be one version stale. Take it from the second read. | The step that publishes the full atlas (`PROJECT.md`, section 4), when the route is next touched |
 | The upload command reads a whole object to learn whether it exists. Move to R2's S3 `HEAD` before uploading gigabytes. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
-| Preview releases under `pr-<number>/` are never cleaned up. Add a lifecycle rule. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
+| Publishing: turn off `preview_urls` for staging, since previews are gone; describe the two GitHub environments in `infra/github`; use a narrower token for uploading the data; and catch a step that copies the token into `$GITHUB_ENV`. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
+| The README's two lines on missed and misplaced names, its picture `docs/images/map.png` and the text of pull request 5 describe the atlas before [`names-search-updates`](briefs/names-search-updates.md). | With that step's merge |
 | Cache hashed release files with the Workers Cache API. | Phase 10 |
 | Recheck the colours with readers who have colour-vision differences. The updated palette passed the simulated checks in the atlas reading milestone. | Phase 4 reader sessions |
 | The proposed mapping from UniProt's 23 evidence codes to measured, curated and predicted needs a biologist's review (`docs/data/dictionary.md`, last section). | Before launch |
@@ -371,3 +382,4 @@ Small, none blocking. Each belongs to the step named.
 - **2026-12-19.** The interface's foundation verified and merged (`2cf136b`). The map screen and the protein page start from it, each in its own worktree. The Linux full build of `92a6613` stopped when the AlphaFold download was cut short; the Forge called that an upstream change and never tried the mirror. The lead ran the build again, and a small step makes a cut download say so, resume and fall back.
 - **2026-12-19.** Paused at the owner's request, to keep usage limits for another project. The map screen, protein page and Forge download workers were stopped minutes after starting; nothing after `87b8d5a` is merged.
 - **2026-12-21.** The owner ended the pause and asked for a review of the whole project, then for the first of three rounds. The lead is now Claude Opus 5.6, and each step runs in a chat of its own. Work orders `names-search-updates` and `publish-by-hand` written and started.
+- **2026-12-21.** Publishing by hand and the public page verified and, with the owner's approval, merged (`84ea2e1`). The lead's first check found two ways past the new tests, which the worker closed. `names-search-updates` is still being built.
