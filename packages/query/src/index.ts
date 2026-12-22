@@ -74,4 +74,5 @@ export {
   type BackboneResidue,
   type StructureRecord,
 } from "./backbones.js";
+export { type ClosestProteins, type CloseProtein, loadClosest } from "./closest.js";
 export { type CuratedRecord, loadCuratedRecord } from "./curated.js";

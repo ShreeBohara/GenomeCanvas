@@ -11,6 +11,7 @@ by accession. Formats are written down in `docs/formats/`.
     vectors       vectors-q8/0    compact vectors for search; absent rows marked
     unplaced      unplaced/0      every protein with no position, and why
     other-names   other-names/1   names each protein is also known by, with their sources
+    closest-pack  closest-pack/1  each protein's ten closest by its whole vector
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Final
 
 from forge.atlas import classes
+from forge.atlas.closest import closest_files
 from forge.atlas.groups import COUNT_MIN, COVERAGE_MIN, FOLD_MIN, Q_MAX, TERMS_KEPT
 from forge.atlas.map_shapes import map_shape_files
 from forge.atlas.names import BROAD_TERMS, REWORDINGS, name_key, shown_text
@@ -57,7 +59,7 @@ OTHER_NAMES_FORMAT: Final = "other-names/1"
 HASH_PREFIX: Final = 16
 FIRST_PAINT_TARGET_BYTES: Final = 200_000
 _OWN_FILE: Final = re.compile(
-    r"\A(?:points|proteins|groups|vectors|unplaced|other-names|shape-directory|shape-pack|backbones|curated"
+    r"\A(?:points|proteins|groups|vectors|unplaced|other-names|closest|closest-pack|shape-directory|shape-pack|backbones|curated"
     r"|(?:structure|annotations)-[0-9]+)\.[0-9a-f]{16}\.(?:bin|json)\Z"
 )
 LIMITS: Final = (
@@ -179,6 +181,8 @@ def build_atlas_files(result: BuildResult) -> dict[str, bytes]:
         other_names,
         OTHER_NAMES_FORMAT,
     )
+    for key, data, extension, fmt in closest_files(t, accessions):
+        files[key] = (_named(key, data, extension), data, fmt)
     for key, data, extension, fmt in structure_files(t, accessions):
         files[key] = (_named(key, data, extension), data, fmt)
     blocks = [data for key, (_, data, _) in files.items() if key.startswith("structure-")]

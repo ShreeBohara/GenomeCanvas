@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Final
 
+from forge.atlas.closest import CLOSEST_STAGE
 from forge.atlas.stage import ATLAS_STAGES
 from forge.identity.stage import CROSSWALK_STAGE, HGNC_STAGE, OTHER_NAMES_STAGE
 from forge.pipeline.stage import Stage
@@ -21,5 +22,6 @@ STAGES: Final[tuple[Stage, ...]] = (
     CROSSWALK_STAGE,
     OTHER_NAMES_STAGE,
     *ATLAS_STAGES,
+    CLOSEST_STAGE,
     STRUCTURES_STAGE,
 )

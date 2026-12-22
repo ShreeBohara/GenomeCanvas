@@ -52,6 +52,8 @@ export interface Manifest {
   readonly structureFiles?: Readonly<Record<string, unknown>>;
   /** Absent from editions published before other names were. */
   readonly otherNamesFile?: unknown;
+  /** The ten closest proteins, checked when they are read: docs/formats/closest-1.md. */
+  readonly closestFiles?: { readonly directory: unknown; readonly pack: unknown };
   readonly files: {
     readonly points: ReleaseFile;
     readonly proteins: ReleaseFile;
@@ -235,6 +237,7 @@ export function parseManifest(value: unknown): Manifest {
       Object.entries(files).filter(([key]) => key === "backbones" || key.startsWith("structure-")),
     ),
     otherNamesFile: files["other-names"],
+    closestFiles: { directory: files.closest, pack: files["closest-pack"] },
     files: {
       points: parseFile(files.points, "files.points", POINTS_FORMAT),
       proteins: parseFile(files.proteins, "files.proteins", INDEX_FORMAT),

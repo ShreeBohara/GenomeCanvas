@@ -34,6 +34,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`map_positions`](#map_positions) | map | uniprot | accession | Each protein's position on the similarity map, read from the pinned layout. A protein without an embedding has no position. |
 | [`groups`](#groups) | groups | uniprot | group | The groups of the map, with their names. A group is named only by an annotation significantly over-represented in it, chosen by the naming rule in forge.atlas.names; otherwise it has no name. |
 | [`group_terms`](#group_terms) | groups | uniprot | group, source, term_id | Every over-representation test behind the group names: one row per group and annotation carried by at least one member. |
+| [`closest_proteins`](#closest_proteins) | closest | uniprot | accession, rank | The ten proteins whose whole ProtT5 vectors are most similar to each embedded protein's, closest first. The map keeps only about half of them nearby. |
 | [`structure_coverage`](#structure_coverage) | structures | alphafold-db, uniprot | accession | One structure-coverage decision per reviewed human protein. |
 | [`structure_models`](#structure_models) | structures | alphafold-db, uniprot | accession, fragment | One independently predicted AlphaFold DB model, in its source frame. |
 | [`structure_residues`](#structure_residues) | structures | alphafold-db | accession, fragment | Aligned per-residue arrays for one independent model, in source order. |
@@ -423,6 +424,19 @@ Sources: uniprot. Key, and sort order: `group`, `source`, `term_id`. Schema fing
 | `q_value` | float64 | no | pipeline | Benjamini-Hochberg q-value over every test in the release. |
 | `significant` | bool | no | pipeline | True when q is at most 0.01, fold at least 2 and count at least 3. |
 | `rank` | int32 | yes | pipeline | Rank among the terms that can label the group (significant and carried by at least a fifth of its members), from 1, the most significant. Null otherwise. |
+
+## closest_proteins
+
+The ten proteins whose whole ProtT5 vectors are most similar to each embedded protein's, closest first. The map keeps only about half of them nearby.
+
+Sources: uniprot. Key, and sort order: `accession`, `rank`. Schema fingerprint: `cf5d81fdaa03aae7`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession. |
+| `rank` | int32 | no | predicted | 1 for the closest protein, up to 10. |
+| `closest` | string | no | predicted | The accession of the protein at this rank. |
+| `similarity` | float64 | no | predicted | Cosine similarity of the two vectors, rounded to four decimals; 1 is the same direction. Computed in whole numbers. |
 
 ## structure_coverage
 

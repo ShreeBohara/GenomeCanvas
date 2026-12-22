@@ -336,6 +336,30 @@ def test_the_other_names_file_holds_each_proteins_own_names_in_row_order(
     assert tp53[tp53.index("P53") + 1] == bits["uniprot_gene"] + bits["hgnc_alias"]
 
 
+def test_the_closest_file_holds_each_proteins_own_ten_in_row_order(
+    sample: BuildResult, atlas: dict[str, bytes]
+) -> None:
+    rows = [r["accession"] for r in json.loads(_file(atlas, "proteins"))["rows"]]
+    unplaced = {u["accession"] for u in json.loads(_file(atlas, "unplaced"))["rows"]}
+    pack = _file(atlas, "closest-pack")
+    assert len(pack) == 60 * len(rows)
+    table = sample.tables["closest_proteins"]
+    listed: dict[str, list[tuple[object, int]]] = {a: [] for a in rows}
+    for a, other, similarity in zip(
+        *(table.column(c) for c in ("accession", "closest", "similarity")), strict=True
+    ):
+        assert isinstance(similarity, float)
+        listed[str(a)].append((other, round(similarity * 10_000)))
+    for row, accession in enumerate(rows):
+        slots = struct.unpack_from("<10I10h", pack, 60 * row)
+        if accession in unplaced:
+            assert slots == (0xFFFFFFFF,) * 10 + (0,) * 10
+        else:
+            assert [(rows[r], s) for r, s in zip(slots[:10], slots[10:], strict=True)] == (
+                listed[accession]
+            )
+
+
 def test_every_file_is_servable_and_every_data_file_is_hashed(atlas: dict[str, bytes]) -> None:
     # Moved here from the retired skeleton's test when step 2E removed it.
     assert "manifest.json" in atlas
