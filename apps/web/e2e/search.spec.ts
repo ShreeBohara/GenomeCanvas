@@ -1,5 +1,104 @@
 import { expect, test } from "@playwright/test";
 import { openAtlas } from "./helpers.js";
+import { type BuiltOtherName, readBuiltRelease, readOtherNames } from "./release.js";
+
+const release = readBuiltRelease();
+const otherNames = readOtherNames(release);
+const otherNamesPath = release.manifest.files["other-names"]?.path as string;
+
+/** A short name of one protein of the sample only, in no symbol or full name of the sample. */
+function nameOnlyOthersKnow(): BuiltOtherName {
+  const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const shown = release.proteins.map((p) => letters(`${p.gene_symbol} ${p.name} ${p.accession}`));
+  const found = otherNames.find(
+    ({ row, name }) =>
+      /^[A-Z][A-Z0-9]{3,7}$/.test(name) &&
+      !shown.some((text) => text.includes(letters(name))) &&
+      !otherNames.some((other) => other.row !== row && letters(other.name).includes(letters(name))),
+  );
+  if (found === undefined) throw new Error("the sample has no name for this test");
+  return found;
+}
+
+test("finds a protein by another name, says so, and reads those names only for a search", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  const fetched = () => asked.filter((path) => path.endsWith(`/${otherNamesPath}`)).length;
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled();
+  await page.waitForLoadState("networkidle");
+  expect(fetched()).toBe(0);
+
+  const { row, name, sources } = nameOnlyOthersKnow();
+  const protein = release.proteins[row];
+  if (protein === undefined) throw new Error("no such row");
+  await search.fill(name.toLowerCase());
+  const option = page.getByRole("option", { selected: true });
+  await expect(option).toContainText(protein.accession);
+  await expect(option).toContainText(`also called ${name}`);
+  await expect(option).toContainText(`Curated · ${sources.join(", ")}`);
+  expect(fetched()).toBe(1);
+
+  // A protein found by its own symbol says nothing of other names.
+  await search.fill(protein.gene_symbol ?? protein.accession);
+  await expect(option).toContainText(protein.accession);
+  await expect(option).not.toContainText("also called");
+  await search.blur();
+  await search.focus();
+  expect(fetched()).toBe(1);
+
+  await search.fill(name);
+  await search.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`[?&]focus=${protein.accession}`));
+});
+
+test("searches by symbol and full name when the other names do not arrive", async ({ page }) => {
+  let fail = true;
+  await page.route(`**/${otherNamesPath}*`, (route) =>
+    fail ? route.abort("failed") : route.continue(),
+  );
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled();
+  const { row, name } = nameOnlyOthersKnow();
+  await search.fill(name);
+  await expect(page.getByText("The other names proteins go by did not arrive.")).toHaveCount(2);
+  await search.fill("titin");
+  await expect(page.getByRole("option", { selected: true })).toContainText("Q8WZ42");
+
+  // Coming back to the field asks again.
+  fail = false;
+  await search.blur();
+  await search.focus();
+  await search.fill(name);
+  await expect(page.getByRole("option", { selected: true })).toContainText(
+    release.proteins[row]?.accession as string,
+  );
+});
+
+test("keeps the reader's place in the list when the other names arrive", async ({ page }) => {
+  let arrive: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(`**/${otherNamesPath}*`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled();
+  await search.fill("p53");
+  const selected = page.getByRole("option", { selected: true });
+  await search.press("ArrowDown");
+  await expect(selected).toContainText("Q12888");
+  arrive();
+  await expect(page.getByRole("option").first()).toContainText("also called P53");
+  await expect(selected).toContainText("Q12888");
+});
 
 test("composition Enter leaves the query and selected protein alone", async ({ page }) => {
   await openAtlas(page);

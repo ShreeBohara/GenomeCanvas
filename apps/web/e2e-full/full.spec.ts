@@ -8,6 +8,7 @@ import {
   type BuiltRelease,
   readBuiltFile,
   readBuiltRelease,
+  readOtherNames,
   releaseFolder,
 } from "../e2e/release.js";
 
@@ -62,6 +63,32 @@ test("finds TP53 and focuses it through the address", async ({ page }) => {
   await expect(page.getByTestId("focused")).toHaveCount(0);
 });
 
+test("finds proteins by their everyday names", async ({ page }) => {
+  await openAtlas(page);
+  const search = page.getByRole("combobox", { name: "Find a protein" });
+  await expect(search).toBeEnabled({ timeout: 30_000 });
+  const first = page.getByRole("option").first();
+  for (const [query, symbol, called] of [
+    ["HER2", "ERBB2", "HER2"],
+    ["pd-l1", "CD274", "PD-L1"],
+    ["OCT4", "POU5F1", "OCT4"],
+    ["TNF-α", "TNF", "TNF-alpha"],
+    ["P-gp", "ABCB1", "P-gp"],
+  ] as const) {
+    await search.fill(query);
+    await expect(first).toContainText(`also called ${called}`);
+    await expect(first.locator(".search-identity")).toContainText(symbol);
+  }
+  // Every protein that carries a shared name, not the best known one alone.
+  const carriers = readOtherNames(full()).filter(({ name }) => name.toLowerCase() === "psa");
+  expect(carriers.length).toBeGreaterThan(1);
+  await search.fill("PSA");
+  for (const { row } of carriers) {
+    const accession = full().proteins[row]?.accession as string;
+    await expect(page.getByRole("option").filter({ hasText: accession })).toBeVisible();
+  }
+});
+
 test("opens p53 from the keyboard even when an inducible protein also matches", async ({
   page,
 }) => {
@@ -71,13 +98,15 @@ test("opens p53 from the keyboard even when an inducible protein also matches", 
 
   await search.fill("p53");
   const results = page.getByRole("listbox", { name: "Matching proteins" });
-  await expect(results.getByRole("option").filter({ hasText: "O14683" })).toBeVisible();
+  await expect(results.getByRole("option")).toHaveCount(8);
   await search.press("Enter");
   await expect(page).toHaveURL(/[?&]focus=P04637/);
   await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
 
   for (const [query, accession] of [
     ["TP53", "P04637"],
+    // Not TP53I11, whose accession comes first.
+    ["TP5", "P04637"],
     ["P04637", "P04637"],
     ["titin", "Q8WZ42"],
   ] as const) {
