@@ -2,6 +2,7 @@ import { type AtlasMap, createProteinSearch, type ReleaseDetails } from "@genome
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatCount, shortName } from "./format.js";
 import { KindMark } from "./kind-mark.js";
+import { usePhone } from "./use-media.js";
 import { type OtherNamesState, useOtherNames } from "./use-other-names.js";
 
 interface FindProps {
@@ -78,6 +79,7 @@ export function Find({ details, edition, categoryLabels, onChoose }: FindProps) 
   // The protein the reader moved to, or null while they are on the first result. Kept as a
   // protein, not a place in the list: the list changes when the other names arrive.
   const [chosen, setChosen] = useState<number | null>(null);
+  const phone = usePhone();
   const otherNames = useOtherNames(edition);
   const names = otherNames.state.status === "ready" ? otherNames.state.names : null;
   const search = useMemo(
@@ -158,7 +160,11 @@ export function Find({ details, edition, categoryLabels, onChoose }: FindProps) 
         disabled={details === null}
         value={query}
         placeholder={
-          details === null ? "Waiting for protein names…" : "Find a gene, protein or accession"
+          details === null
+            ? "Waiting for names…"
+            : phone
+              ? "Find a protein"
+              : "Find a gene, protein or accession"
         }
         className="search-input"
         onChange={(event) => {

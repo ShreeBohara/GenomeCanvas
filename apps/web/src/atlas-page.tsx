@@ -1,37 +1,72 @@
+import type { Atlas } from "@genomecanvas/engine";
 import { fetchManifest, releaseFolder } from "@genomecanvas/query";
 import { classesWithoutColour } from "@genomecanvas/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Legend, Sources, Trust, WhatThisIs } from "./about.js";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ABOUT_TITLE, AboutMap } from "./about-map.js";
+import { arrangePanels } from "./arrange-panels.js";
 import { loadAtlasRenderer } from "./atlas-renderer.js";
-import { AtlasView } from "./atlas-view.js";
+import { AtlasView, type ChosenBy } from "./atlas-view.js";
 import { Find } from "./find.js";
-import { Focused, Refused } from "./focused.js";
+import { FloatingPanel } from "./floating-panel.js";
+import { Refused } from "./focused.js";
 import { shortName } from "./format.js";
 import { Frame } from "./frame.js";
-import { GroupsTable } from "./groups-table.js";
+import { IconButton } from "./icon-button.js";
+import { InfoIcon } from "./icons.js";
+import { Locator } from "./locator.js";
 import { DETAILS_UNAVAILABLE, type Problem, problemText } from "./messages.js";
+import { PhoneSheet } from "./phone-sheet.js";
+import type { SheetPosition } from "./phone-sheet-position.js";
+import { RoleKey, RoleStrip } from "./role-key.js";
+import { ScaleCue } from "./scale-cue.js";
+import { ProteinHeading, SelectedProtein } from "./selected-protein.js";
+import { signal } from "./signal.js";
 import { reviewedRelease, trailSearch } from "./trail.js";
 import { TrailReader } from "./trail-reader.js";
-import { UnplacedList } from "./unplaced-list.js";
-import { useTheme } from "./theme.js";
+import { useClosest } from "./use-closest.js";
+import { usePhone } from "./use-media.js";
 import { releaseBaseUrl, useRelease } from "./use-release.js";
 import { useView } from "./use-view.js";
+import type { MapView } from "./view-counts.js";
+
+const NO_ROWS: readonly number[] = [];
+const sameCounts = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((n, i) => n === b[i]);
+const reducedMotion = () => ({
+  reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+});
+const focusMap = () => document.querySelector<HTMLElement>(".map-surface")?.focus();
 
 export function AtlasPage() {
   const { state, citation, startDetails, retryDetails } = useRelease();
   const [drawProblem, setDrawProblem] = useState<Problem | null>(null);
-  const [disclosure, setDisclosure] = useState<{ accession: string | null; open: boolean } | null>(
-    null,
-  );
-  const notesBody = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetPosition>("peek");
+  // Null while the room on screen decides; a reader's own choice stands until the selection changes.
+  const [keyChoice, setKeyChoice] = useState<boolean | null>(null);
+  const [keyRoom, setKeyRoom] = useState(true);
+  const [content, setContent] = useState(0);
+  const stage = useRef<HTMLDivElement>(null);
+  const atlasRef = useRef<Atlas | null>(null);
+  const [counts] = useState(() => signal<readonly number[]>([], sameCounts));
+  const [mapView] = useState(() => signal<MapView | null>(null));
+  // How the reader came to the selected protein. A click on the map leaves the keys with the map.
+  const chosenBy = useRef<ChosenBy | null>("keyboard");
+  const heading = useRef<HTMLHeadingElement | null>(null);
   const details =
     state.status === "ready" && state.details.status === "ready" ? state.details.details : null;
   const map = state.status === "ready" ? state.map : null;
   const view = useView(map, details);
-  // The map reads its colours when it is drawn and again when the system's
-  // theme changes; a theme the reader picks redraws it.
-  const { changes: themeChanges } = useTheme();
   const [initialReplay, setInitialReplay] = useState(() => view.trail.kind === "loading");
   const navigate = useNavigate({ from: "/" });
   const entry = useRef<HTMLAnchorElement>(null);
@@ -41,7 +76,6 @@ export function AtlasPage() {
   const canSearch = details !== null;
   const leaveTrail = () => {
     returnFocus.current = true;
-    setDisclosure(null);
     void navigate({ search: {} });
   };
   useEffect(() => {
@@ -96,7 +130,7 @@ export function AtlasPage() {
   }, [view.trail, map]);
 
   const focusAccession = useCallback(
-    async (accession: string) => {
+    async (accession: string, by: ChosenBy = "keyboard") => {
       selectionCheck.current?.abort();
       if (inTrail && map !== null) {
         // The ordinary focus URL opens the current catalogue. Check that it is the one we searched.
@@ -121,29 +155,85 @@ export function AtlasPage() {
           return;
         }
       }
+      chosenBy.current = by;
       if (issue({ type: "focus", entity: accession })?.ok) {
-        setDisclosure({ accession, open: true });
-        notesBody.current?.scrollTo(0, 0);
+        setAboutOpen(false);
+        setSheet("peek");
       }
     },
     [issue, inTrail, map, otherFolder, currentFolder],
   );
   const focusRow = useCallback(
-    (row: number) => {
+    (row: number, by: ChosenBy = "keyboard") => {
       const accession = details?.proteins[row]?.accession;
       // Before the names arrive a point has no identifier, so there is nothing to focus.
-      if (accession !== undefined) focusAccession(accession);
+      if (accession !== undefined) void focusAccession(accession, by);
     },
     [details, focusAccession],
   );
 
-  const selected = details?.proteins[view.focusedRow];
-  const accession = selected?.accession ?? null;
-  const notesOpen = disclosure?.accession === accession ? disclosure.open : selected !== undefined;
+  const { focusedRow, state: viewState, highlightedRole } = view;
+  const selected = details?.proteins[focusedRow];
+  const selectedRow = selected === undefined ? -1 : focusedRow;
   useEffect(() => {
-    if (selected) notesBody.current?.scrollTo(0, 0);
-  }, [selected]);
+    if (selectedRow < 0 || inTrail) return;
+    if (chosenBy.current !== "pointer") heading.current?.focus({ preventScroll: true });
+    chosenBy.current = "keyboard";
+  }, [selectedRow, inTrail]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new selection gives the room back to the panel.
+  useEffect(() => setKeyChoice(null), [selectedRow]);
+  const closest = useClosest(map, inTrail ? -1 : selectedRow);
+  const closestRows = closest.status === "ready" ? closest.rows : NO_ROWS;
+  const roles = useMemo(
+    () => (highlightedRole === null ? viewState.roles : [highlightedRole]),
+    [highlightedRole, viewState.roles],
+  );
 
+  /** Lets go of the selected protein and hands the keys back to the map. */
+  const letGo = useCallback(() => {
+    if (inTrail || viewState.focus === null) return;
+    issue({ type: "clear-focus" });
+    focusMap();
+  }, [inTrail, viewState.focus, issue]);
+  const closeAbout = useCallback(() => {
+    setAboutOpen(false);
+    document.querySelector<HTMLElement>(".about-toggle")?.focus();
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // The search uses Escape to clear what was typed into it.
+      if (event.target instanceof HTMLInputElement && event.target.value !== "") return;
+      if (aboutOpen) closeAbout();
+      else letGo();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [aboutOpen, closeAbout, letGo]);
+
+  const setRoles = useCallback(
+    (next: readonly string[]) =>
+      issue(next.length === 0 ? { type: "clear-filter" } : { type: "filter-roles", roles: next }),
+    [issue],
+  );
+  const pointAtRole = useCallback(
+    (role: string | null) => issue({ type: "highlight-role", role }),
+    [issue],
+  );
+  const onContent = useCallback(() => setContent((n) => n + 1), []);
+
+  const aboutShown = aboutOpen && !inTrail && map !== null;
+  const proteinShown = !aboutShown && !inTrail && selected !== undefined && details !== null;
+  const sheetShown = phone && (aboutShown || proteinShown);
+  const keyOpen = keyChoice ?? keyRoom;
+  const arrange = useCallback(() => {
+    const element = stage.current;
+    if (element === null)
+      return { insets: { left: 0, top: 0, right: 0, bottom: 0 }, covered: [], words: [] };
+    const arranged = arrangePanels(element, phone, sheetShown ? sheet : null);
+    if (!phone) setKeyRoom(arranged.keyFits);
+    return arranged;
+  }, [phone, sheetShown, sheet]);
   const problem: Problem | null =
     state.status === "failed" ? state.problem : uncolourable ? "unknown_classes" : drawProblem;
 
@@ -172,6 +262,38 @@ export function AtlasPage() {
       Retry evidence
     </button>
   );
+  const layout = [
+    phone,
+    aboutShown,
+    inTrail ? view.trail.kind : "",
+    selectedRow,
+    sheetShown ? sheet : "",
+    keyOpen,
+    viewState.roles.length > 0,
+    content,
+    view.rejection === null,
+    detailsUnavailable,
+  ].join();
+  // Without a drawing the map cannot ask for this itself, and the panels still need it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `layout` says that the panels may have moved.
+  useLayoutEffect(() => {
+    if (atlasRef.current === null) arrange();
+  }, [layout, arrange]);
+
+  /** Close enough to compare this protein's backbone with those around it. */
+  const compareShapes = (accession: string) => {
+    const checked = issue({ type: "compare-shapes", entity: accession });
+    if (checked?.ok && checked.command.type === "compare-shapes") {
+      setSheet("peek");
+      atlasRef.current?.compareRow(checked.command.row, reducedMotion());
+    }
+  };
+  const canCompare =
+    map !== null &&
+    drawProblem === null &&
+    Object.keys(map.manifest.shapeFiles ?? {}).length > 0 &&
+    selected?.group !== null;
+
   const trailNotice = (
     <div className="trail-notice">
       {trailProblem ? (
@@ -193,6 +315,21 @@ export function AtlasPage() {
       variant="map"
       skipLabel="Skip to the map"
       mainClassName="atlas-main"
+      tools={
+        inTrail || map === null ? null : (
+          <IconButton
+            label={ABOUT_TITLE}
+            expanded={aboutShown}
+            className="about-toggle"
+            onClick={() => {
+              setSheet(aboutShown ? "peek" : "half");
+              setAboutOpen(!aboutShown);
+            }}
+          >
+            <InfoIcon />
+          </IconButton>
+        )
+      }
       search={
         otherFolder ? (
           <button
@@ -222,48 +359,72 @@ export function AtlasPage() {
           {inTrail ? trailNotice : null}
         </div>
       ) : (
-        <div className="atlas-workspace">
-          <section className="map-column" aria-labelledby="map-title">
-            <div className="map-heading">
-              <h1 id="map-title">Human proteome</h1>
-              <WhatThisIs map={map} />
+        <div className="map-stage" ref={stage} data-phone={phone}>
+          <h1 className="sr-only">Human proteome</h1>
+          {problem !== null ? (
+            <div className="atlas-status">
+              <Failure problem={problem} />
+            </div>
+          ) : !waitForEvidence ? (
+            <AtlasView
+              map={map}
+              details={details}
+              atlasRef={atlasRef}
+              focusedRow={view.focusedRow}
+              closest={closestRows}
+              roles={roles}
+              fitUnplacedStep={view.trail.kind === "ready"}
+              arrange={arrange}
+              layout={layout}
+              refocus={sheetShown ? sheet : ""}
+              counts={counts}
+              view={mapView}
+              onChoose={focusRow}
+              onLetGo={letGo}
+              onProblem={onProblem}
+              onPainted={startDetails}
+            />
+          ) : null}
+
+          <div className="map-notices">
+            {view.rejection !== null ? <Refused rejection={view.rejection} /> : null}
+            {detailsUnavailable && !trailNeedsRetry ? (
+              <div role="alert" className="map-notice" data-testid="details-unavailable">
+                <p>{DETAILS_UNAVAILABLE}</p>
+                {retryEvidence}
+              </div>
+            ) : null}
+          </div>
+
+          {inTrail || sheetShown ? null : phone ? (
+            <RoleStrip
+              map={map}
+              counts={counts}
+              roles={viewState.roles}
+              onRoles={setRoles}
+              onPoint={pointAtRole}
+            />
+          ) : (
+            <RoleKey
+              map={map}
+              counts={counts}
+              roles={viewState.roles}
+              onRoles={setRoles}
+              onPoint={pointAtRole}
+              open={keyOpen}
+              onOpen={setKeyChoice}
+            />
+          )}
+
+          {sheetShown ? null : (
+            <div className="map-foot">
+              <ScaleCue />
               {map.manifest.sampleNotice ? (
                 <p data-testid="sample-notice" className="sample-notice">
                   {map.manifest.sampleNotice}
                 </p>
               ) : null}
-            </div>
-            {view.rejection !== null ? <Refused rejection={view.rejection} /> : null}
-            {detailsUnavailable && !trailNeedsRetry ? (
-              <div role="alert" className="release-warning" data-testid="details-unavailable">
-                <p>{DETAILS_UNAVAILABLE}</p>
-                {retryEvidence}
-              </div>
-            ) : null}
-            <div className="map-field">
-              {problem !== null ? (
-                <Failure problem={problem} />
-              ) : !waitForEvidence ? (
-                <AtlasView
-                  key={themeChanges}
-                  map={map}
-                  details={details}
-                  focusedRow={view.focusedRow}
-                  fitUnplacedStep={view.trail.kind === "ready"}
-                  onChoose={focusRow}
-                  onCompare={(accession) => issue({ type: "compare-shapes", entity: accession })}
-                  onProblem={onProblem}
-                  onPainted={startDetails}
-                />
-              ) : null}
-            </div>
-            <div className="map-caption">
-              <span className="evidence-tag predicted">
-                {Object.keys(map.manifest.shapeFiles ?? {}).length > 0
-                  ? "Predicted positions and shapes"
-                  : "Predicted positions"}
-              </span>
-              {!inTrail && hasEntry ? (
+              {!inTrail && hasEntry && !proteinShown ? (
                 <Link
                   ref={entry}
                   to="/"
@@ -272,13 +433,64 @@ export function AtlasPage() {
                 >
                   Follow p53 and titin <span aria-hidden="true">→</span>
                 </Link>
-              ) : otherFolder ? null : (
-                <span className="map-operation">Select a protein</span>
-              )}
+              ) : null}
             </div>
-          </section>
+          )}
+
+          {proteinShown && !phone && selected.group !== null && problem === null ? (
+            <Locator map={map} row={selectedRow} view={mapView} />
+          ) : null}
+
+          {proteinShown ? (
+            <div className="contents" data-testid="focused">
+              <Panel
+                phone={phone}
+                title={shortName(selected)}
+                heading={(titleId) => (
+                  <ProteinHeading
+                    map={map}
+                    protein={selected}
+                    titleId={titleId}
+                    headingRef={(element) => {
+                      heading.current = element;
+                    }}
+                  />
+                )}
+                sheet={sheet}
+                onSheet={setSheet}
+                onClose={letGo}
+              >
+                <SelectedProtein
+                  key={selectedRow}
+                  map={map}
+                  details={details}
+                  row={selectedRow}
+                  closest={closest}
+                  onChoose={focusRow}
+                  onFocusAccession={focusAccession}
+                  onCompare={canCompare ? () => compareShapes(selected.accession) : undefined}
+                  onContent={onContent}
+                />
+              </Panel>
+            </div>
+          ) : null}
+          {aboutShown ? (
+            <Panel
+              phone={phone}
+              title={ABOUT_TITLE}
+              sheet={sheet}
+              onSheet={setSheet}
+              onClose={closeAbout}
+            >
+              <AboutMap map={map} details={details} onFocusAccession={focusAccession} />
+            </Panel>
+          ) : null}
           {inTrail ? (
-            <aside className="atlas-notes trail-panel" aria-label="Protein walkthrough">
+            <aside
+              className="floating-panel trail-panel"
+              data-cover={phone ? "trail" : "panel"}
+              aria-label="Protein walkthrough"
+            >
               {selectionNotice ? <p role="alert">{selectionNotice}</p> : null}
               {view.trail.kind === "ready" ? (
                 <TrailReader
@@ -293,46 +505,45 @@ export function AtlasPage() {
                 trailNotice
               )}
             </aside>
-          ) : (
-            <aside
-              className="atlas-notes"
-              data-open={notesOpen}
-              aria-label="Protein roles and map notes"
-            >
-              <button
-                type="button"
-                className="notes-handle"
-                aria-expanded={notesOpen}
-                aria-controls="atlas-notes-body"
-                onClick={() => setDisclosure({ accession, open: !notesOpen })}
-              >
-                {selected
-                  ? `Protein details · ${shortName(selected)}`
-                  : "Protein roles & map notes"}
-              </button>
-              <div id="atlas-notes-body" className="notes-body" ref={notesBody}>
-                {details !== null && view.focusedRow >= 0 ? (
-                  <Focused
-                    map={map}
-                    details={details}
-                    row={view.focusedRow}
-                    onFocusAccession={focusAccession}
-                  />
-                ) : null}
-                <Legend map={map} />
-                <div className="notes-section">
-                  <h2 className="rail-title">Map notes</h2>
-                  <Trust map={map} />
-                  <UnplacedList map={map} details={details} onFocusAccession={focusAccession} />
-                  {details !== null ? <GroupsTable details={details} /> : null}
-                  <Sources map={map} />
-                </div>
-              </div>
-            </aside>
-          )}
+          ) : null}
         </div>
       )}
     </Frame>
+  );
+}
+
+/** What a reader opened over the map: a floating panel, or on a phone the sheet. */
+function Panel({
+  phone,
+  title,
+  heading,
+  sheet,
+  onSheet,
+  onClose,
+  children,
+}: {
+  phone: boolean;
+  title: string;
+  heading?: (titleId: string) => ReactNode;
+  sheet: SheetPosition;
+  onSheet: (position: SheetPosition) => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return phone ? (
+    <PhoneSheet
+      title={title}
+      heading={heading}
+      position={sheet}
+      onPositionChange={onSheet}
+      onClose={onClose}
+    >
+      {children}
+    </PhoneSheet>
+  ) : (
+    <FloatingPanel title={title} heading={heading} onClose={onClose} className="map-panel">
+      {children}
+    </FloatingPanel>
   );
 }
 

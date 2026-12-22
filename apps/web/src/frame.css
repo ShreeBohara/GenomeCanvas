@@ -67,13 +67,14 @@
 
 /* On the map the bar is the command bar: one panel floating on the field. */
 .frame-map { height: 100%; height: 100dvh; overflow: hidden; background: var(--gc-bg); }
-.frame-map .frame-bar { padding: var(--gc-gutter) var(--gc-gutter) 0; }
+.frame-map .frame-bar { position: absolute; inset: var(--gc-gutter) var(--gc-gutter) auto; pointer-events: none; }
 .frame-map .frame-bar-inner {
   width: min(35.5rem, 100%);
   height: var(--gc-target);
   border-radius: var(--gc-radius-panel);
   background: var(--gc-surface);
   box-shadow: var(--gc-elevation-panel);
+  pointer-events: auto;
 }
 .frame-map .frame-mark { border-right: 1px solid var(--gc-border); border-radius: var(--gc-radius-panel) 0 0 var(--gc-radius-panel); }
 .frame-search { min-width: 0; }
@@ -210,10 +211,13 @@
   transition: height var(--gc-duration-base) var(--gc-ease);
 }
 .phone-sheet[data-dragging="true"] { transition: none; }
-.sheet-handle { display: grid; flex: none; place-items: center; width: 100%; min-height: var(--gc-target); border-radius: inherit; cursor: grab; touch-action: none; }
+/* The whole head is the handle; its words are drawn over it and let the hand through. */
+.sheet-handle { position: absolute; inset: 0 0 auto; display: grid; justify-items: center; align-items: start; width: 100%; height: 80px; padding-top: 0.4rem; border-radius: inherit; cursor: grab; touch-action: none; }
 .sheet-handle::before { content: ""; width: 2.25rem; height: 0.25rem; border-radius: 999px; background: var(--gc-control-border); }
 .sheet-handle:focus-visible { outline-offset: -3px; }
-.sheet-title { padding: 0 1rem 0.5rem; font-size: var(--gc-text-sm); font-weight: var(--gc-weight-strong); }
+.sheet-head { position: relative; flex: none; min-height: 80px; padding: 1.05rem 3.6rem 0 1rem; pointer-events: none; }
+.sheet-close { position: absolute; top: 0.9rem; right: 0.4rem; }
+.sheet-title { padding-top: 0.6rem; font-size: var(--gc-text-sm); font-weight: var(--gc-weight-strong); }
 .sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1rem 1rem; font-size: var(--gc-text-sm); line-height: var(--gc-leading-normal); }
 
 /* The search, which sits in the map's command bar. */
@@ -329,5 +333,6 @@
   .search-input { height: 2.55rem; padding-right: 0.7rem; font-size: 1rem; }
   .search-shortcut { display: none; }
 }
+
 
 .atlas-status { margin: auto; padding: 1.2rem; }
