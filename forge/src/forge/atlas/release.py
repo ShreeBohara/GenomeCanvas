@@ -10,7 +10,7 @@ by accession. Formats are written down in `docs/formats/`.
     groups        groups/2        each group's size, name, where it stands and the terms behind it
     vectors       vectors-q8/0    compact vectors for search; absent rows marked
     unplaced      unplaced/0      every protein with no position, and why
-    other-names   other-names/1   names each protein is also known by, with their sources
+    other-names   other-names/1   other names of each protein and of its parts, with their sources
     closest-pack  closest-pack/1  each protein's ten closest by its whole vector
 """
 
@@ -272,7 +272,14 @@ def _other_names_document(table: Table, accessions: list[str]) -> dict[str, obje
         "kind": "curated",
         "names": [held[accession] for accession in accessions],
         "sources": [
-            {"bit": bits[s.id], "id": s.id, "label": s.label, "source": s.source, "what": s.what}
+            {
+                "bit": bits[s.id],
+                "id": s.id,
+                "label": s.label,
+                "of": s.of,
+                "source": s.source,
+                "what": s.what,
+            }
             for s in NAME_SOURCES
         ],
     }

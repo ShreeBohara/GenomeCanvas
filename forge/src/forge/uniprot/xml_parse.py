@@ -25,6 +25,9 @@ from forge.uniprot.evidence import kind_of, text_kind_of
 NS: Final = "{https://uniprot.org/uniprot}"
 STANDARD_RESIDUES: Final = frozenset("ACDEFGHIKLMNPQRSTVWY")
 
+# UniProt's elements for a part of a protein that has names of its own.
+PART_KINDS: Final = {f"{NS}component": "cut product", f"{NS}domain": "included domain"}
+
 PROTEIN_EXISTENCE_LEVELS: Final = {
     "evidence at protein level": 1,
     "evidence at transcript level": 2,
@@ -181,6 +184,26 @@ def _ligand(element: ET.Element | None) -> tuple[str | None, str | None]:
     return _text(element.find(_q("name"))), ref_id
 
 
+def _part_names(accession: str, first: int, part: ET.Element) -> list[Row]:
+    """The names of one <component> or <domain>, its recommended name first."""
+    elements = [
+        element
+        for names in part
+        for element in (names if len(names) else (names,))
+        if element.tag != _q("ecNumber")
+    ]
+    return [
+        {
+            "accession": accession,
+            "ordinal": first + i,
+            "part": PART_KINDS[part.tag],
+            "name": _required_text(element, "name of a part", accession),
+            "is_recommended": i == 0,
+        }
+        for i, element in enumerate(elements)
+    ]
+
+
 def parse_entry(entry: ET.Element, report: ParseReport) -> EntryRows:
     """Turn one complete <entry> element into rows for every UniProt table."""
     accessions = [a.text for a in entry.findall(_q("accession")) if a.text]
@@ -196,9 +219,12 @@ def parse_entry(entry: ET.Element, report: ParseReport) -> EntryRows:
     protein_name = _text(recommended.find(_q("fullName"))) if recommended is not None else None
     alternative_names: list[str] = []
     ec_numbers: list[str] = []
+    part_rows: list[Row] = []
     if protein is not None:
         for name_element in protein:
-            if name_element.tag == _q("component") or name_element.tag == _q("domain"):
+            if name_element.tag in PART_KINDS:
+                # Names of a part are not names of the protein, so they have their own table.
+                part_rows += _part_names(accession, len(part_rows), name_element)
                 continue
             if len(name_element) == 0:
                 # allergenName, cdAntigenName and innName carry their text directly.
@@ -213,6 +239,8 @@ def parse_entry(entry: ET.Element, report: ParseReport) -> EntryRows:
                     ec_numbers.append(value)
                 elif name_element is not recommended or child.tag != _q("fullName"):
                     alternative_names.append(value)
+
+    tables["part_names"] = part_rows
 
     # Genes.
     gene_rows: list[Row] = []

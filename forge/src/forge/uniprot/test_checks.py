@@ -92,6 +92,10 @@ def test_every_check_passes_on_good_data(tmp_path: Path) -> None:
             lambda x: x.replace(b'<feature type="chain"', b'<feature type="mystery region"'),
         ),
         (
+            "part_names: cut products are named in the protein's own chains and peptides",
+            lambda x: x.replace(b"<fullName>Testokinin<", b"<fullName>Bradykinin<"),
+        ),
+        (
             "go_annotations: identifiers and aspects are well formed",
             lambda x: x.replace(b'id="GO:0005634"', b'id="GO:563"'),
         ),

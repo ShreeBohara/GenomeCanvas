@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from forge.identity.other_names import OTHER_NAMES, collect
+from forge.identity.other_names import OTHER_NAMES, SOURCES, collect
 from forge.identity.stage import OTHER_NAMES_STAGE
 from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
 from forge.pipeline.arrow import Table, build_table
@@ -76,6 +76,31 @@ def test_p53_is_a_recorded_name_of_tp53_and_says_who_records_it(sample: BuildRes
     assert held["P53"] == ["uniprot_gene", "hgnc_alias"]
 
 
+def test_a_parts_name_is_credited_to_the_part_and_not_to_the_protein(sample: BuildResult) -> None:
+    parts = sample.tables["part_names"]
+    listed = zip(*(parts.column(c) for c in ("accession", "part", "name")), strict=True)
+    proteins = sample.tables["proteins"]
+    own = {
+        str(a): {str(s).lower(), str(n).lower()}
+        for a, s, n in zip(
+            *(proteins.column(c) for c in ("accession", "gene_symbol", "protein_name")), strict=True
+        )
+    }
+    credited = 0
+    for accession, part, name in listed:
+        if str(name).lower() in own[str(accession)]:
+            continue
+        held = {
+            n.lower(): s for n, s in _held(sample.tables["other_names"], str(accession)).items()
+        }
+        wanted = {"cut product": "uniprot_cut_product"}.get(str(part), "uniprot_included_domain")
+        assert wanted in held[str(name).lower()]
+        credited += 1
+    assert credited > 0
+    of_parts = {source.id for source in SOURCES if source.of == "part"}
+    assert of_parts == {"uniprot_cut_product", "uniprot_included_domain"}
+
+
 def _checked(sample: BuildResult, table: Table) -> list[CheckOutcome]:
     context = CheckContext({**sample.tables, "other_names": table}, {})
     return [check.run(context) for check in OTHER_NAMES_STAGE.checks]
@@ -103,4 +128,10 @@ def test_the_checks_refuse_a_shifted_a_lost_and_a_miscredited_name(sample: Build
 
     given = [["hgnc_previous"], *columns["given_by"][1:]]
     recorded, _ = _checked(sample, build_table(OTHER_NAMES, {**columns, "given_by": given}))
+    assert not recorded.passed
+
+    # A part's name passed off as the protein's own.
+    own = [["uniprot_protein"] if s == ["uniprot_cut_product"] else s for s in columns["given_by"]]
+    assert own != columns["given_by"]
+    recorded, _ = _checked(sample, build_table(OTHER_NAMES, {**columns, "given_by": own}))
     assert not recorded.passed

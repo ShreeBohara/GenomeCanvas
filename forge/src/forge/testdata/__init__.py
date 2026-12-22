@@ -25,6 +25,21 @@ def _entry_a(sequence: str = SEQ_A) -> str:
             <fullName>Other name</fullName>
         </alternativeName>
         <cdAntigenName>CD999</cdAntigenName>
+        <domain>
+            <recommendedName>
+                <fullName>Test synthase</fullName>
+                <ecNumber>5.6.7.8</ecNumber>
+            </recommendedName>
+        </domain>
+        <component>
+            <recommendedName>
+                <fullName>Testokinin</fullName>
+                <shortName>TK</shortName>
+            </recommendedName>
+            <alternativeName>
+                <fullName>Test peptide</fullName>
+            </alternativeName>
+        </component>
     </protein>
     <gene>
         <name type="primary" evidence="2">TST1</name>
@@ -102,6 +117,9 @@ def _entry_a(sequence: str = SEQ_A) -> str:
     </feature>
     <feature type="region of interest" description="Unknown start">
         <location><begin status="unknown"/><end position="10"/></location>
+    </feature>
+    <feature type="peptide" id="PRO_0000000002" description="Testokinin">
+        <location><begin position="3"/><end position="9"/></location>
     </feature>
     <evidence type="ECO:0000269" key="1">
         <source><dbReference type="PubMed" id="11111111"/></source>

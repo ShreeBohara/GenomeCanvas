@@ -35,6 +35,7 @@ def _run_other_names(inputs: StageInputs) -> StageOutput:
     table, report = build_other_names(
         inputs.table("proteins"),
         inputs.table("gene_names"),
+        inputs.table("part_names"),
         inputs.table("crosswalk"),
         inputs.table("hgnc_genes"),
     )
@@ -129,7 +130,7 @@ def _ensembl_format(context: CheckContext) -> CheckOutcome:
 
 def _other_names_are_recorded(context: CheckContext) -> CheckOutcome:
     """Pair every name with the records again, in SQL, in both directions."""
-    names = ("proteins", "gene_names", "crosswalk", "hgnc_genes", "other_names")
+    names = ("proteins", "gene_names", "part_names", "crosswalk", "hgnc_genes", "other_names")
     found = sql.rows(
         {name: context.table(name) for name in names},
         """
@@ -144,6 +145,10 @@ def _other_names_are_recorded(context: CheckContext) -> CheckOutcome:
             union all select accession, 'hgnc_symbol', symbol from linked
             union all select accession, 'hgnc_alias', unnest(alias_symbols) from linked
             union all select accession, 'hgnc_previous', unnest(previous_symbols) from linked
+            union all select accession,
+                case part when 'cut product' then 'uniprot_cut_product'
+                          when 'included domain' then 'uniprot_included_domain' end,
+                name from part_names
         ), expected as (
             select distinct r.accession, r.source, lower(r.name) as name
             from recorded r join proteins p using (accession)
@@ -252,7 +257,7 @@ OTHER_NAMES_STAGE: Final = Stage(
     version=1,
     sources=("uniprot", "hgnc"),
     artifacts=(),
-    inputs=("proteins", "gene_names", "crosswalk", "hgnc_genes"),
+    inputs=("proteins", "gene_names", "part_names", "crosswalk", "hgnc_genes"),
     outputs=(OTHER_NAMES,),
     run=_run_other_names,
     checks=(

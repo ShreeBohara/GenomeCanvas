@@ -34,6 +34,24 @@ def test_protein_row_carries_names_gene_and_existence() -> None:
     assert protein["gaps"] == []
 
 
+def test_names_of_parts_are_kept_apart_from_the_proteins_own() -> None:
+    entries, _ = _parse(uniprot_xml())
+    held = [
+        (row["ordinal"], row["part"], row["name"], row["is_recommended"])
+        for row in entries["P12345"]["part_names"]
+    ]
+    assert held == [
+        (0, "included domain", "Test synthase", True),
+        (1, "cut product", "Testokinin", True),
+        (2, "cut product", "TK", False),
+        (3, "cut product", "Test peptide", False),
+    ]
+    protein = entries["P12345"]["proteins"][0]
+    assert protein["alternative_names"] == ["TP1", "Other name", "CD999"]
+    assert protein["ec_numbers"] == ["1.2.3.4"]
+    assert entries["Q99999"]["part_names"] == []
+
+
 def test_gaps_are_named_not_dropped() -> None:
     entries, _ = _parse(uniprot_xml())
     protein = entries["Q99999"]["proteins"][0]

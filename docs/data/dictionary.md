@@ -16,6 +16,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`sequences`](#sequences) | uniprot | uniprot | accession | The canonical amino-acid sequence of each protein. |
 | [`isoforms`](#isoforms) | uniprot | uniprot | accession, isoform_id | Isoforms UniProt lists for each protein. Only the canonical (displayed) isoform's sequence is in this release; the others are described, not spelled out. |
 | [`gene_names`](#gene_names) | uniprot | uniprot | accession, gene_index, name_index | Every gene name and synonym UniProt records for each protein. |
+| [`part_names`](#part_names) | uniprot | uniprot | accession, ordinal | Names UniProt gives to parts of a protein: what it is cut into (bradykinin, from KNG1) and the domains it includes. They are not names of the whole protein. |
 | [`cross_references`](#cross_references) | uniprot | uniprot | accession, database, id, ordinal | Links from each protein to records in other databases, as UniProt gives them (Ensembl, HGNC, AlphaFoldDB, PDB, Reactome, ChEMBL, OpenTargets and about 130 more). Gene Ontology links are in go_annotations instead. |
 | [`features`](#features) | uniprot | uniprot | accession, ordinal | Sequence features with positions: domains, regions, sites, modified residues, signal and transmembrane segments, natural variants, secondary structure and every other feature type UniProt records. |
 | [`go_annotations`](#go_annotations) | uniprot | uniprot | accession, go_id, ordinal | Gene Ontology terms UniProt assigns to each protein, with their evidence. |
@@ -26,7 +27,7 @@ Every column has a **kind** (plan section 4.10): *measured*, *curated*, *predict
 | [`evidence_codes`](#evidence_codes) | evidence_codes | none (the Forge's own) | code | The proposed mapping from UniProt's evidence codes to the four kinds of value. Needs review by a biologist; not settled. |
 | [`hgnc_genes`](#hgnc_genes) | hgnc | hgnc | hgnc_id | Approved human genes from HGNC, with their Ensembl gene and UniProt accessions. |
 | [`crosswalk`](#crosswalk) | crosswalk | uniprot, hgnc | accession | For each protein: its Ensembl gene, HGNC gene and approved symbol, each marked unique, ambiguous or missing, with the reason. |
-| [`other_names`](#other_names) | other_names | uniprot, hgnc | accession, name_index | Names a protein or its gene is known by besides its symbol and its recommended name, for search. |
+| [`other_names`](#other_names) | other_names | uniprot, hgnc | accession, name_index | Names a protein or its gene is known by besides its symbol and its recommended name, and names of the parts it is cut into or includes, for search. |
 | [`embedding_coverage`](#embedding_coverage) | embeddings | uniprot | accession | One row per reviewed human protein: whether UniProt's ProtT5 embeddings file holds a vector for it, and if not, why not. |
 | [`compact_vectors`](#compact_vectors) | embeddings | uniprot | accession | Each embedded protein's vector, projected to 256 values and rounded to one signed byte each, for nearest-neighbour search in the browser. |
 | [`keyword_list`](#keyword_list) | keyword_list | uniprot | keyword_id | Every keyword in UniProt's controlled vocabulary, with its category and its place in UniProt's keyword hierarchy. |
@@ -115,6 +116,20 @@ Sources: uniprot. Key, and sort order: `accession`, `gene_index`, `name_index`. 
 | `name_type` | string | no | curated | UniProt's type for the name: primary, synonym, ORF or ordered locus. |
 | `evidence` | list<evidence> | no | curated | UniProt's evidence for this row: each item an ECO code and, where UniProt gives one, its source such as PubMed:10500182. Empty when UniProt attaches none. |
 | `evidence_kind` | string | yes | pipeline | Proposed kind of this row (measured, curated or predicted) from its evidence codes, by the mapping in the table evidence_codes. Not yet reviewed by a biologist. Null when the row has no evidence code. |
+
+## part_names
+
+Names UniProt gives to parts of a protein: what it is cut into (bradykinin, from KNG1) and the domains it includes. They are not names of the whole protein.
+
+Sources: uniprot. Key, and sort order: `accession`, `ordinal`. Schema fingerprint: `2a8276aeb0dbaeaa`.
+
+| Column | Type | Null allowed | Kind | Description |
+|---|---|---|---|---|
+| `accession` | string | no | identifier | The protein's primary UniProtKB accession, for example P38398. |
+| `ordinal` | int32 | no | pipeline | Position of this row's element within its UniProt entry, from 0. Keeps UniProt's own order and makes the row unique. |
+| `part` | string | no | curated | What the name is for: cut product (UniProt's component, a chain or peptide the protein is cut into) or included domain (UniProt's domain, most often an enzyme within a longer protein). |
+| `name` | string | no | curated | The name, as UniProt writes it. |
+| `is_recommended` | bool | no | curated | True for the part's recommended full name, false for its other names. Each part starts with a recommended name, and the rows up to the next one belong to it. |
 
 ## cross_references
 
@@ -304,7 +319,7 @@ Sources: uniprot, hgnc. Key, and sort order: `accession`. Schema fingerprint: `0
 
 ## other_names
 
-Names a protein or its gene is known by besides its symbol and its recommended name, for search.
+Names a protein or its gene is known by besides its symbol and its recommended name, and names of the parts it is cut into or includes, for search.
 
 Sources: uniprot, hgnc. Key, and sort order: `accession`, `name_index`. Schema fingerprint: `0485c77982e01c94`.
 
@@ -313,7 +328,7 @@ Sources: uniprot, hgnc. Key, and sort order: `accession`, `name_index`. Schema f
 | `accession` | string | no | identifier | The protein's primary UniProtKB accession. |
 | `name_index` | int32 | no | pipeline | Order of the name within the protein, from 0. |
 | `name` | string | no | curated | The name, spelled as the first source gives it. |
-| `given_by` | list<string> | no | curated | Which pinned records give the name, ignoring capitals: uniprot_gene (gene synonyms, ORF names and further genes), uniprot_protein (other full and short names), hgnc_symbol (approved symbol where UniProt's differs), hgnc_alias, hgnc_previous. |
+| `given_by` | list<string> | no | curated | Which pinned records give the name, ignoring capitals: uniprot_gene (gene synonyms, ORF names and further genes), uniprot_protein (other full and short names), hgnc_symbol (approved symbol where UniProt's differs), hgnc_alias, hgnc_previous; and, for a part and not the protein, uniprot_cut_product and uniprot_included_domain. |
 
 ## embedding_coverage
 

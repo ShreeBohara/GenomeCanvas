@@ -250,6 +250,36 @@ GENE_NAMES: Final = TableSchema(
     ),
 )
 
+PART_NAMES: Final = TableSchema(
+    name="part_names",
+    description=(
+        "Names UniProt gives to parts of a protein: what it is cut into (bradykinin, from "
+        "KNG1) and the domains it includes. They are not names of the whole protein."
+    ),
+    sources=SOURCE,
+    key=("accession", "ordinal"),
+    columns=(
+        _ACCESSION,
+        _ORDINAL,
+        Column(
+            "part",
+            "string",
+            "What the name is for: cut product (UniProt's component, a chain or peptide the "
+            "protein is cut into) or included domain (UniProt's domain, most often an enzyme "
+            "within a longer protein).",
+            "curated",
+        ),
+        Column("name", "string", "The name, as UniProt writes it.", "curated"),
+        Column(
+            "is_recommended",
+            "bool",
+            "True for the part's recommended full name, false for its other names. Each part "
+            "starts with a recommended name, and the rows up to the next one belong to it.",
+            "curated",
+        ),
+    ),
+)
+
 CROSS_REFERENCES: Final = TableSchema(
     name="cross_references",
     description=(
@@ -635,6 +665,7 @@ UNIPROT_TABLES: Final = (
     SEQUENCES,
     ISOFORMS,
     GENE_NAMES,
+    PART_NAMES,
     CROSS_REFERENCES,
     FEATURES,
     GO_ANNOTATIONS,

@@ -4,6 +4,11 @@ A reader types HER2, PD-L1 or p53; the approved symbols are ERBB2, CD274 and TP5
 and HGNC record the names in use, so none is written into the code: a name is here because
 a pinned file says it, and it says which.
 
+Some names are for a part of the protein: KNG1 is cut to give bradykinin, and CAD includes
+an aspartate carbamoyltransferase. They are here so that a reader who types one finds the
+protein that holds it, under sources whose `of` is "part", because the protein itself is not
+called that.
+
 Left out are names that would find nothing new: those equal to the protein's own symbol or
 recommended name except in capitals. Names that differ only in capitals are one name, in the
 spelling of the first source in `SOURCES` that gives it. Names that differ in hyphens or
@@ -28,6 +33,8 @@ class NameSource:
     label: str
     source: str
     what: str
+    # What the name is for: the whole "protein", or only a "part" of it.
+    of: str = "protein"
 
 
 # In the order that decides a name's spelling and its place in the list.
@@ -52,12 +59,32 @@ SOURCES: Final[tuple[NameSource, ...]] = (
     ),
     NameSource("hgnc_alias", "HGNC alias", "hgnc", "Another symbol in use for the gene."),
     NameSource("hgnc_previous", "HGNC previous symbol", "hgnc", "A symbol the gene had before."),
+    NameSource(
+        "uniprot_cut_product",
+        "UniProt cut product",
+        "uniprot",
+        "A name of a chain or peptide the protein is cut into, not of the protein.",
+        of="part",
+    ),
+    NameSource(
+        "uniprot_included_domain",
+        "UniProt included domain",
+        "uniprot",
+        "A name of a domain the protein includes, most often an enzyme, not of the protein.",
+        of="part",
+    ),
 )
+
+# By the word the table part_names uses for each kind of part.
+_PART_SOURCES: Final = {
+    "cut product": "uniprot_cut_product",
+    "included domain": "uniprot_included_domain",
+}
 
 OTHER_NAMES: Final = TableSchema(
     name="other_names",
     description="Names a protein or its gene is known by besides its symbol and its "
-    "recommended name, for search.",
+    "recommended name, and names of the parts it is cut into or includes, for search.",
     sources=("uniprot", "hgnc"),
     key=("accession", "name_index"),
     columns=(
@@ -69,7 +96,9 @@ OTHER_NAMES: Final = TableSchema(
             "list<string>",
             "Which pinned records give the name, ignoring capitals: uniprot_gene (gene synonyms, "
             "ORF names and further genes), uniprot_protein (other full and short names), "
-            "hgnc_symbol (approved symbol where UniProt's differs), hgnc_alias, hgnc_previous.",
+            "hgnc_symbol (approved symbol where UniProt's differs), hgnc_alias, hgnc_previous; "
+            "and, for a part and not the protein, uniprot_cut_product and "
+            "uniprot_included_domain.",
             "curated",
         ),
     ),
@@ -98,7 +127,7 @@ def _strings(value: object) -> list[str]:
 
 
 def _given(
-    proteins: Table, gene_names: Table, crosswalk: Table, hgnc_genes: Table
+    proteins: Table, gene_names: Table, part_names: Table, crosswalk: Table, hgnc_genes: Table
 ) -> Iterator[tuple[str, str, str]]:
     """Every (accession, source, name) the pinned files record, in the order of `SOURCES`."""
     for accession, name in sql.rows(
@@ -120,6 +149,13 @@ def _given(
     for accession, _, _, previous in genes:
         for name in _strings(previous):
             yield str(accession), "hgnc_previous", name
+    parts = sql.rows(
+        {"n": part_names}, "select accession, part, name from n order by accession, ordinal"
+    )
+    for kind, source in _PART_SOURCES.items():
+        for accession, part, name in parts:
+            if part == kind:
+                yield str(accession), source, str(name)
 
 
 def collect(
@@ -139,7 +175,7 @@ def collect(
 
 
 def build_other_names(
-    proteins: Table, gene_names: Table, crosswalk: Table, hgnc_genes: Table
+    proteins: Table, gene_names: Table, part_names: Table, crosswalk: Table, hgnc_genes: Table
 ) -> tuple[Table, dict[str, object]]:
     own = {
         str(a): (None if s is None else str(s), None if n is None else str(n))
@@ -147,7 +183,7 @@ def build_other_names(
             {"p": proteins}, "select accession, gene_symbol, protein_name from p order by accession"
         )
     }
-    names = collect(own, _given(proteins, gene_names, crosswalk, hgnc_genes))
+    names = collect(own, _given(proteins, gene_names, part_names, crosswalk, hgnc_genes))
     rows = [(a, i, n, s) for a, found in names.items() for i, (n, s) in enumerate(found)]
     table = build_table(
         OTHER_NAMES,

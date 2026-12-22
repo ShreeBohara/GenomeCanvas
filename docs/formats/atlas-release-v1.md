@@ -25,7 +25,7 @@ vectors. Proteins without a position keep their row.
 | `groups` | `groups/2` | [`groups-2.md`](groups-2.md); earlier editions wrote [`groups/1`](groups-1.md) and `groups/0`, below |
 | `vectors` | `vectors-q8/0` | [`vectors-q8-v0.md`](vectors-q8-v0.md) |
 | `unplaced` | `unplaced/0` | below |
-| `other-names` | `other-names/1` | [`other-names-1.md`](other-names-1.md): the names proteins are also known by, read when a reader searches |
+| `other-names` | `other-names/1` | [`other-names-1.md`](other-names-1.md): the names proteins are also known by, and those of their parts, read when a reader searches |
 | `closest`, `closest-pack` | `closest-directory/1`, `closest-pack/1` | [`closest-1.md`](closest-1.md): each protein's ten closest by its whole vector |
 | `structure-N` | `structure-index/1` | [Model identity, status and range](backbones-1.md) for up to 256 consecutive proteins |
 | `backbones` | `backbones/1` | [Exact C-alpha positions and residue confidence](backbones-1.md) |
