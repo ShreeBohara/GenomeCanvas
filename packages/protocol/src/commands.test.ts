@@ -75,9 +75,9 @@ describe("validateCommand", () => {
 describe("reduce and dispatch", () => {
   it("focuses the entity, and returns the same state when nothing changes", () => {
     const focused = reduce(INITIAL_VIEW, { type: "focus", entity: TP53 });
-    expect(focused).toEqual({ focus: "P04637", roles: [] });
+    expect(focused).toEqual({ focus: "P04637", roles: [], region: null });
     expect(reduce(focused, { type: "focus", entity: TP53 })).toBe(focused);
-    expect(INITIAL_VIEW).toEqual({ focus: null, roles: [] });
+    expect(INITIAL_VIEW).toEqual({ focus: null, roles: [], region: null });
   });
 
   it("applies nothing when a command is rejected, and returns the rejection", () => {
@@ -93,7 +93,7 @@ describe("reduce and dispatch", () => {
   it("applies a valid command, a protein without a position included", () => {
     const result = dispatch(INITIAL_VIEW, { type: "focus", entity: "Q8WZ42" }, RELEASE);
     expect(result.validation.ok).toBe(true);
-    expect(result.state).toEqual({ focus: "Q8WZ42", roles: [] });
+    expect(result.state).toEqual({ focus: "Q8WZ42", roles: [], region: null });
   });
 });
 
@@ -121,28 +121,36 @@ describe("compare-shapes", () => {
 
 describe("clear-focus", () => {
   it("lets go of the protein and keeps the filter", () => {
-    const state = { focus: TP53, roles: ["enzyme"] };
+    const state = { focus: TP53, roles: ["enzyme"], region: null };
     expect(dispatch(state, { type: "clear-focus" }, RELEASE).state).toEqual({
       focus: null,
       roles: ["enzyme"],
+      region: null,
     });
     expect(reduce(INITIAL_VIEW, { type: "clear-focus" })).toBe(INITIAL_VIEW);
   });
 });
 
 describe("roles", () => {
-  const catalogue: Catalogue = { ...RELEASE, roles: ["receptor", "immune", "enzyme"] };
+  const catalogue: Catalogue = {
+    ...RELEASE,
+    roles: ["receptor", "immune", "enzyme"],
+  };
   const filter = (roles: unknown) => validateCommand({ type: "filter-roles", roles }, catalogue);
 
   it("filters to roles in the release's order, each once, and clears", () => {
     const { state } = dispatch(
-      { focus: TP53, roles: [] },
+      { focus: TP53, roles: [], region: null },
       { type: "filter-roles", roles: ["enzyme", "receptor", "enzyme"] },
       catalogue,
     );
-    expect(state).toEqual({ focus: TP53, roles: ["receptor", "enzyme"] });
+    expect(state).toEqual({ focus: TP53, roles: ["receptor", "enzyme"], region: null });
     expect(reduce(state, { type: "filter-roles", roles: ["receptor", "enzyme"] })).toBe(state);
-    expect(reduce(state, { type: "clear-filter" })).toEqual({ focus: TP53, roles: [] });
+    expect(reduce(state, { type: "clear-filter" })).toEqual({
+      focus: TP53,
+      roles: [],
+      region: null,
+    });
   });
 
   it("refuses the whole filter when one role is not the release's", () => {
@@ -155,11 +163,73 @@ describe("roles", () => {
   });
 
   it("brings out a role in passing, which changes no view state", () => {
-    const state = { focus: TP53, roles: ["immune"] };
+    const state = { focus: TP53, roles: ["immune"], region: null };
     const at = (role: unknown) => dispatch(state, { type: "highlight-role", role }, catalogue);
     expect(at("enzyme").validation.ok).toBe(true);
     expect(at("enzyme").state).toBe(state);
     expect(at(null).validation.ok).toBe(true);
     expect(at("kinase").validation).toMatchObject({ rejection: { code: "unknown_role" } });
+  });
+});
+
+describe("regions of the map", () => {
+  const extent = { x: 0, y: 0, width: 100, height: 80 };
+  const cytokines = { x: 30, y: 20, width: 10, height: 6 };
+  const catalogue: Catalogue = {
+    ...RELEASE,
+    extent,
+    regionOfGroup: (group) => (group === 7 ? cytokines : undefined),
+  };
+  const show = (region: unknown) => validateCommand({ type: "show-region", region }, catalogue);
+
+  it("shows a part of the map, and gives it up when another protein is chosen", () => {
+    const region = { x: 12, y: -3, width: 20, height: 15 };
+    const { state } = dispatch(
+      { focus: TP53, roles: ["enzyme"], region: null },
+      { type: "show-region", region },
+      catalogue,
+    );
+    expect(state).toEqual({ focus: TP53, roles: ["enzyme"], region });
+    expect(reduce(state, { type: "clear-focus" }).region).toEqual(region);
+    expect(dispatch(state, { type: "focus", entity: "Q8WZ42" }, catalogue).state.region).toBeNull();
+    expect(reduce(state, { type: "show-all" })).toEqual({
+      focus: TP53,
+      roles: ["enzyme"],
+      region: null,
+    });
+  });
+
+  it("refuses a region that is no region, or that holds none of the map", () => {
+    const refused = { ok: false, rejection: { code: "not_a_region" } };
+    for (const region of [
+      null,
+      "0,0,1,1",
+      { x: 0, y: 0, width: 0, height: 5 },
+      { x: 0, y: 0, width: 5, height: -5 },
+      { x: Number.NaN, y: 0, width: 5, height: 5 },
+      { x: 60, y: 0, width: 10, height: 10 },
+    ])
+      expect(show(region)).toEqual(refused);
+    expect(show({ x: 54, y: 0, width: 10, height: 10 }).ok).toBe(true);
+  });
+
+  it("refuses a region of a map laid out differently, whose numbers mean another place", () => {
+    const region = { x: 0, y: 0, width: 5, height: 5 };
+    const of = (layout: string) =>
+      validateCommand({ type: "show-region", region, layout }, { ...catalogue, layout: "aaaa" });
+    expect(of("aaaa").ok).toBe(true);
+    expect(of("bbbb")).toEqual({ ok: false, rejection: { code: "another_layout" } });
+  });
+
+  it("finds a group's part of the map in the release, and refuses a group it does not have", () => {
+    expect(validateCommand({ type: "show-group", group: 7 }, catalogue)).toEqual({
+      ok: true,
+      command: { type: "show-region", region: cytokines },
+    });
+    for (const group of [8, "7", undefined])
+      expect(validateCommand({ type: "show-group", group }, catalogue)).toEqual({
+        ok: false,
+        rejection: { code: "unknown_group" },
+      });
   });
 });

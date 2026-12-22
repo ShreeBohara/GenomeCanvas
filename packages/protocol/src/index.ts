@@ -7,6 +7,7 @@ export type {
   FilterRolesCommand,
   FocusCommand,
   HighlightRoleCommand,
+  MapRegion,
   Rejection,
   Validation,
   ViewState,

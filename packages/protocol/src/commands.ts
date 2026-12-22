@@ -40,22 +40,49 @@ export interface HighlightRoleCommand {
   readonly role: string | null;
 }
 
+/** Part of the map, in the release's own units: where its middle is and how much it spans. */
+export interface MapRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Show all of a region of the map. It says which part and never how it is
+ * drawn, so a screen of any shape can honour it. `show-group` names a group
+ * instead, and is resolved to the region the release gives its proteins.
+ */
+export interface ShowRegionCommand {
+  readonly type: "show-region";
+  readonly region: MapRegion;
+}
+
+/** Show every protein on the map. */
+export interface ShowAllCommand {
+  readonly type: "show-all";
+}
+
 export type Command =
   | FocusCommand
   | CompareShapesCommand
   | ClearFocusCommand
   | FilterRolesCommand
   | ClearFilterCommand
-  | HighlightRoleCommand;
+  | HighlightRoleCommand
+  | ShowRegionCommand
+  | ShowAllCommand;
 
 /** What the commands so far control. */
 export interface ViewState {
   readonly focus: EntityId | null;
   /** The roles brought out; empty when every role is shown alike. */
   readonly roles: readonly string[];
+  /** The part of the map asked for, or null when the focus, or else the whole map, decides. */
+  readonly region: MapRegion | null;
 }
 
-export const INITIAL_VIEW: ViewState = { focus: null, roles: [] };
+export const INITIAL_VIEW: ViewState = { focus: null, roles: [], region: null };
 
 /**
  * The release a command is checked against. Only the release knows which
@@ -66,6 +93,12 @@ export interface Catalogue {
   placedRow?(id: EntityId): number | undefined;
   /** The ids of the release's roles, in its order. */
   readonly roles?: readonly string[];
+  /** The part of the map that holds every placed protein. */
+  readonly extent?: MapRegion | undefined;
+  /** Marks where the release places its proteins, so a region of another layout is not taken for one of this. */
+  readonly layout?: string | undefined;
+  /** Where a group's proteins stand, or undefined for a group the release does not have. */
+  regionOfGroup?(group: number): MapRegion | undefined;
 }
 
 /**
@@ -84,7 +117,10 @@ export type Rejection =
   | { readonly code: "not_in_release"; readonly entity: EntityId }
   | { readonly code: "several_entities"; readonly count: number }
   | { readonly code: "no_role_named" }
-  | { readonly code: "unknown_role"; readonly input: string };
+  | { readonly code: "unknown_role"; readonly input: string }
+  | { readonly code: "not_a_region" }
+  | { readonly code: "another_layout" }
+  | { readonly code: "unknown_group" };
 
 export type Validation =
   | { readonly ok: true; readonly command: Command }
@@ -109,6 +145,23 @@ function validateRoles(input: unknown, known: readonly string[]): Validation {
   return { ok: true, command: { type: "filter-roles", roles } };
 }
 
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+/** A region is honoured when it has a size and some of the map lies inside it. */
+function validateRegion(input: unknown, extent: MapRegion | undefined): Validation {
+  const refused: Validation = { ok: false, rejection: { code: "not_a_region" } };
+  if (!isObject(input)) return refused;
+  const { x, y, width, height } = input;
+  if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) return refused;
+  if (width <= 0 || height <= 0 || extent === undefined) return refused;
+  const meets = (a: number, b: number, spanA: number, spanB: number) =>
+    2 * Math.abs(a - b) < spanA + spanB;
+  if (!meets(x, extent.x, width, extent.width) || !meets(y, extent.y, height, extent.height))
+    return refused;
+  return { ok: true, command: { type: "show-region", region: { x, y, width, height } } };
+}
+
 /**
  * Check something that claims to be a command against the release. Accepts
  * unknown input because commands arrive from links, keys, clicks and, later,
@@ -121,6 +174,7 @@ export function validateCommand(input: unknown, catalogue: Catalogue): Validatio
   switch (input.type) {
     case "clear-focus":
     case "clear-filter":
+    case "show-all":
       return { ok: true, command: { type: input.type } };
     case "filter-roles":
       return validateRoles(input.roles, catalogue.roles ?? []);
@@ -129,6 +183,17 @@ export function validateCommand(input: unknown, catalogue: Catalogue): Validatio
       if (role === null) return { ok: true, command: { type: "highlight-role", role } };
       if (typeof role !== "string" || !catalogue.roles?.includes(role)) return unknownRole(role);
       return { ok: true, command: { type: "highlight-role", role } };
+    }
+    case "show-region":
+      // The same numbers name another part of a map that is laid out differently.
+      if (input.layout !== undefined && input.layout !== catalogue.layout)
+        return { ok: false, rejection: { code: "another_layout" } };
+      return validateRegion(input.region, catalogue.extent);
+    case "show-group": {
+      const { group } = input;
+      const region = isNumber(group) ? catalogue.regionOfGroup?.(group) : undefined;
+      if (region === undefined) return { ok: false, rejection: { code: "unknown_group" } };
+      return { ok: true, command: { type: "show-region", region } };
     }
     case "focus":
     case "compare-shapes":
@@ -168,7 +233,10 @@ export function reduce(state: ViewState, command: Command): ViewState {
   switch (command.type) {
     case "compare-shapes":
     case "focus":
-      return state.focus === command.entity ? state : { ...state, focus: command.entity };
+      // A newly chosen protein decides what the map shows; the part asked for before is over.
+      return state.focus === command.entity
+        ? state
+        : { ...state, focus: command.entity, region: null };
     case "clear-focus":
       return state.focus === null ? state : { ...state, focus: null };
     case "filter-roles":
@@ -180,6 +248,10 @@ export function reduce(state: ViewState, command: Command): ViewState {
       return state.roles.length === 0 ? state : { ...state, roles: [] };
     case "highlight-role":
       return state;
+    case "show-region":
+      return { ...state, region: command.region };
+    case "show-all":
+      return state.region === null ? state : { ...state, region: null };
   }
 }
 
