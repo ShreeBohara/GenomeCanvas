@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the `v2` branch is maintained. Version 1 (tag `v1.0.0`, branch `legacy`) is
+Only version 2 is maintained. Version 1 (tag `v1.0.0`, branch `legacy`) is
 frozen and receives no fixes.
 
 ## Reporting a vulnerability
@@ -19,7 +19,9 @@ as they are ready, and reporters are credited unless they ask not to be.
 
 ## Scope
 
-GenomeCanvas serves static files and runs one small Worker; it has no user
-accounts. Reports about the Worker's model relay and its spending guard, about
-injection through shared walkthroughs, and about leaked secrets are especially
-welcome.
+GenomeCanvas is a static app, one small Worker that serves it and its data
+files, and a pipeline that builds those files. It has no user accounts, no
+database and no model service. Reports about these are especially welcome: what
+a crafted address or data file can make the app show or run, how the Worker
+handles paths and byte ranges, the workflows that publish and the secrets they
+use, and any leaked secret.

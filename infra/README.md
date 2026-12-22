@@ -1,12 +1,11 @@
 # Infrastructure
 
 OpenTofu configurations for the cloud resources GenomeCanvas uses. Nothing here
-has been applied by a build session; the owner applies it, following
-[`docs/runbooks/first-deploy.md`](../docs/runbooks/first-deploy.md).
+has been applied by a build session; only the owner applies it.
 
 | Folder | What it manages | Credentials it reads | Required? |
 |---|---|---|---|
-| [`cloudflare/`](cloudflare/) | The releases bucket for `staging` and for `production` (R2) | `CLOUDFLARE_API_TOKEN` | Yes, before the first deploy |
+| [`cloudflare/`](cloudflare/) | The releases bucket for `staging` and for `production` (R2) | `CLOUDFLARE_API_TOKEN` | No: the guide's wrangler commands make the same buckets |
 | [`github/`](github/) | Required checks on `main` and Dependabot alerts | `GITHUB_TOKEN` | No |
 
 **What OpenTofu manages, and what it does not.** OpenTofu owns resources that
@@ -40,13 +39,35 @@ checksums. Providers: `cloudflare/cloudflare` 5.29.0 and `integrations/github`
 
 ## Applying the Cloudflare configuration
 
+[`docs/runbooks/first-deploy.md`](../docs/runbooks/first-deploy.md) makes the
+two buckets with wrangler, which needs nothing more installed. To manage them
+here instead, run these from the repository root, with your account ID in
+`terraform.tfvars`. With OpenTofu installed, write `tofu -chdir=infra/cloudflare`
+where the lines below say `infra/tofu.sh -chdir=cloudflare`.
+
 ```bash
-cd infra/cloudflare
-cp terraform.tfvars.example terraform.tfvars   # then put your account ID in it
-export CLOUDFLARE_API_TOKEN=...                # typed by you, never saved in a file
-tofu init
-tofu plan
-tofu apply
+cp infra/cloudflare/terraform.tfvars.example infra/cloudflare/terraform.tfvars
+read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN
+infra/tofu.sh -chdir=cloudflare init
+```
+
+The token needs one account permission, **Workers R2 Storage: Edit**. `read -rs`
+waits for you to paste it without showing it or keeping it in your history.
+If the buckets already exist, bring each one under OpenTofu first, so that it
+does not try to create them again:
+
+```bash
+infra/tofu.sh -chdir=cloudflare import 'cloudflare_r2_bucket.releases["staging"]' '<account-id>/genomecanvas-releases-staging/default'
+infra/tofu.sh -chdir=cloudflare import 'cloudflare_r2_bucket.releases["production"]' '<account-id>/genomecanvas-releases-production/default'
+```
+
+Then look at what would change, and apply it. `apply` shows the changes again
+and waits for you to type `yes`.
+
+```bash
+infra/tofu.sh -chdir=cloudflare plan
+infra/tofu.sh -chdir=cloudflare apply
+unset CLOUDFLARE_API_TOKEN
 ```
 
 Both buckets have `prevent_destroy`, so `tofu destroy` refuses until that line
@@ -59,11 +80,9 @@ pull request, and the CI jobs below must pass, reported by GitHub Actions) and
 Dependabot alerts. The token needs the **Administration** and **Contents**
 repository permissions (read and write) on this repository only.
 
-Required checks are the job names in `.github/workflows/ci.yml`:
-`TypeScript (lint, format, types, tests, build)`, `Python (ruff, mypy, pytest,
-licence ledger)`, `Pipeline, web build and end-to-end tests`, `OpenTofu (format
-and validate)` and `Lighthouse (three runs)`. Renaming a job means changing
-`required_checks` too, or nothing can merge.
+Required checks are the job names in `.github/workflows/ci.yml`, listed in
+`github/variables.tf`. Renaming a job means changing `required_checks` too, or
+nothing can merge; a test in `apps/web/scripts/publishing/` fails until you do.
 
 **Private vulnerability reporting** has no resource in the GitHub provider
 (v6.13.0). Turn it on with one API call, using the GitHub CLI:

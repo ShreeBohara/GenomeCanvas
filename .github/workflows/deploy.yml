@@ -1,67 +1,91 @@
-# Deploys on push: v2 to staging, main to production. Each run builds, uploads
-# the sample atlas release to that environment's bucket, deploys the Worker, then
-# checks /api/health and the manifest on the deployed address.
+# Publishes one commit to one environment, when a person starts it and not
+# otherwise (docs/adr/0019-publishing-by-hand.md). It builds the commit's sample
+# atlas release and app, uploads the release to that environment's bucket,
+# deploys the Worker, then checks /api/health and the manifest on the deployed
+# address. How to start it: docs/runbooks/first-deploy.md.
 #
-# Until the owner stores CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as
-# repository secrets (docs/runbooks/first-deploy.md), the deploy job is skipped,
-# not failed. Every `run:` is a fixed command string; values from the event and
-# from secrets reach the shell only through environment variables.
+# The Cloudflare token and account ID are secrets of the `staging` and
+# `production` environments, so only a job that names an environment can read
+# them, and only after that environment's rules pass. The first job checks the
+# request with this branch's script and reads no secret; the chosen commit is
+# checked out only after it passes. Values typed by a person reach the shell
+# only through environment variables.
+#
+# apps/web/scripts/publishing/ holds the test that keeps it this way.
 name: Deploy
+run-name: Publish the sample at ${{ inputs.commit }} to ${{ inputs.environment }}
 
 on:
-  push:
-    branches: [v2, main]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: All 40 digits of the commit to publish (on v2 for staging, on main for production)
+        required: true
+        type: string
+      environment:
+        description: Where to publish it (start staging from v2, production from main)
+        required: true
+        type: choice
+        options: [staging, production]
 
 permissions:
   contents: read
 
-# One deploy per branch at a time, and a newer push waits rather than cancelling
-# a deploy halfway through.
+# One deployment at a time for each environment, and a newer one waits rather
+# than cancelling one halfway through.
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
-  credentials:
-    name: Look for Cloudflare credentials
+  request:
+    name: Check the request
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     outputs:
-      present: ${{ steps.look.outputs.present }}
+      commit: ${{ steps.check.outputs.commit }}
+      environment: ${{ steps.check.outputs.environment }}
     steps:
-      - id: look
+      # The branch the run was started from, with the history of every branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the commit and the environment
+        id: check
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        # Secrets cannot appear in a job's `if`, so this job says whether they exist.
-        run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No Cloudflare secrets are set, so the deploy is skipped. See docs/runbooks/first-deploy.md."
-          fi
+          DEPLOY_COMMIT: ${{ inputs.commit }}
+          DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: sh .github/scripts/check-publish-request.sh
 
   deploy:
     name: Build, upload and deploy
-    needs: credentials
-    # A manual run deploys only from v2 or main, like a push.
-    if: needs.credentials.outputs.present == 'true' && (github.ref_name == 'v2' || github.ref_name == 'main')
+    needs: request
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
-      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      name: ${{ needs.request.outputs.environment }}
       url: ${{ steps.deploy.outputs.url }}
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       WRANGLER_SEND_METRICS: "false"
-      DEPLOY_ENV: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DEPLOY_ENV: ${{ needs.request.outputs.environment }}
+      DEPLOY_COMMIT: ${{ needs.request.outputs.commit }}
     steps:
+      - name: Look for the Cloudflare secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Nothing was published. The $DEPLOY_ENV environment lacks a Cloudflare secret. See docs/runbooks/first-deploy.md, step 5."
+            exit 1
+          fi
+      # From here on, everything comes from the chosen commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.request.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -80,19 +104,26 @@ jobs:
       - name: Build the app for this environment
         # The Cloudflare Vite plugin picks the wrangler.jsonc environment at build time.
         run: CLOUDFLARE_ENV="$DEPLOY_ENV" corepack pnpm run build
+      # Only the two steps that talk to Cloudflare are given the token.
       - name: Upload the sample atlas release
         # Data files first, the manifest last, so the Worker deployed next never
         # points at a missing file. Hashed files already there are skipped.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: corepack pnpm --filter @genomecanvas/web run release:upload ../../build/release/atlas-sample --release atlas-sample --env "$DEPLOY_ENV" --apply
       - name: Deploy the Worker
         id: deploy
         working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/wrangler-output.ndjson" \
-            corepack pnpm exec wrangler deploy --message "$GITHUB_SHA"
+            corepack pnpm exec wrangler deploy --message "$DEPLOY_COMMIT"
           url=$(jq -r 'select(.type == "deploy") | .targets[]?' "$RUNNER_TEMP/wrangler-output.ndjson" | grep -m1 '^https://.*\.workers\.dev$' || true)
           if [ -z "$url" ]; then
-            echo "::error::wrangler reported no workers.dev address. Is the workers.dev subdomain set up (runbook, step 3)?"
+            echo "::error::wrangler reported no workers.dev address. Is the workers.dev subdomain set up (docs/runbooks/first-deploy.md, step 1)?"
             exit 1
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"

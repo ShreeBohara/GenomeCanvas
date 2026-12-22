@@ -5,7 +5,8 @@
 #   infra/tofu.sh -chdir=cloudflare validate
 #
 # Paths after -chdir are relative to infra/. Credentials are passed through
-# only if set in your shell; nothing here stores them.
+# only if set in your shell; nothing here stores them. Standard input reaches
+# the container, so that apply can ask before it changes anything.
 set -eu
 
 # ghcr.io/opentofu/opentofu 1.13.10, multi-architecture index, pulled 2026-11-25.
@@ -13,7 +14,7 @@ IMAGE="ghcr.io/opentofu/opentofu:1.13.10@sha256:f89e790760542e8ca6c168301e7ab7fb
 
 here=$(cd "$(dirname "$0")" && pwd)
 
-exec docker run --rm \
+exec docker run --rm --interactive \
   --user "$(id -u):$(id -g)" \
   --volume "$here:/infra" \
   --workdir /infra \

@@ -1,11 +1,12 @@
 # Contributing
 
-GenomeCanvas 2.0 is in its first build phase, so the layout changes quickly. Issues
+GenomeCanvas 2.0 is still being built, so the layout changes quickly. Issues
 and small pull requests are welcome; for anything larger, open an issue first.
 
 ## Set up
 
-Follow the Quickstart in the [README](README.md). Before you push, run:
+Follow [Run it on your computer](README.md#run-it-on-your-computer) in the
+README. Before you push, run:
 
 ```bash
 corepack pnpm check:all

@@ -1,13 +1,13 @@
 # Licensing
 
-GenomeCanvas has three kinds of material, and each has its own terms. This is the
-intended scheme (decision record [10](adr/0010-licensing.md)); the owner confirms
-it before the first push.
+GenomeCanvas has three kinds of material, and each has its own terms. The owner
+approved this scheme on 25 November 2026 (decision record
+[10](adr/0010-licensing.md)).
 
 | Material | Licence | Where |
 |---|---|---|
 | Source code in this repository | Apache-2.0 | [`LICENSE`](../LICENSE), [`NOTICE`](../NOTICE) |
-| The released dataset | CC BY 4.0 (intended) | Each release's manifest, from Phase 2 |
+| The released dataset | CC BY 4.0 | Each release's manifest, from Phase 2 |
 | A separate share-alike layer | The share-alike licence of its sources, for example CC BY-SA 3.0 for ChEMBL | Its own folder and licence file, from Phase 2 |
 
 ## Why the share-alike layer is separate
@@ -57,10 +57,12 @@ its `manifest.json`.
 | UniProtKB/Swiss-Prot, release 2026_04 | Step 2A | CC BY 4.0 ([read 2026-11-25](https://www.uniprot.org/help/license)) | Every reviewed human entry: names, sequences, features, GO terms, comments, keywords, cross-references; annotation scores |
 | UniProt ProtT5 embeddings, human reference proteome, and its one-protein-per-gene list; the keyword vocabulary (2026_04) | Step 2D | CC BY 4.0, the same UniProt licence; the embeddings README states it again | The per-protein embeddings for the similarity map and compact vectors; the proteome list, to explain which proteins have none; keyword categories, for colour classes and group labels |
 | HGNC complete set, 2026-10-06 | Step 2A | CC0 ([read 2026-11-25](https://www.genenames.org/about/license/)) | Approved symbols and their Ensembl genes, for the identity crosswalk |
+| AlphaFold Protein Structure Database, v6 | 2026-12-02 | CC BY 4.0 ([read 2026-12-02](https://alphafold.ebi.ac.uk/download)) | For each model: C-alpha coordinates, confidence, DSSP states and the sequence they belong to. Predictions are for theoretical modelling and have not been validated for clinical use |
 
-Both are compatible with releasing the dataset under CC BY 4.0; UniProt's
-attribution is carried into every release manifest. The committed sample
-snapshots carry the same attribution in `forge/snapshots/README.md`.
+All three are compatible with releasing the dataset under CC BY 4.0; UniProt's
+and AlphaFold DB's attributions are carried into every release manifest that
+uses them. The committed sample snapshots carry the same attributions in
+`forge/snapshots/README.md`.
 
 ## Typefaces the app serves
 

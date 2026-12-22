@@ -1,242 +1,360 @@
-# First deploy
+# Publishing the sample for the first time
 
-For the owner. Everything up to the first deploy is built and tested. This
-page lists what only you can do, in order, with the exact commands. Nothing here
-has been run by a build session, and no session will type a secret.
+For the owner. It takes about 30 minutes and needs no earlier experience with
+Cloudflare. At the end, the 200-protein sample of the atlas is online at a free
+`workers.dev` address.
 
-Once you finish step 6, every push to `v2` deploys staging, every push to `main`
-deploys production, and every pull request gets a preview address.
+**Nothing publishes by itself.** Creating the account, the buckets and the
+secrets changes nothing that anyone can see. A site appears only when you start
+the Deploy workflow and then approve it, and each start publishes one commit
+once ([ADR 19](../adr/0019-publishing-by-hand.md)). No build session runs any
+step on this page.
 
-Commands are run from the repository root unless a step says otherwise.
-Replace `<owner>` with the GitHub account that owns the repository.
+Two places to fill in as you go:
 
-## What you will create
+- `<subdomain>`: your `workers.dev` subdomain, from step 1.
+- `<run>`: the number of the run you start in step 6.
 
-| # | Thing | What it is for |
-|---|---|---|
-| 1 | A Cloudflare account | Hosts the Worker (the app and its API) and the release buckets |
-| 2 | R2, turned on in that account | Object storage for release data |
-| 3 | A `workers.dev` subdomain | The free address staging and production are served from until there is a domain |
-| 4 | Two R2 buckets | `genomecanvas-releases-staging` and `genomecanvas-releases-production` |
-| 5 | One API token for GitHub Actions | Lets CI upload releases and deploy the Worker, and nothing else |
-| 6 | Two repository secrets | Give that token and your account ID to the workflows |
+## Before you start
 
-## 1. Create the Cloudflare account
-
-Sign up at <https://dash.cloudflare.com/sign-up> and verify your email. The free
-plan is enough (see "What it costs" below).
-
-Your **account ID** is 32 hexadecimal digits. In the dashboard, open
-**Workers & Pages**; it is shown on the right under "Account ID". It is not a
-secret, but keep it out of the repository anyway.
-
-## 2. Turn on R2
-
-In the dashboard, open **R2 Object Storage** and follow the prompt to enable it.
-Cloudflare may ask for a payment method before R2 can be used, even though
-usage inside the free allowance is not charged. That is a Cloudflare
-requirement; nothing in this project needs more than the free allowance today.
-
-## 3. Choose a workers.dev subdomain
-
-In **Workers & Pages**, Cloudflare asks you to pick a subdomain the first time
-(for example `yourname.workers.dev`). The sites will then be:
-
-- staging: `https://genomecanvas-staging.<subdomain>.workers.dev`
-- production: `https://genomecanvas-production.<subdomain>.workers.dev`
-- pull request 12: `https://pr-12-genomecanvas-staging.<subdomain>.workers.dev`
-
-The Worker configuration already turns on the workers.dev address for both
-environments and preview addresses for staging (`apps/web/wrangler.jsonc`).
-
-## 4. Create the two buckets
-
-Pick **one** of the two ways. Both create exactly the same buckets.
-
-### Either: with OpenTofu (the infrastructure code)
-
-This needs a short-lived token of its own. In the dashboard: **My Profile → API
-Tokens → Create Token → Create Custom Token**. Give it:
-
-- Permissions: **Account → Workers R2 Storage → Edit**. Nothing else.
-- Account resources: **Include → your account** only.
-- TTL: end date one day from now.
-
-Then, in your own terminal (OpenTofu installed with `brew install opentofu`, or
-use `infra/tofu.sh` in place of `tofu`, which runs it through Docker):
+You need the repository on your computer, Node 20.19 or newer with corepack,
+and the [GitHub CLI](https://cli.github.com). In a terminal, at the top folder
+of the repository, run every command on this page.
 
 ```bash
-cd infra/cloudflare
-cp terraform.tfvars.example terraform.tfvars
+corepack pnpm install --frozen-lockfile
 ```
 
-Open `terraform.tfvars` and replace the example with your account ID. Then:
+You should see it finish with a line starting `Done in`.
 
 ```bash
-read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN
-tofu init
-tofu plan
-tofu apply
-unset CLOUDFLARE_API_TOKEN
+gh auth status
 ```
 
-`read -rs` waits for you to paste the token without showing it or saving it in
-your shell history. `tofu plan` should list exactly two buckets to add.
-`terraform.tfvars` and the state file are ignored by git. Delete the token in
-the dashboard when you are done.
+You should see `Logged in to github.com account` with your name. The token
+scopes must include `repo` and `workflow`. If not, run `gh auth login`.
 
-### Or: with wrangler, without installing OpenTofu
+## 1. Cloudflare account and subdomain (5 minutes)
+
+1. Sign up at <https://dash.cloudflare.com/sign-up> and open the link Cloudflare
+   emails you. The free plan is enough (see [What it costs](#what-it-costs)).
+   You should see the dashboard's home page.
+2. In the dashboard, open **Workers & Pages**. Next to **Your subdomain** is a
+   name ending in `.workers.dev`. Keep it, or press **Change** and choose
+   another. The part before `.workers.dev` is your `<subdomain>`.
+
+The site's address will be
+`https://genomecanvas-staging.<subdomain>.workers.dev`.
+
+## 2. R2 and the two buckets (5 minutes)
+
+R2 is Cloudflare's file storage. The data the app reads lives there.
+
+1. In the dashboard, open **Storage & databases**, then **R2**, then
+   **Overview**, and complete the checkout that adds R2 to your account. It may
+   ask for a payment method. Use inside the free allowance is not charged. You
+   should end on the R2 overview, with a button to create a bucket.
+2. Sign wrangler, Cloudflare's command-line tool, in to your account:
+
+   ```bash
+   corepack pnpm --filter @genomecanvas/web exec wrangler login
+   ```
+
+   A browser window opens. Press **Allow**. The terminal should print
+   `Successfully logged in.`
+
+3. Make the two buckets, one command at a time:
+
+   ```bash
+   corepack pnpm --filter @genomecanvas/web exec wrangler r2 bucket create genomecanvas-releases-staging --update-config=false
+   ```
+
+   ```bash
+   corepack pnpm --filter @genomecanvas/web exec wrangler r2 bucket create genomecanvas-releases-production --update-config=false
+   ```
+
+   Each should print `Created bucket` with the bucket's name.
+   `--update-config=false` stops wrangler offering to edit
+   `apps/web/wrangler.jsonc`, which already names both buckets.
+
+4. Note your **account ID**, 32 letters and digits:
+
+   ```bash
+   corepack pnpm --filter @genomecanvas/web exec wrangler whoami
+   ```
+
+   It is in the table, under `Account ID`. It is not a password, but keep it out
+   of the repository.
+
+5. Sign wrangler out again, so that no key to your account stays on disk:
+
+   ```bash
+   corepack pnpm --filter @genomecanvas/web exec wrangler logout
+   ```
+
+The same two buckets are described as code in `infra/cloudflare/`. You do not
+need it; [`infra/README.md`](../../infra/README.md) says how to adopt it later.
+
+## 3. A token for GitHub (3 minutes)
+
+The token lets the Deploy workflow upload the data and publish the app, and
+nothing else.
+
+1. In the dashboard, open your profile icon, **Settings**, then **API tokens**,
+   and press **Create token**.
+2. Name it `genomecanvas-github-staging`, start from scratch, and add an
+   **account** policy with exactly these two permissions, for your account only:
+   - **Workers Scripts: Edit**
+   - **Workers R2 Storage: Edit**
+3. Set the expiry to **1 year**, continue to the summary and create it.
+
+You should see the token once. Leave the page open until step 5 is done. Do not
+paste it into a file or a chat. Do not use the "Edit Cloudflare Workers"
+template, which allows far more than this project needs.
+
+## 4. The place that guards the secrets (5 minutes)
+
+A GitHub *environment* holds secrets and hands them to a run only after you
+approve it. Make it **before** storing anything in it.
+
+In the repository on github.com: **Settings**, **Environments**,
+**New environment**. Name it `staging` and press **Configure environment**.
+Then:
+
+1. Tick **Required reviewers**, add yourself, and leave **Prevent self-review**
+   unticked (otherwise nobody could approve your own run).
+2. Untick **Allow administrators to bypass configured protection rules**.
+3. Press **Save protection rules**.
+4. Under **Deployment branches and tags**, choose **Selected branches and
+   tags**, press **Add deployment branch or tag rule**, keep the type
+   **Branch**, enter `v2` and press **Add rule**.
+
+Check it:
 
 ```bash
-cd apps/web
-corepack pnpm exec wrangler login
-corepack pnpm exec wrangler r2 bucket create genomecanvas-releases-staging
-corepack pnpm exec wrangler r2 bucket create genomecanvas-releases-production
+gh api 'repos/{owner}/{repo}/environments/staging' --jq '[.protection_rules[].type, .can_admins_bypass]'
 ```
-
-`wrangler login` opens a browser for you to sign in. If you later adopt
-OpenTofu, bring these buckets under it with `tofu import` instead of creating
-them again.
-
-## 5. Create the API token for GitHub Actions
-
-**My Profile → API Tokens → Create Token → Create Custom Token**:
-
-- Token name: `genomecanvas-github-actions`
-- Permissions, both under **Account**:
-  - **Workers Scripts → Edit**: deploy the Worker and upload preview versions
-  - **Workers R2 Storage → Edit**: upload release files and read them back
-- Account resources: **Include → your account** only.
-- Zone resources: none. There is no domain yet.
-- TTL: an end date you will remember, such as one year from now.
-
-Do not start from the "Edit Cloudflare Workers" template: it adds KV, routes,
-logs and user permissions this project does not use. If a deploy ever fails
-with an authentication error that names a missing permission, add that single
-permission to this token.
-
-Copy the token when it is shown; Cloudflare shows it once.
-
-## 6. Store the two secrets in GitHub
-
-With the GitHub CLI signed in to your account, run each command and paste the
-value when it asks. The value is read without echoing and never touches a file
-or your history.
 
 ```bash
-gh secret set CLOUDFLARE_API_TOKEN --repo <owner>/GenomeCanvas
-gh secret set CLOUDFLARE_ACCOUNT_ID --repo <owner>/GenomeCanvas
+gh api 'repos/{owner}/{repo}/environments/staging/deployment-branch-policies' --jq '[.branch_policies[].name]'
 ```
 
-Or in the browser: **Settings → Secrets and variables → Actions → New repository
-secret**, once for each name.
+The first list should hold `required_reviewers`, `branch_policy` and `false`
+(administrators cannot skip the approval). The second should be `["v2"]`. Type `{owner}` and `{repo}` as they
+are: `gh` fills them in.
 
-## 7. Trigger the first deploy
+## 5. Store the two secrets (2 minutes)
 
-Deploy staging first: pull request previews are versions of the staging Worker,
-so they cannot be uploaded until it exists.
+Each command asks you to paste the value and does not show it.
 
 ```bash
-gh workflow run deploy.yml --repo <owner>/GenomeCanvas --ref v2
-gh run watch --repo <owner>/GenomeCanvas
+gh secret set CLOUDFLARE_API_TOKEN --env staging
 ```
-
-Pushing any commit to `v2` does the same. The run builds the app, uploads the
-sample release to `genomecanvas-releases-staging`, deploys the
-`genomecanvas-staging` Worker, then checks the address. It fails if
-`/api/health` does not answer `{"status":"ok"}` or the manifest is not the one
-just uploaded.
-
-Production deploys the same way from `main`. Nothing is merged into `main`
-without your say-so:
 
 ```bash
-gh workflow run deploy.yml --repo <owner>/GenomeCanvas --ref main
+gh secret set CLOUDFLARE_ACCOUNT_ID --env staging
 ```
 
-## 8. Check that it worked
+Check where they are:
 
-The deploy run's summary links the address. By hand:
+```bash
+gh secret list --env staging
+```
+
+```bash
+gh secret list
+```
+
+The first should list both names. The second should list neither: a secret
+stored for the whole repository can be read without your approval. If one is
+there, remove it with `gh secret delete <name>`.
+
+Nothing has been published. You can close the token page.
+
+## 6. Publish the approved commit (5 minutes)
+
+You approved one publication: the sample at commit
+`94ddd341aa7592e3a9ac4fb84b1a1ea92713f37e`. It is from 2 December, before the
+3D structures, the function text on protein pages and the shapes on the map. To
+publish something newer instead, read [Publishing a later
+commit](#publishing-a-later-commit) first. Start it:
+
+```bash
+gh workflow run 430769527 --ref v2 -f commit=94ddd341aa7592e3a9ac4fb84b1a1ea92713f37e -f environment=staging
+```
+
+`430769527` is the Deploy workflow's number. Until this work is on `main`,
+GitHub cannot find the workflow by its file name, and shows no **Run workflow**
+button for it.
+
+You should see a line saying that a `workflow_dispatch` event was created. If
+GitHub refuses the command instead, stop and tell the lead; nothing has
+happened.
+
+Find the run:
+
+```bash
+gh run list --workflow 430769527 --limit 1
+```
+
+The newest one is titled
+`Publish the sample at 94ddd341… to staging`, with the commit in full. The long
+number in the `ID` column is `<run>`. Open it:
+
+```bash
+gh run view <run> --web
+```
+
+The first job, **Check the request**, turns green and its log ends
+`Publishing 94ddd341… to staging.` The second waits. Read the title once more,
+press **Review deployments**, tick `staging` and press **Approve and deploy**.
+This is the moment the secrets are used.
+
+The job then builds the app, uploads the sample, deploys and checks the address.
+It takes a few minutes and is stopped after 15. When both jobs are green, the
+run's page shows the address.
+
+| If it fails with | Do this |
+|---|---|
+| `lacks a Cloudflare secret` | Step 5: the secrets are not in the `staging` environment |
+| `no workers.dev address` | Step 1: check your subdomain, then start the run again |
+| An authentication error naming a permission | Add that one permission to the token, then **Re-run failed jobs** |
+| `Nothing was published.` in the first job | The message says which part of the command to correct |
+
+## 7. Check the result (3 minutes)
+
+Run these with your subdomain.
 
 ```bash
 curl -s https://genomecanvas-staging.<subdomain>.workers.dev/api/health
+```
+
+```bash
 curl -sI https://genomecanvas-staging.<subdomain>.workers.dev/release/atlas-sample/manifest.json
+```
+
+```bash
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' -H 'Range: bytes=0-15' https://genomecanvas-staging.<subdomain>.workers.dev/release/atlas-sample/manifest.json
 ```
 
-Expect `{"status":"ok"}`; then `200` with `cache-control: no-cache`; then
-`206 16`, a byte range of exactly 16 bytes. Open the address in a
-browser: the 200-protein sample of the atlas (195 points; five are listed as not
-on the map, with their reasons) and the sample-data notice.
+You should see, in turn: `{"status":"ok"}`; a `200` answer with
+`cache-control: no-cache`; and `206 16`. A new address can take a minute or two
+to answer.
 
-Open a pull request against `v2` to see a preview: a comment titled
-**Preview** appears with its address and is updated on every push.
+Then open the address in a browser. You should see a map titled **Human
+proteome**, the words "195 of the 200 reviewed human proteins are mapped" and a
+notice that this is sample data. Type `BRCA1` in the search box and open it.
+
+## Publishing a later commit
+
+Choose a commit on `v2`. See what has changed since the approved one, and copy
+the full 40 digits of the one you want:
+
+```bash
+git fetch origin
+```
+
+```bash
+git log --format='%H %s' 94ddd34..origin/v2
+```
+
+Check that GitHub's tests passed on it:
+
+```bash
+gh run list --commit <commit> --workflow CI
+```
+
+Then start step 6 with that commit in place of the approved one. A new run asks
+for your approval again. A later commit can upload more than the approved one:
+on 21 December 2026 the sample was 148 KB at `94ddd34` and 12 MB on `v2`.
 
 ## Rolling back
 
-Every deploy is a Worker version. To go back to the previous one:
+Publish the earlier commit again, with the command in step 6. This puts back
+both the app and the list of data files the app reads.
+
+If only the Worker is at fault and you want it back in seconds, sign in (step
+2), then list the versions. Each one's message is the commit it was built from.
 
 ```bash
-cd apps/web
-corepack pnpm exec wrangler rollback --name genomecanvas-staging
+corepack pnpm --filter @genomecanvas/web exec wrangler deployments list --name genomecanvas-staging
 ```
-
-Use `--name genomecanvas-production` for production. `wrangler deployments list
---name <worker>` shows the versions with their commit (each deploy's message is
-its commit hash), and `wrangler rollback <version-id> --name <worker>` goes to a
-specific one. Both need `wrangler login` or `CLOUDFLARE_API_TOKEN` in your
-shell.
-
-Release files are never deleted and hashed files never change, so an older
-Worker version still finds every file it knew. The one file that is replaced is
-`manifest.json`. To restore an earlier manifest, check out the commit that built
-it and upload that release again:
 
 ```bash
-corepack pnpm run forge:sample
-corepack pnpm --filter @genomecanvas/web run release:upload ../../build/release/atlas-sample --release atlas-sample --env staging
+corepack pnpm --filter @genomecanvas/web exec wrangler rollback <version-id> --name genomecanvas-staging
 ```
 
-That prints the plan. Add `--apply`, with `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` set in your shell, to upload.
+This changes the Worker and its app files, not the data in the bucket.
 
-To stop deploying altogether, delete the `CLOUDFLARE_API_TOKEN` secret; the
-deploy and preview jobs go back to being skipped.
+## Stopping
+
+**No more publications.** Nothing publishes unless you start and approve a run.
+To remove the means as well, delete the secrets, then delete the token in the
+Cloudflare dashboard.
+
+```bash
+gh secret delete CLOUDFLARE_API_TOKEN --env staging
+```
+
+```bash
+gh secret delete CLOUDFLARE_ACCOUNT_ID --env staging
+```
+
+**Take the site offline.** Removing the secrets leaves what is published
+running. In the dashboard, open **Workers & Pages**, the Worker
+`genomecanvas-staging`, **Settings**, **Domains & Routes**, and disable both
+**workers.dev** and **Version URLs**. Disabling only the first leaves every
+version reachable at its own address. The next publication turns both on again.
+
+To remove the Worker for good (this cannot be undone; the bucket and its files
+stay):
+
+```bash
+corepack pnpm --filter @genomecanvas/web exec wrangler delete genomecanvas-staging
+```
+
+## Production, later
+
+Production publishes commits on `main`, so it waits until you have merged `v2`.
+Then repeat steps 3 to 7 with these differences:
+
+- A second token, named `genomecanvas-github-production`, so that either can be
+  withdrawn alone.
+- A second environment, `production`, whose only branch rule is `main`.
+- `--env production` on the secret commands.
+- Start it from `main`:
+
+  ```bash
+  gh workflow run 430769527 --ref main -f commit=<commit on main> -f environment=production
+  ```
 
 ## What it costs
 
-Read from Cloudflare's pricing and limits pages on 2026-11-25.
+Read from Cloudflare's pricing and limits pages on 2026-12-21.
 
-| Service | Free allowance | What happens beyond it |
+| Service | Free allowance | Beyond it |
 |---|---|---|
-| Workers (free plan) | 100,000 requests a day, 10 ms of CPU each | Requests fail with error 1027 until midnight UTC. Nothing is charged. The paid plan is $5 a month and includes 10 million requests |
-| Static assets | Free and unlimited | — |
-| R2 storage | 10 GB-month | $0.015 per GB-month |
-| R2 writes (Class A) | 1 million a month | $4.50 per million |
-| R2 reads (Class B) | 10 million a month | $0.36 per million |
-| R2 egress | Free | — |
+| Workers, free plan | 100,000 requests a day, 10 ms of processor time each | Requests fail with error 1027 until midnight UTC. Nothing is charged. The paid plan is $5 a month and includes 10 million requests a month |
+| Static files (the app itself) | Free, with no limit | — |
+| R2 storage | 10 GB-month | $0.0185 per GB-month for a subscription started from 1 January 2027; $0.015 until 15 March 2027 for one started before |
+| R2 writes | 1 million a month | $4.50 per million |
+| R2 reads | 10 million a month | $0.36 per million |
+| Data sent out of R2 | Free | — |
 
-What uses what today:
+What uses it, measured on a computer running the built app on 2026-12-21:
 
-- The app shell is static assets: free.
-- Every request under `/api/` or `/release/` is a Worker request. A release file
-  costs one or two R2 reads (one to check the size and entity tag, one to read
-  the bytes; a `304` or a `HEAD` costs one).
-- A first visit makes three release requests, so the free plan carries roughly
-  30,000 first visits a day. Browsers then keep hashed files for a year and
-  only revalidate the manifest.
-- The sample release is under 8 KB. Each pull request adds a copy under
-  `pr-<number>/` in the staging bucket, also under 8 KB, which is never
-  deleted automatically.
-
-What would start costing money: more than about 3 million release requests a
-month (which would first hit the free Worker cap, not a bill), or more than
-10 GB stored, which Phase 2's structure mirror could approach. Plan section
-4.9 expects about $1 a month in the strict design, for the domain.
+- The app's own files are free. A request for data (under `/release/`), for the
+  API (`/api/`) or for a protein page (`/p/`) runs the Worker and counts.
+- At the approved commit, a first visit to the map makes five such requests and
+  a first visit to a protein page seven, so the free plan carries roughly 14,000
+  to 20,000 first visits a day. Each request reads R2 once or twice. Browsers
+  then keep the data files and only ask again for the list of them.
+- The sample uploads 148 KB at the approved commit. Release files are never
+  deleted, so each later publication adds what changed. Even the current
+  12 MB sample could be replaced several hundred times inside the free 10 GB.
 
 ## Not covered here
 
-- A custom domain. When there is one, releases can be served straight from R2
-  on that domain, with no Worker request per file (ADR 5).
-- The optional repository settings in `infra/github/` and private
-  vulnerability reporting: see `infra/README.md`.
+- A domain of your own.
+- The optional repository settings in `infra/github/` and private vulnerability
+  reporting: see [`infra/README.md`](../../infra/README.md).
