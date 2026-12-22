@@ -23,7 +23,7 @@ from forge.atlas.places import name_places
 from forge.atlas.projection import DERIVED_ID as PROJECTION_ID
 from forge.atlas.release import build_atlas_files
 from forge.atlas.stage import GROUPS_STAGE, MAP_ID
-from forge.atlas.tables import GROUPS, MAP_POSITIONS, PINNED_MAP
+from forge.atlas.tables import GROUP_TERMS, GROUPS, MAP_POSITIONS, PINNED_MAP
 from forge.atlas.terms import Term
 from forge.ledger import DEFAULT_LEDGER, parse_ledger, read_ledger
 from forge.pipeline.arrow import Table, build_table, encode_parquet, read_parquet
@@ -155,7 +155,10 @@ def test_the_built_full_release_names_its_groups_by_the_rule() -> None:
     document = json.loads((folder / entry["path"]).read_bytes())
     assert entry["format"] == document["format"] == "groups/2"
     assert _group_name_problems(document) == []
-    assert len(document["groups"]) == 135
+    # Counted when the map was computed, so it moves with the map and not with this stage.
+    recorded = read_derived().artifact(MAP_ID).provenance["groups"]
+    assert isinstance(recorded, dict)
+    assert len(document["groups"]) == recorded["count"]
 
 
 def _with_name(groups: Table, group: int, term: Term | None) -> Table:
@@ -183,13 +186,14 @@ def test_the_naming_check_refuses_each_way_a_stage_could_break_the_rule(
     # files here. On the whole proteome the check is what stops it.
     check = next(c for c in GROUPS_STAGE.checks if c.name == "groups: names follow the naming rule")
 
-    def problems(groups: Table) -> tuple[str, ...]:
-        outcome = check.run(CheckContext({**sample.tables, GROUPS.name: groups}, {}))
+    groups, terms = sample.tables[GROUPS.name], sample.tables[GROUP_TERMS.name]
+
+    def problems(groups: Table, terms: Table = terms) -> tuple[str, ...]:
+        changed = {GROUPS.name: groups, GROUP_TERMS.name: terms}
+        outcome = check.run(CheckContext({**sample.tables, **changed}, {}))
         return () if outcome.passed else outcome.examples
 
-    groups = sample.tables[GROUPS.name]
     assert problems(groups) == ()
-    terms = sample.tables["group_terms"]
     columns = [terms.column(c) for c in ("group", "rank", "source", "term_id", "term")]
     ranked = [
         (int(str(g)), Term(str(s), str(i), str(t)))
@@ -204,18 +208,25 @@ def test_the_naming_check_refuses_each_way_a_stage_could_break_the_rule(
 
     group, term = next((g, t) for g, t in ranked if is_broad(t))
     broad = problems(_with_name(groups, group, term))
-    assert f"group {group}: {term.name!r} is a broad term" in broad
+    assert f"group {group}: {shown_text(term)[0]!r} is a broad term" in broad
 
-    group, term = next(
-        (g, t)
-        for g, t in ranked
-        if not is_broad(t) and holders.get(name_key(shown_text(t)[0]), g) != g
+    # Whether two groups of the sample rank one term changes with the data, so give one
+    # named group's term to another.
+    low, high = sorted(holders.values())[:2]
+    row, term = next(
+        (i, Term(str(s), str(t), str(name)))
+        for i, (g, rank, s, t, name) in enumerate(zip(*columns, strict=True))
+        if g == low and rank is not None
     )
-    text = shown_text(term)[0]
-    low, high = sorted((group, holders[name_key(text)]))
-    assert f"groups {low} and {high} share {text!r}" in problems(_with_name(groups, group, term))
+    shared = {
+        name: [*terms.column(name), high if name == "group" else terms.column(name)[row]]
+        for name in terms.schema.column_names
+    }
+    both = _with_name(_with_name(groups, low, term), high, term)
+    said = problems(both, build_table(GROUP_TERMS, shared))
+    assert f"groups {low} and {high} share {shown_text(term)[0]!r}" in said
 
-    text, group = min(holders.items(), key=lambda item: item[1])
+    group = min(holders.values())
     label = groups.column("label")[groups.column("group").index(group)]
     unnamed = problems(_with_name(groups, group, None))
     assert f"group {group} would rather be {label!r}, which no group is" in unnamed
@@ -469,7 +480,7 @@ def test_a_layout_pinned_to_other_downloads_stops_the_build(tmp_path: Path) -> N
     (root / "derived.lock.json").write_text(
         format_derived(DerivedLock({**derived.artifacts, MAP_ID: stale}))
     )
-    with pytest.raises(BuildError, match="compute it again"):
+    with pytest.raises(BuildError, match="run: python -m forge derive map"):
         _build(tmp_path / "cache", root=root)
 
 
