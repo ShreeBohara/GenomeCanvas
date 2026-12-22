@@ -4,6 +4,22 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### A review of the whole project, 2026-12-21
+
+At the owner's request the lead, Claude Opus 5.6, reviewed everything on every branch before any new work, at `4b42616`. Four reviewers of the same model read the app and engine, the pipeline and data, the delivery and public page, and the plan against the code. The lead repeated the checks that decide what comes next. Those are the ones below; what only a reviewer saw is marked.
+
+**The code is sound.** The TypeScript checks (562 tests), the Python checks (272 tests) and the sample's 61 data checks passed here. Two of the 157 browser tests timed out (`apps/web/e2e/commands.spec.ts`, lines 10 and 47) with other projects' work holding this Mac at a load of 74 to 93 on 11 cores. Both passed twice with longer waits, and GitHub passed all 157 on the same app code (`87b8d5a`). The Linux full build of `92a6613`, cut short on 19 December, passed on its second attempt (run 50540294431). A reviewer recomputed the main data figures independently and found no difference.
+
+**Names stand in the wrong place.** Each name is drawn at its members' mean position. For each of the full edition's 117 names the lead took the 25 placed dots nearest it: 30 names have none of their own proteins there, 34 have five or fewer, 66 have 20 or more. Standing each name on its best-placed member would give the worst name 14 and 114 names 20 or more. The check of 19 December recounted every name's evidence and looked for overlaps, and did not ask whether the proteins under a name are its own.
+
+**Search misses everyday names.** HER2, PD-L1, PD-1, OCT4 and MDR1 do not find their proteins. The pinned tables already hold those names. Of about 105,000 other names, 3,775 belong to more than one protein.
+
+**The next UniProt release cannot be loaded.** New files make three pinned results out of date and the build refuses to start, while the command that computes them again needs a finished build. A reviewer simulated it; the lead read the code that causes it.
+
+**The Cloudflare secrets would publish on every push,** through `deploy.yml` and, because draft pull request 5 is `v2` itself, through `preview.yml` as well. The owner approved one deployment.
+
+**The walkthroughs had fallen behind.** They are what sets the project apart, and the plan had the next one down as the first thing to cut. `PROJECT.md`, section 4, puts three of them before launch.
+
 ### The interface's foundation, 2026-12-19
 
 Every screen now sits in one frame: a skip link, a header with the GenomeCanvas mark, the search and a theme button, then the content. On the map the header is a floating command bar; on the protein page and on the page for an unknown address it is a slim bar that also leads back to the map. The interface is set in IBM Plex Sans, the region names in IBM Plex Sans Condensed, identifiers and counts in IBM Plex Mono, and a protein's name and UniProt's prose in Newsreader. All seven type files come from our own origin, copied byte for byte from their published packages, whose digests a test checks. Colour, type, spacing, radii, elevation, motion and stacking are tokens in both themes. The neutrals have no hue and ink is the one accent, so the ten role colours are the only hues on screen. The theme follows the system until the reader presses the button, and the pick survives a reload. Six shared pieces wait for the next steps: a floating panel, a phone sheet, a 44-pixel icon button, a disclosure, a tooltip and a value-kind marker, shown side by side in both themes on a page that only the development server serves. One Claude Opus 5.5 worker built it in its own worktree in about two hours, merging `v2` twice as the engine landed; the report's status is done, nine of nine exit criteria. [Report](reports/interface-foundation.md) · [Pictures](visuals/interface-foundation/README.md)
@@ -311,14 +327,14 @@ Small, none blocking. Each belongs to the step named.
 | Cache hashed release files with the Workers Cache API. | Phase 10 |
 | Recheck the colours with readers who have colour-vision differences. The updated palette passed the simulated checks in the atlas reading milestone. | Phase 4 reader sessions |
 | The proposed mapping from UniProt's 23 evidence codes to measured, curated and predicted needs a biologist's review (`docs/data/dictionary.md`, last section). | Before launch |
-| When UniProt publishes its next release, the full build stops until the lock is refreshed. That is by design; the sample build and CI are unaffected. | When it happens |
+| When UniProt publishes its next release, the full build stops until the lock is refreshed. That is by design; the sample build and CI are unaffected. Refreshing the lock does not yet get a build started again. | [`names-search-updates`](briefs/names-search-updates.md), part D |
 | 152 proteins have no AlphaFold DB link in UniProt, titin among them. Step 2B must not assume one model per protein. | 2B |
 | Join Open Targets on the crosswalk's Ensembl gene, never on UniProt's raw cross-references, which include alternative-haplotype genes. | 2C |
 | The build never reads back the atlas files it writes; three writer faults were caught only by tests on the sample. Decode the written release and compare it with the tables as a build check. | 2F |
 | The release has no field saying which kind each index value is (curated, predicted), no plain sentence for the layout method, and no short name per source, so the app types those words itself. Put them in the release. | 2F |
 | Locally nothing is compressed: the index of names is 3.2 MB as served and 519 KB gzipped. Check `Content-Encoding` on the deployed `/release/` route, and store or serve compressed if it is not. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
 | The sample has no protein whose gene has a second, placed protein, and no label q-value stored as 0, so CI never shows either in a browser. Add both to the sample's selection rule. | 2F, when the sample is next selected |
-| Find ranks only exact matches well: "p53" lists TP53 second, "actin" and "keratin" list by accession. Extend evidence styling to future release fields as they become available. | Phase 4 |
+| Find ranks only exact matches well: "TP5" lists TP53I11 above TP53, "actin" and "keratin" list by accession. The first is in [`names-search-updates`](briefs/names-search-updates.md), part C. Extend evidence styling to future release fields as they become available. | Phase 4 |
 | There is no command to drop a focus (Back does it). The interface's foundation added the skip link. | The map screen step |
 | The 105 unplaced proteins could be embedded from UniProt's Swiss-Prot embeddings file (1.3 GB), or by running the model. Until then they stay unplaced and say why. | Phase 8, or earlier if the download fits the owner's allowance |
 | The function-transfer score does not propagate annotations up the GO hierarchy, so it is not comparable with CAFA. Pin the ontology and report it the standard way. | Phase 8 |
@@ -331,7 +347,7 @@ Small, none blocking. Each belongs to the step named.
 | Tailwind scans every file under `apps/web` for class names, tests included: two tests name an edition `pr-45`, so the stylesheet ships `.pr-45`. `@source not` can keep the tests out. | When the next step touches `frame.css` |
 | The saved offline walkthrough keeps Georgia and system faces. Carrying the new type would add about 80 KB to a file a reader keeps. | The owner, with the walkthrough step |
 | The early theme script in `index.html` is inline; a content security policy would need its hash. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
-| A download that stops early is reported as "Upstream has changed" and never reaches the mirror. On 19 December the Linux full build of `92a6613` stopped at 2,049,775,726 of the AlphaFold archive's 5,177,506,304 bytes, which EBI still serves unchanged. | [`forge-fetch-short-read`](briefs/forge-fetch-short-read.md), started 2026-12-19 |
+| A download that stops early is reported as "Upstream has changed" and never reaches the mirror. On 19 December the Linux full build of `92a6613` stopped at 2,049,775,726 of the AlphaFold archive's 5,177,506,304 bytes, which EBI still serves unchanged. | [`names-search-updates`](briefs/names-search-updates.md), part A, started 2026-12-21; the two earlier commits are reviewed and two faults are named there |
 | The 28 broad terms and 9 rewordings that shape the group names, and whether group 1 should be Methyltransferase, need a biologist's review. "Transcription" and "Transcription regulation" name neighbouring groups. | Phase 4 reader sessions |
 | Two slips in reports, neither affecting data: 2D's family table gives the zinc-finger group's purity as 94% where it is 93%, and 2A counts 15 tables where the release had 14 (21 now). | When a report is next touched |
 
@@ -354,3 +370,4 @@ Small, none blocking. Each belongs to the step named.
 - **2026-12-19.** The rest of the map engine verified and merged (`8cd4b30`). Section D, drawing with WebGL 2 directly, was cut with the measurements behind it and becomes step 7 of the interface phase.
 - **2026-12-19.** The interface's foundation verified and merged (`2cf136b`). The map screen and the protein page start from it, each in its own worktree. The Linux full build of `92a6613` stopped when the AlphaFold download was cut short; the Forge called that an upstream change and never tried the mirror. The lead ran the build again, and a small step makes a cut download say so, resume and fall back.
 - **2026-12-19.** Paused at the owner's request, to keep usage limits for another project. The map screen, protein page and Forge download workers were stopped minutes after starting; nothing after `87b8d5a` is merged.
+- **2026-12-21.** The owner ended the pause and asked for a review of the whole project, then for the first of three rounds. The lead is now Claude Opus 5.6, and each step runs in a chat of its own. Work orders `names-search-updates` and `publish-by-hand` written and started.
