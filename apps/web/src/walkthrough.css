@@ -55,6 +55,7 @@
   .map-stage:has(.trail-panel) .map-tools { bottom: calc(46% + 0.5rem); }
   .map-stage:has(.trail-panel) .map-zoom { display: none; }
   .map-stage:has(.trail-panel) .map-foot { display: none; }
+  .map-stage:has(.trail-panel) .atlas-status { bottom: 46%; }
   .trail-question { margin: 0.35rem 0 0.75rem; }
   .trail-progress { margin-bottom: 0.9rem; }
 }

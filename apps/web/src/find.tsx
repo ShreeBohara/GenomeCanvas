@@ -280,7 +280,7 @@ export function Find({ details, edition, categoryLabels, onChoose, commands }: F
     <div className="protein-search">
       <span className="search-glyph" aria-hidden="true" />
       <label htmlFor={`${id}-input`} className="sr-only">
-        Find a protein
+        {commands ? "Find a protein, region or role" : "Find a protein"}
       </label>
       <input
         id={`${id}-input`}
@@ -290,7 +290,7 @@ export function Find({ details, edition, categoryLabels, onChoose, commands }: F
         aria-expanded={hasOptions}
         aria-controls={hasOptions ? listId : undefined}
         aria-autocomplete="list"
-        aria-activedescendant={hasOptions ? `${listId}-${active}` : undefined}
+        aria-activedescendant={hasOptions && active >= 0 ? `${listId}-${active}` : undefined}
         aria-describedby={`${id}-hint`}
         autoComplete="off"
         spellCheck={false}

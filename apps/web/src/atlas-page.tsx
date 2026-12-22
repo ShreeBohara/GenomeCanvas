@@ -487,7 +487,8 @@ export function AtlasPage() {
             ) : null}
           </div>
 
-          {sheetShown || (phone && inTrail) ? null : phone ? (
+          {/* Without a map nothing is in view, so there is nothing to count or to filter. */}
+          {problem !== null || sheetShown || (phone && inTrail) ? null : phone ? (
             <RoleStrip
               map={map}
               counts={counts}
@@ -507,7 +508,7 @@ export function AtlasPage() {
               fixed={inTrail}
             />
           )}
-          {sheetShown && viewState.roles.length > 0 ? (
+          {problem === null && sheetShown && viewState.roles.length > 0 ? (
             <FilterNote
               map={map}
               roles={viewState.roles}
@@ -520,7 +521,7 @@ export function AtlasPage() {
 
           {sheetShown ? null : (
             <div className="map-foot">
-              <ScaleCue />
+              {problem === null ? <ScaleCue /> : null}
               {map.manifest.sampleNotice ? (
                 <p data-testid="sample-notice" className="sample-notice">
                   {map.manifest.sampleNotice}
@@ -616,7 +617,7 @@ export function AtlasPage() {
               ) : (
                 trailNotice
               )}
-              {phone && view.trail.kind === "ready" ? (
+              {phone && view.trail.kind === "ready" && problem === null ? (
                 <details className="note trail-key">
                   <summary>Protein roles</summary>
                   <RoleList map={map} counts={counts} />

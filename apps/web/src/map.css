@@ -152,6 +152,10 @@
 
 .map-panel, .trail-panel { position: absolute; top: var(--gc-gutter); right: var(--gc-gutter); z-index: var(--gc-layer-float); width: 19rem; max-height: calc(100% - 12rem); }
 .map-panel { display: flex; flex-direction: column; overflow: hidden; }
+/* The panel may open under the pointer that chose the protein. For as long as a
+   second click would make a double click, clicks pass through it to the map. */
+.map-panel, .phone-sheet { animation: let-clicks-through 500ms; }
+@keyframes let-clicks-through { from, 99% { pointer-events: none; } }
 .map-panel .floating-panel-head { flex: none; align-items: flex-start; }
 .map-panel .floating-panel-title { align-self: center; }
 .map-panel .floating-panel-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
