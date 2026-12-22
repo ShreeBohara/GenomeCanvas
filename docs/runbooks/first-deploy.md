@@ -174,7 +174,7 @@ Nothing has been published. You can close the token page.
 ## 6. Publish the approved commit (5 minutes)
 
 You approved one publication: the sample at commit
-`94ddd341aa7592e3a9ac4fb84b1a1ea92713f37e`. It is from 3 December, before the
+`94ddd341aa7592e3a9ac4fb84b1a1ea92713f37e`. It is from 2 December, before the
 3D structures, the function text on protein pages and the shapes on the map. To
 publish something newer instead, read [Publishing a later
 commit](#publishing-a-later-commit) first. Start it:
