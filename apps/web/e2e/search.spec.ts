@@ -180,7 +180,7 @@ test.describe("with a short visual viewport", () => {
     const search = page.getByRole("combobox", { name: "Find a protein" });
     await expect(search).toBeEnabled();
     await search.fill("a");
-    const results = page.getByRole("listbox", { name: "Matching proteins" });
+    const results = page.getByRole("listbox", { name: "Search results" });
     await expect(results.getByRole("option").nth(2)).toBeVisible();
 
     await page.evaluate(() => {
@@ -221,7 +221,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       const search = page.getByRole("combobox", { name: "Find a protein" });
       await expect(search).toBeEnabled();
       await search.fill("tp53");
-      const results = page.getByRole("listbox", { name: "Matching proteins" });
+      const results = page.getByRole("listbox", { name: "Search results" });
       const p53 = results.getByRole("option", { name: /TP53.*P04637.*Cellular tumor antigen p53/ });
       const neighbour = results.getByRole("option", { name: /TP53BP1.*Q12888/ });
       await expect(p53).toHaveAttribute("aria-selected", "true");
@@ -247,7 +247,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         const search = page.getByRole("combobox", { name: "Find a protein" });
         await expect(search).toBeEnabled();
         await search.fill("a");
-        const results = page.getByRole("listbox", { name: "Matching proteins" });
+        const results = page.getByRole("listbox", { name: "Search results" });
         await expect(results).toBeVisible();
         const options = results.getByRole("option");
         const count = await options.count();
@@ -285,7 +285,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         await search.fill("titin");
         await results.getByRole("option", { name: /TTN.*Q8WZ42.*Titin/ }).tap();
         await expect(page).toHaveURL(/[?&]focus=Q8WZ42/);
-        await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TTN");
+        await expect(page.getByTestId("focused").getByRole("heading", { level: 2 })).toHaveText(
+          "TTN",
+        );
         await expect(results).toBeHidden();
       });
     });

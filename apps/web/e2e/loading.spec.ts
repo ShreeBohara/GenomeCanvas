@@ -178,6 +178,9 @@ test("retries failed evidence without reloading a walkthrough whose graphics fai
   await expect(explanation).toHaveCount(0);
   await expect(retry).toBeVisible();
   await expect(reload).toBeVisible();
+  // Nothing is drawn, so nothing is in view: no count and no filter claims otherwise.
+  await expect(page.getByTestId("legend")).toHaveCount(0);
+  await expect(page.getByTestId("scale-cue")).toHaveCount(0);
   const url = page.url();
   const navigationStart = await page.evaluate(() => performance.timeOrigin);
 
@@ -211,5 +214,5 @@ test("loads the names in a tab that is in the background when it opens", async (
   // Nothing was painted, and still the names arrived and the link's focus resolved.
   expect(await instancesDrawn(page.locator("canvas"))).toBe(0);
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
-  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+  await expect(page.getByTestId("focused").getByRole("heading", { level: 2 })).toHaveText("TP53");
 });

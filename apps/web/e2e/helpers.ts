@@ -18,6 +18,12 @@ export async function openAtlas(page: Page, path = "/"): Promise<Locator> {
   return canvas;
 }
 
+/** Opens what the map is, how it was made and what it leaves out. */
+export async function openAbout(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "About this map" }).click();
+  await expect(page.getByTestId("what-this-is")).toBeVisible();
+}
+
 export async function axeViolations(page: Page) {
   await page.addScriptTag({
     content: readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"),

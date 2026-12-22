@@ -3,6 +3,7 @@ import {
   axeViolations,
   cameraOf,
   instancesDrawn,
+  openAbout,
   openAtlas,
   settled,
   startedState,
@@ -147,13 +148,18 @@ test("draws each group's name on the protein the release chose for it", async ({
     }),
   );
   let awayFromTheMean = 0;
+  const lifts: number[] = [];
   for (const label of drawn) {
     const group = release.groups.find((g) => g.label === label.text);
     if (group === undefined) throw new Error(`no group is called ${label.text}`);
     // Where the map draws that protein, not where the groups file says it is.
     const row = rowOf(release, group.place.accession);
     const at = onScreen(release.x[row] as number, release.y[row] as number);
-    expect(Math.abs(label.middle - at.y), `${label.text}, up and down`).toBeLessThanOrEqual(1);
+    // Few proteins leave room to see the one under a name, so the name stands just above it.
+    const lift = at.y - label.middle;
+    expect(lift, `${label.text}, up and down`).toBeGreaterThanOrEqual(-1);
+    expect(lift, `${label.text}, up and down`).toBeLessThanOrEqual(20);
+    lifts.push(lift);
     expect(at.x, `${label.text}, left edge`).toBeGreaterThan(label.left);
     expect(at.x, `${label.text}, right edge`).toBeLessThan(label.right);
 
@@ -161,8 +167,10 @@ test("draws each group's name on the protein the release chose for it", async ({
     const mean = (of: Float32Array) =>
       members.reduce((sum, i) => sum + (of[i] as number), 0) / members.length;
     const middle = onScreen(mean(release.x), mean(release.y));
-    if (Math.abs(label.middle - middle.y) > 1) awayFromTheMean++;
+    if (Math.abs(label.middle + lift - middle.y) > 1) awayFromTheMean++;
   }
+  // The same distance for every name: none is moved to make room for another.
+  expect(Math.max(...lifts) - Math.min(...lifts)).toBeLessThanOrEqual(1.5);
   // Without this, a map that still used the members' mean could pass.
   expect(awayFromTheMean).toBeGreaterThan(0);
 });
@@ -195,15 +203,12 @@ test("streams the three hello events in order", async ({ page }) => {
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`passes an automated accessibility audit in the ${colorScheme} theme, with every panel open`, async ({
+  test(`passes an automated accessibility audit in the ${colorScheme} theme, with every note about the map open`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
-    await openAtlas(
-      page,
-      `/?focus=${release.proteins.find((_, i) => isPlacedRow(release, i))?.accession}`,
-    );
-    await expect(page.getByTestId("focused")).toBeVisible();
+    await openAtlas(page);
+    await openAbout(page);
     await page.getByRole("button", { name: /not on the map/ }).click();
     await page.getByText(/^([\d,]+) protein groups$/).click();
     await page.getByText("Method and limits", { exact: true }).click();
@@ -228,17 +233,18 @@ test("fits every placed protein within the map again after the window is resized
   await expect.poll(async () => (await cameraOf(canvas))[2]).not.toBe(before[2]);
   const [cx, cy, zoom] = await cameraOf(canvas);
   const box = await canvas.boundingBox();
-  const notes = await page.getByRole("button", { name: "Protein roles & map notes" }).boundingBox();
-  if (box === null || notes === null) throw new Error("no box");
-  expect(box.width).toBe(360);
-  expect(box.y + box.height).toBeLessThanOrEqual(notes.y);
+  const roles = await page.getByRole("region", { name: "Protein roles" }).boundingBox();
+  const bar = await page.locator('[data-cover="bar"]').boundingBox();
+  if (box === null || roles === null || bar === null) throw new Error("no box");
+  // The map is the whole window; its proteins stand clear of what floats at its ends.
+  expect([box.width, box.height]).toEqual([360, 740]);
   for (let i = 0; i < release.rowCount; i++) {
     if (!isPlacedRow(release, i)) continue;
     const sx = ((release.x[i] as number) - cx) * zoom + box.width / 2;
     const sy = box.height / 2 - ((release.y[i] as number) - cy) * zoom;
     expect(sx).toBeGreaterThan(0);
     expect(sx).toBeLessThan(box.width);
-    expect(sy).toBeGreaterThan(0);
-    expect(sy).toBeLessThan(box.height);
+    expect(sy).toBeGreaterThan(bar.y + bar.height);
+    expect(sy).toBeLessThan(roles.y);
   }
 });

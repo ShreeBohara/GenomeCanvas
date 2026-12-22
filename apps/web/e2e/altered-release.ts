@@ -20,6 +20,12 @@ export interface AlteredRelease {
   readonly method: string;
   readonly limits: readonly string[];
   readonly notice: string;
+  /** One protein and the closest list written for it, which no real release gives it. */
+  readonly closest: {
+    readonly accession: string;
+    readonly names: readonly string[];
+    readonly similarities: readonly string[];
+  };
   readonly sources: readonly { name: string; version: string; licence: string }[];
 }
 
@@ -40,6 +46,17 @@ function encodePoints(x: ArrayLike<number>, y: ArrayLike<number>, c: ArrayLike<n
     out.writeFloatLE(y[i] as number, 16 + 4 * n + 4 * i);
     out.writeUInt8(c[i] as number, 16 + 8 * n + i);
   }
+  return out;
+}
+
+/** For every row the ten rows after it, round the end, and similarities that fall by a hundredth. */
+function encodeClosest(rows: number): Buffer {
+  const out = Buffer.alloc(60 * rows);
+  for (let row = 0; row < rows; row++)
+    for (let i = 0; i < 10; i++) {
+      out.writeUInt32LE((row + 1 + i) % rows, 60 * row + 4 * i);
+      out.writeInt16LE(9_300 - 100 * i, 60 * row + 40 + 2 * i);
+    }
   return out;
 }
 
@@ -89,7 +106,18 @@ export function alteredRelease(rows = 64): AlteredRelease {
       same_gene_placed: u.same_gene_placed.filter((a) => placedAccessions.has(a)),
     }));
 
+  const closestPack = encodeClosest(rows);
+  const directoryPath = sample.manifest.files.closest?.path;
+  if (directoryPath === undefined) throw new Error("the sample manifest lists no closest proteins");
+  const directory = JSON.parse(readBuiltFile(directoryPath).toString("utf8")) as Json;
+
   const data: Record<string, [string, string, Buffer]> = {
+    closest: [
+      "closest",
+      "json",
+      Buffer.from(JSON.stringify({ ...directory, blocks: [sha256(closestPack)] })),
+    ],
+    "closest-pack": ["closest-pack", "bin", closestPack],
     points: ["points", "bin", points],
     proteins: [
       "proteins",
@@ -137,6 +165,9 @@ export function alteredRelease(rows = 64): AlteredRelease {
   });
   files.set("manifest.json", Buffer.from(JSON.stringify(manifest)));
 
+  const EGFR = proteinRows.findIndex((p) => p.accession === "P00533");
+  if (EGFR < 0) throw new Error("EGFR is not among the rows kept");
+  const listed = Array.from({ length: 10 }, (_, i) => proteinRows[(EGFR + 1 + i) % rows]);
   const classCounts = sample.manifest.categories.map(
     (_, c) => keep.filter((i) => placed(i) && sample.category[i] === c).length,
   );
@@ -150,6 +181,11 @@ export function alteredRelease(rows = 64): AlteredRelease {
     method,
     limits,
     notice,
+    closest: {
+      accession: "P00533",
+      names: listed.map((p) => p?.gene_symbol ?? p?.accession ?? ""),
+      similarities: listed.map((_, i) => (0.93 - i / 100).toFixed(2)),
+    },
     sources,
   };
 }
