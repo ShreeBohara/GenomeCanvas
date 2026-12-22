@@ -26,10 +26,19 @@ export const CALLOUT_LINE = 20;
 const REACH = 76;
 /** Beyond this a protein is far off, and its name stands beside it and not in the columns. */
 const NEAR = 180;
+/** On a narrow map the columns would reach its edges, so "far off" begins sooner. */
+const NEAR_SHARE = 0.3;
 /** Far-off proteins this close to one another share a column of their own. */
 const TOGETHER = 90;
 const ELBOW = 14;
 const RING = 8;
+/** What the chosen protein's own dot and ring take. */
+const CENTRE = 12;
+/** Lines above and below its dot that a name left over from the columns may stand on. */
+const NEARBY_LINES = [0, -1, 1, -2, 2, -3, 3];
+
+type Side = Callout["side"];
+type Place = { readonly x: number; readonly y: number };
 
 /** Line centres nearest to `wanted`, in order, at least a line apart and within the area. */
 function spread(wanted: readonly number[], top: number, bottom: number): number[] {
@@ -45,14 +54,30 @@ function spread(wanted: readonly number[], top: number, bottom: number): number[
   return lines.map((y) => y - pushed + shift);
 }
 
-/** One column of names, its near edge at `edge`, with a line from each to its dot. */
-function column(
-  side: "left" | "right",
-  edge: number,
-  targets: readonly CalloutTarget[],
-  area: Box,
-): Callout[] {
+/** A name with its near edge at `edge`, centred on `y`, and the line from it to its dot. */
+function callout(side: Side, edge: number, y: number, target: CalloutTarget): Callout {
   const sign = side === "left" ? -1 : 1;
+  const elbow: [number, number] = [edge - sign * ELBOW, y];
+  const away = Math.hypot(elbow[0] - target.x, elbow[1] - target.y) || 1;
+  const ring: [number, number] = [
+    target.x + ((elbow[0] - target.x) * RING) / away,
+    target.y + ((elbow[1] - target.y) * RING) / away,
+  ];
+  return {
+    key: target.key,
+    side,
+    box: {
+      left: side === "left" ? edge - target.width : edge,
+      right: side === "left" ? edge : edge + target.width,
+      top: y - CALLOUT_LINE / 2,
+      bottom: y + CALLOUT_LINE / 2,
+    },
+    line: [[edge - sign * 3, y], elbow, ring],
+  };
+}
+
+/** One column of names, its near edge at `edge`, in the order of their dots. */
+function column(side: Side, edge: number, targets: readonly CalloutTarget[], area: Box): Callout[] {
   const shown = [...targets]
     .sort((a, b) => a.y - b.y || a.x - b.x || a.key - b.key)
     .slice(0, Math.max(0, Math.floor((area.bottom - area.top) / CALLOUT_LINE)));
@@ -61,58 +86,107 @@ function column(
     area.top,
     area.bottom,
   );
-  return shown.map((target, i) => {
-    const y = lines[i] ?? target.y;
-    const box = {
-      left: side === "left" ? edge - target.width : edge,
-      right: side === "left" ? edge : edge + target.width,
-      top: y - CALLOUT_LINE / 2,
-      bottom: y + CALLOUT_LINE / 2,
-    };
-    const elbow: [number, number] = [edge - sign * ELBOW, y];
-    const away = Math.hypot(elbow[0] - target.x, elbow[1] - target.y) || 1;
-    const ring: [number, number] = [
-      target.x + ((elbow[0] - target.x) * RING) / away,
-      target.y + ((elbow[1] - target.y) * RING) / away,
-    ];
-    return { key: target.key, side, box, line: [[edge - sign * 3, y], elbow, ring] };
-  });
+  return shown.map((target, i) => callout(side, edge, lines[i] ?? target.y, target));
 }
 
 const widest = (targets: readonly CalloutTarget[]) =>
   targets.reduce((most, t) => Math.max(most, t.width), 0);
 
+const round = ({ x, y }: Place, r: number): Box => ({
+  left: x - r,
+  right: x + r,
+  top: y - r,
+  bottom: y + r,
+});
+
+/** Whether a leader line passes through a box. */
+function crosses(line: Callout["line"], box: Box): boolean {
+  return line.some(([x0, y0], i) => {
+    const next = line[i + 1];
+    if (next === undefined) return false;
+    // The part of the segment inside the box on both axes, as shares of its length.
+    let from = 0;
+    let to = 1;
+    for (const [start, end, low, high] of [
+      [x0, next[0], box.left, box.right],
+      [y0, next[1], box.top, box.bottom],
+    ] as const) {
+      const step = end - start;
+      if (step === 0) {
+        if (start <= low || start >= high) return false;
+        continue;
+      }
+      const a = (low - start) / step;
+      const b = (high - start) / step;
+      from = Math.max(from, Math.min(a, b));
+      to = Math.min(to, Math.max(a, b));
+    }
+    return from < to;
+  });
+}
+
 /**
  * Places for the names of `targets` around a protein drawn at `centre`. Those
  * near it stand in a column on either side; those far off stand beside their
- * own dots, so no line crosses the map. Names that find no room, or would stand
- * on a panel in `taken`, are left out: the panel lists all of them.
+ * own dots, so no line crosses the map; one that neither suits looks for a
+ * place of its own. A name never covers a dot it could be read as naming, nor
+ * anything in `taken`: panels, words and the chosen protein's own label. Names
+ * that find no room are left out: the panel lists all of them.
  */
 export function placeCallouts(
-  centre: { readonly x: number; readonly y: number },
+  centre: Place,
   targets: readonly CalloutTarget[],
   area: Box,
   taken: readonly Box[] = [],
 ): Callout[] {
-  const placed: Callout[] = [];
-  const free = (callout: Callout) =>
-    callout.box.left >= area.left &&
-    callout.box.right <= area.right &&
-    callout.box.top >= area.top &&
-    callout.box.bottom <= area.bottom &&
-    ![...taken, ...placed.map((other) => other.box)].some((box) => overlap(callout.box, box));
-  const isNear = (t: CalloutTarget) => Math.hypot(t.x - centre.x, t.y - centre.y) <= NEAR;
+  const dots = [round(centre, CENTRE), ...targets.map((t) => round(t, RING))];
+  const byKey = new Map(targets.map((t) => [t.key, t]));
+  const free = ({ key, side, box, line }: Callout, placed: readonly Callout[]) => {
+    const dot = byKey.get(key);
+    const elbow = line[1];
+    if (dot === undefined || elbow === undefined) return false;
+    return (
+      box.left >= area.left &&
+      box.right <= area.right &&
+      box.top >= area.top &&
+      box.bottom <= area.bottom &&
+      // A line that sets off away from its dot has to turn back on itself.
+      (side === "left" ? elbow[0] <= dot.x : elbow[0] >= dot.x) &&
+      !dots.some((other) => overlap(box, other)) &&
+      !taken.some((other) => overlap(box, other) || crosses(line, other)) &&
+      !placed.some(
+        (other) => overlap(box, other.box) || crosses(line, other.box) || crosses(other.line, box),
+      )
+    );
+  };
+  let placed: readonly Callout[] = [];
+  /** Adds the names of whichever arrangement finds room for the most, the first on a tie. */
+  const putBest = (arrangements: readonly (readonly Callout[])[]) => {
+    let best = placed;
+    for (const callouts of arrangements) {
+      const tried = [...placed];
+      for (const each of callouts) if (free(each, tried)) tried.push(each);
+      if (tried.length > best.length) best = tried;
+    }
+    placed = best;
+  };
 
+  const reachOfNear = Math.min(NEAR, (area.right - area.left) * NEAR_SHARE);
+  const isNear = (t: CalloutTarget) => Math.hypot(t.x - centre.x, t.y - centre.y) <= reachOfNear;
   const near = targets.filter(isNear);
   for (const side of ["left", "right"] as const) {
     const names = near.filter((t) => (side === "left" ? t.x < centre.x : t.x >= centre.x));
-    const sign = side === "left" ? -1 : 1;
-    const reach = Math.max(REACH, ...names.map((t) => (t.x - centre.x) * sign + ELBOW + RING));
-    const edge =
-      side === "left"
-        ? Math.max(centre.x - reach, area.left + widest(names))
-        : Math.min(centre.x + reach, area.right - widest(names));
-    placed.push(...column(side, edge, names, area).filter(free));
+    const columnOn = (on: Side) => {
+      const sign = on === "left" ? -1 : 1;
+      const reach = Math.max(REACH, ...names.map((t) => (t.x - centre.x) * sign + ELBOW + RING));
+      const edge =
+        on === "left"
+          ? Math.max(centre.x - reach, area.left + widest(names))
+          : Math.min(centre.x + reach, area.right - widest(names));
+      return column(on, edge, names, area);
+    };
+    // Beside the edge of the map the names stand on the other side of their dots.
+    putBest([columnOn(side), columnOn(side === "left" ? "right" : "left")]);
   }
 
   const groups: CalloutTarget[][] = [];
@@ -127,9 +201,19 @@ export function placeCallouts(
   for (const group of groups) {
     const right = Math.max(...group.map((t) => t.x)) + ELBOW + 2 * RING;
     const left = Math.min(...group.map((t) => t.x)) - ELBOW - 2 * RING;
-    const onRight = column("right", right, group, area).filter(free);
-    const onLeft = column("left", left, group, area).filter(free);
-    placed.push(...(onLeft.length > onRight.length ? onLeft : onRight));
+    putBest([column("right", right, group, area), column("left", left, group, area)]);
   }
-  return placed;
+
+  for (const target of targets) {
+    if (placed.some(({ key }) => key === target.key)) continue;
+    putBest(
+      NEARBY_LINES.flatMap((lines) =>
+        (["right", "left"] as const).map((side) => {
+          const edge = target.x + (side === "left" ? -1 : 1) * (ELBOW + 2 * RING);
+          return [callout(side, edge, target.y + lines * CALLOUT_LINE, target)];
+        }),
+      ),
+    );
+  }
+  return [...placed];
 }

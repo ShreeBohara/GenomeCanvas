@@ -2,6 +2,7 @@ import {
   type Catalogue,
   dispatch,
   INITIAL_VIEW,
+  type MapRegion,
   proteinCatalogue,
   type Rejection,
   type Validation,
@@ -9,8 +10,10 @@ import {
 } from "@genomecanvas/protocol";
 import { type AtlasMap, type ReleaseDetails, rowOfAccession } from "@genomecanvas/query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { type AtlasSearch, writeSearch } from "./atlas-search.js";
 import { parseDevSearch } from "./dev-switches.js";
+import { mapExtent, readRegion, regionOfRows, regionText } from "./map-region.js";
 import { resolveTrail, type TrailState, trailAddress } from "./trail.js";
 
 export interface View {
@@ -24,16 +27,35 @@ export interface View {
   readonly rejection: Rejection | null;
   /** The address names a protein, and the names it is checked against have not arrived. */
   readonly pending: boolean;
+  /** The address in one line, to tell one view from the next. */
+  readonly address: string;
+  /** Whether this address was reached from outside: a link, Back or Forward, and not a command here. */
+  readonly arrived: (address: string) => boolean;
+  /** Write the part of the map in view into the address, or take it out, without a step in the history. */
+  readonly keepRegion: (region: MapRegion | null) => void;
   /** Issue a command. Validated first; only a valid one reaches the address and the view. */
   readonly issue: (command: unknown) => Validation | null;
 }
 
+const LAYOUT_MARK = 8;
+
+/** Marks this release's positions, so a region in a link is not read on a map laid out again. */
+const layoutOf = (map: AtlasMap) => map.manifest.files.points.sha256.slice(0, LAYOUT_MARK);
+
 export function catalogueOf(details: ReleaseDetails | null, map: AtlasMap | null): Catalogue {
   const rowOf = (accession: string) =>
     details === null ? undefined : rowOfAccession(details, accession);
+  const extent = map === null ? undefined : mapExtent(map.points);
   return {
     ...proteinCatalogue({ has: (accession) => rowOf(accession) !== undefined }),
     roles: map?.manifest.categories.map((c) => c.id) ?? [],
+    extent,
+    layout: map === null ? undefined : layoutOf(map),
+    regionOfGroup(group) {
+      if (map === null || details === null) return undefined;
+      const members = details.proteins.flatMap((p, row) => (p.group === group ? [row] : []));
+      return regionOfRows(map.points, members, extent);
+    },
     placedRow(id) {
       const row = rowOf(id);
       return row !== undefined &&
@@ -46,10 +68,15 @@ export function catalogueOf(details: ReleaseDetails | null, map: AtlasMap | null
   };
 }
 
+/** What an address asks for, its keys in one order, so that two can be compared. */
+function addressOf({ trail, step, release, focus, role, region }: AtlasSearch): string {
+  return writeSearch({ trail, step, release, focus, role, region });
+}
+
 /** Commands about proteins wait for the names; the roles come with the map itself. */
 function needsNames(command: unknown): boolean {
   const type = typeof command === "object" && command !== null && "type" in command && command.type;
-  return type === "focus" || type === "compare-shapes";
+  return type === "focus" || type === "compare-shapes" || type === "show-group";
 }
 
 /**
@@ -73,8 +100,12 @@ export function useView(map: AtlasMap | null, details: ReleaseDetails | null): V
   // so moving on (Back, a link) clears it.
   const [issued, setIssued] = useState<{ rejection: Rejection; at: string } | null>(null);
   const [highlightedRole, setHighlightedRole] = useState<string | null>(null);
-  // The address's command as one comparable string, repeated keys included.
-  const address = JSON.stringify(search);
+  const address = addressOf(search);
+  // The region is where the reader has got to; what was refused here is still refused there.
+  const { region: _, ...elsewhere } = search;
+  const issuedAt = addressOf(elsewhere);
+  const written = useRef<string | null>(null);
+  const regionFromAddress = inTrail ? undefined : search.region;
   const catalogue = useMemo(() => catalogueOf(details, map), [details, map]);
 
   const fromAddress = useMemo(() => {
@@ -91,40 +122,72 @@ export function useView(map: AtlasMap | null, details: ReleaseDetails | null): V
       apply({ type: "focus", entity: focusFromAddress });
     if (rolesFromAddress !== undefined && map !== null)
       apply({ type: "filter-roles", roles: rolesFromAddress });
+    if (regionFromAddress !== undefined && map !== null)
+      apply({ type: "show-region", ...readRegion(regionFromAddress) });
     return { state, rejection, pending };
-  }, [focusFromAddress, rolesFromAddress, catalogue, details, map]);
+  }, [focusFromAddress, rolesFromAddress, regionFromAddress, catalogue, details, map]);
 
   const current = fromAddress.state;
+  const write = useCallback(
+    (state: ViewState) => {
+      const next = (prev: AtlasSearch): AtlasSearch => ({
+        ...parseDevSearch({ ...prev }),
+        ...(state.focus === null ? {} : { focus: state.focus }),
+        ...(state.roles.length === 0 ? {} : { role: state.roles }),
+        ...(state.region === null || map === null
+          ? {}
+          : { region: regionText(state.region, layoutOf(map)) }),
+      });
+      written.current = addressOf(next({}));
+      void navigate({ search: next });
+    },
+    [navigate, map],
+  );
+  const keepRegion = useCallback(
+    (region: MapRegion | null) => {
+      if (inTrail || fromAddress.pending || map === null) return;
+      const text = region === null ? undefined : regionText(region, layoutOf(map));
+      if (text === regionFromAddress) return;
+      // The rest of the address stays as it was written, what was refused in it included.
+      const { region: _, ...rest } = search;
+      const next: AtlasSearch = text === undefined ? rest : { ...rest, region: text };
+      written.current = addressOf(next);
+      void navigate({ search: next, replace: true });
+    },
+    [navigate, search, regionFromAddress, map, inTrail, fromAddress.pending],
+  );
+  const arrived = useCallback((at: string) => {
+    if (at === written.current) return false;
+    // Coming back to what was written here is an arrival too.
+    written.current = null;
+    return true;
+  }, []);
   const issue = useCallback(
     (command: unknown): Validation | null => {
       if (map === null || (details === null && needsNames(command))) return null;
       const result = dispatch(current, command, catalogue);
       const { validation, state } = result;
       if (!validation.ok) {
-        setIssued({ rejection: validation.rejection, at: address });
+        setIssued({ rejection: validation.rejection, at: issuedAt });
         return validation;
       }
       setIssued(null);
-      // Neither of these changes what the address says.
-      if (validation.command.type === "compare-shapes") return validation;
-      if (validation.command.type === "highlight-role") {
-        setHighlightedRole(validation.command.role);
-        return validation;
+      switch (validation.command.type) {
+        case "highlight-role":
+          setHighlightedRole(validation.command.role);
+          return validation;
+        // The map goes there, and the address follows once it has arrived.
+        case "compare-shapes":
+        case "show-region":
+        case "show-all":
+          return validation;
       }
       // A walkthrough step chooses its own protein: only choosing another leaves it.
       if (inTrail && validation.command.type !== "focus") return validation;
-      if (inTrail || state !== current) {
-        void navigate({
-          search: (prev) => ({
-            ...parseDevSearch({ ...prev }),
-            ...(state.focus === null ? {} : { focus: state.focus }),
-            ...(state.roles.length === 0 ? {} : { role: state.roles }),
-          }),
-        });
-      }
+      if (inTrail || state !== current) write(state);
       return validation;
     },
-    [catalogue, navigate, current, address, inTrail, map, details],
+    [catalogue, write, current, issuedAt, inTrail, map, details],
   );
 
   const { focus } = current;
@@ -136,8 +199,12 @@ export function useView(map: AtlasMap | null, details: ReleaseDetails | null): V
     focusedRow,
     highlightedRole,
     rejection:
-      fromAddress.rejection ?? (issued !== null && issued.at === address ? issued.rejection : null),
+      fromAddress.rejection ??
+      (issued !== null && issued.at === issuedAt ? issued.rejection : null),
     pending: fromAddress.pending,
+    address,
+    arrived,
+    keepRegion,
     issue,
   };
 }

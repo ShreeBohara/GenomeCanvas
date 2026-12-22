@@ -1,6 +1,6 @@
 import { KindMark } from "./kind-mark.js";
 
-/** The map's scale: what nearness means here, and that distance does not. */
+/** What a dot is, and the map's scale: what nearness means here, and that distance does not. */
 export function ScaleCue() {
   return (
     <div className="scale-cue" data-testid="scale-cue">
@@ -9,8 +9,8 @@ export function ScaleCue() {
         <path d="M29 4h98" strokeDasharray="1.5 4" />
       </svg>
       <p>
-        <strong>Close together</strong> means similar sequences. <strong>Far apart</strong> means
-        nothing.
+        Each dot is a human protein. <strong>Close together</strong> means similar sequences.{" "}
+        <strong>Far apart</strong> means nothing.
       </p>
       <KindMark kind="predicted" />
     </div>

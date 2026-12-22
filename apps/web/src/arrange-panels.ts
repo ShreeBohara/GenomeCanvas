@@ -110,7 +110,7 @@ export function arrangePanels(
   return {
     keyFits: fits,
     covered,
-    words: [...stage.querySelectorAll<HTMLElement>(".map-foot > *")].map(boxOf),
+    words: [...stage.querySelectorAll<HTMLElement>(".map-foot > *, .filter-note")].map(boxOf),
     insets: {
       left: keyOpen && keyBox !== null ? keyBox.right : 0,
       // On a wide window the bar stands over a corner the map does not reach.

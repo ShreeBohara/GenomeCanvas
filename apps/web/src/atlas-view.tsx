@@ -1,4 +1,5 @@
 import type { Atlas, LabelArea } from "@genomecanvas/engine";
+import type { MapRegion } from "@genomecanvas/protocol";
 import type { AtlasMap, Points, ReleaseDetails } from "@genomecanvas/query";
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
@@ -17,6 +18,7 @@ import { repeatPoints } from "./dev-switches.js";
 import { formatCount, shortName } from "./format.js";
 import { IconButton } from "./icon-button.js";
 import { MinusIcon, PlusIcon, WholeMapIcon } from "./icons.js";
+import { around, both, labelSpot } from "./label-spot.js";
 import { type Box, inside, overlap, PHONE_WIDTH } from "./map-layout.js";
 import { exposeMapState } from "./map-state.js";
 import type { Problem } from "./messages.js";
@@ -56,12 +58,23 @@ interface AtlasViewProps {
   readonly layout: string;
   /** Changes when the focused protein should be brought back into the uncovered part. */
   readonly refocus: string;
+  /** The part of the map the address asks for, if it names one. */
+  readonly region: MapRegion | null;
+  /** The address of this view, and whether it was reached by a link, Back or Forward. */
+  readonly address: string;
+  readonly arrived: (address: string) => boolean;
+  /** True from when a reader moves the map until its new place has been handed to `onRegion`. */
+  readonly movedRef: RefObject<boolean>;
+  /** The part of the map in view once it has come to rest, or null for all of it. */
+  readonly onRegion: (region: MapRegion | null) => void;
   readonly counts: Signal<readonly number[]>;
   readonly view: Signal<MapView | null>;
   /** A placed row was clicked, or chosen with Enter. The caller turns it into a command. */
   readonly onChoose: (row: number, by: ChosenBy) => void;
   /** Empty map was clicked. */
   readonly onLetGo: () => void;
+  /** The click was the first of two, which zoom: undo what it chose. Whether there was anything to undo. */
+  readonly onTakeBack: () => boolean;
   readonly onProblem: (problem: Problem) => void;
   /** The first frame with the map on it has been drawn. */
   readonly onPainted: () => void;
@@ -76,12 +89,12 @@ const NOTHING_COVERED: Arrangement = {
 };
 
 const FEW_PROTEINS = 2000;
+/** The map has come to rest when nothing has moved it for this long. */
+const REST_MS = 250;
+/** Half the width of the sight the keyboard aims with, and a little more. */
+const SIGHT = 16;
 
 const motion = () => ({ reducedMotion: window.matchMedia(REDUCED_MOTION).matches });
-
-function around(x: number, y: number, r: number): Box {
-  return { left: x - r, right: x + r, top: y - r, bottom: y + r };
-}
 
 function outlineBoxes(atlas: Atlas): LabelArea[] {
   const boxes: LabelArea[] = [];
@@ -106,39 +119,6 @@ function centreRow(atlas: Atlas): number {
   return atlas.pick(x, y, Math.max(width, height));
 }
 
-function labelPosition(
-  at: { x: number; y: number },
-  w: number,
-  h: number,
-  size: number,
-  viewport: { width: number; height: number },
-  reserved: readonly LabelArea[],
-) {
-  const gap = size ? size / 2 + 7 : 16;
-  const right = { left: at.x + gap, top: at.y - h / 2, flip: false };
-  const left = { left: at.x - gap - w, top: at.y - h / 2, flip: true };
-  const preferred = right.left + w <= viewport.width ? [right, left] : [left, right];
-  const spots = [
-    ...preferred,
-    { left: at.x - w / 2, top: at.y - gap - h, flip: false },
-    { left: at.x - w / 2, top: at.y + gap, flip: false },
-  ];
-  return (
-    spots.find((p) => {
-      const box = { left: p.left, top: p.top, right: p.left + w, bottom: p.top + h };
-      return (
-        box.left >= 0 &&
-        box.top >= 0 &&
-        box.right <= viewport.width &&
-        box.bottom <= viewport.height &&
-        !reserved.some((other) => overlap(box, other))
-      );
-    }) ??
-    preferred[0] ??
-    right
-  );
-}
-
 /** The map's extent across, to tell the whole map from a part of it. */
 function spanOf(points: Points): number {
   let least = Number.POSITIVE_INFINITY;
@@ -161,10 +141,16 @@ export function AtlasView({
   arrange,
   layout,
   refocus,
+  region,
+  address,
+  arrived,
+  movedRef,
+  onRegion,
   counts,
   view,
   onChoose,
   onLetGo,
+  onTakeBack,
   onProblem,
   onPainted,
 }: AtlasViewProps) {
@@ -188,11 +174,21 @@ export function AtlasView({
   chooseRef.current = onChoose;
   const letGoRef = useRef(onLetGo);
   letGoRef.current = onLetGo;
+  const takeBackRef = useRef(onTakeBack);
+  takeBackRef.current = onTakeBack;
+  const regionRef = useRef(onRegion);
+  regionRef.current = onRegion;
+  // The region of a link, which stands however the panels and the window change, until a reader moves the map.
+  const heldRef = useRef<MapRegion | null>(null);
+  const aimedRef = useRef<{ address: string; row: number } | null>(null);
+  const stayRef = useRef(false);
+  const restRef = useRef(0);
   const arrangeRef = useRef(arrange);
   arrangeRef.current = arrange;
   const keyboardRef = useRef(false);
   const namesRef = useRef<readonly RegionName[]>([]);
   const namedRef = useRef<{ element: HTMLElement; box: Box }[]>([]);
+  const calloutsRef = useRef<{ element: HTMLElement; box: Box }[]>([]);
 
   const [shapeProblem, setShapeProblem] = useState(false);
   const hasShapeFiles = Object.keys(map.manifest.shapeFiles ?? {}).length > 0;
@@ -226,7 +222,7 @@ export function AtlasView({
   labelledRef.current = labelled;
   keyboardRef.current = keyboard;
 
-  // The card beside the protein under the pointer, and the region names it would cover.
+  // The card beside the protein under the pointer, and the names it cannot help covering.
   const placeCard = useCallback(() => {
     const card = labelRef.current;
     const atlas = atlasRef.current;
@@ -236,16 +232,41 @@ export function AtlasView({
     let box: Box | null = null;
     if (at !== null) {
       const size = atlas.shapeRows().get(row) ?? 0;
-      const w = card.offsetWidth;
-      const h = card.offsetHeight;
+      let mark = around(at.x, at.y, size ? size / 2 + 7 : 16);
+      // The keyboard's sight stands in the middle, which the protein it reads out may only be near.
+      if (keyboardRef.current) {
+        const sight = middle(atlas);
+        mark = both(mark, around(sight.x, sight.y, SIGHT));
+      }
+      const extent = { width: card.offsetWidth, height: card.offsetHeight };
       const { covered } = arrangementRef.current;
-      const { left, top } = labelPosition(at, w, h, size, atlas.viewport(), covered);
-      card.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-      box = { left, top, right: left + w, bottom: top + h };
+      const names = calloutsRef.current.map((callout) => callout.box);
+      ({ box } = labelSpot(mark, extent, atlas.viewport(), covered, names));
+      card.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
     }
-    for (const named of namedRef.current)
-      named.element.toggleAttribute("data-covered", box !== null && overlap(named.box, box, 2));
+    for (const name of [...namedRef.current, ...calloutsRef.current])
+      name.element.toggleAttribute("data-covered", box !== null && overlap(name.box, box, 2));
   }, [atlasRef]);
+
+  const holdRegion = useCallback(
+    (reducedMotion: boolean) => {
+      if (heldRef.current !== null && !movedRef.current)
+        atlasRef.current?.showRegion(heldRef.current, { reducedMotion });
+    },
+    [atlasRef, movedRef],
+  );
+  /** Hand over the part of the map in view once a reader's own move has come to rest. */
+  const settle = useCallback(() => {
+    if (!movedRef.current) return;
+    window.clearTimeout(restRef.current);
+    restRef.current = window.setTimeout(() => {
+      const atlas = atlasRef.current;
+      if (atlas === null || !movedRef.current) return;
+      movedRef.current = false;
+      heldRef.current = null;
+      regionRef.current(atlas.showsAll() && focusedRef.current < 0 ? null : atlas.region());
+    }, REST_MS);
+  }, [atlasRef, movedRef]);
 
   // Everything that stands on the map: placed again whenever what is drawn moves.
   const placeAll = useCallback(() => {
@@ -274,55 +295,66 @@ export function AtlasView({
     const focus = atlas.project(focusedRef.current);
     const focusSeen = focus !== null && seen(focus);
 
-    const callouts = calloutLayerRef.current;
-    let lines = "";
-    if (callouts !== null) {
-      const children = Array.from(callouts.children) as HTMLElement[];
-      const targets =
-        focus === null || !focusSeen
-          ? []
-          : closestRef.current.flatMap((row, key) => {
-              const at = atlas.project(row);
-              const element = children[key];
-              if (at === null || element === undefined || !seen(at)) return [];
-              reserved.push(around(at.x, at.y, 9));
-              return [{ key, x: at.x, y: at.y, width: element.offsetWidth }];
-            });
-      const { top, bottom } = atlas.insets();
-      const area = { left: 8, top: top + 8, right: width - 8, bottom: height - bottom - 8 };
-      const placed = new Map(
-        (focus === null ? [] : placeCallouts(focus, targets, area, covered)).map((c) => [c.key, c]),
-      );
-      children.forEach((element, key) => {
-        const callout = placed.get(key);
-        element.dataset.shown = String(callout !== undefined);
-        if (callout === undefined) return;
-        const { box, line, side } = callout;
-        element.dataset.side = side;
-        element.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
-        reserved.push(box);
-        lines += `M${line.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
-      });
-    }
-    linesRef.current?.setAttribute("d", lines);
+    const layerOfCallouts = calloutLayerRef.current;
+    const elements = Array.from(layerOfCallouts?.children ?? []) as HTMLElement[];
+    const targets =
+      focus === null || !focusSeen
+        ? []
+        : closestRef.current.flatMap((row, key) => {
+            const at = atlas.project(row);
+            const element = elements[key];
+            if (at === null || element === undefined || !seen(at)) return [];
+            return [{ key, x: at.x, y: at.y, width: element.offsetWidth }];
+          });
+    const dots = targets.map(({ x, y }) => around(x, y, 9));
 
-    if (focus !== null) reserved.push(around(focus.x, focus.y, 13));
+    // The chosen protein's own label first: the other names then keep clear of it.
     const pin = pinRef.current;
     if (pin !== null) {
       pin.hidden = !focusSeen;
       if (focusSeen) {
         const size = atlas.shapeRows().get(focusedRef.current) ?? 0;
-        const w = pin.offsetWidth;
-        const h = pin.offsetHeight;
-        const others = reserved.slice(0, -1);
-        const { left, top, flip } = labelPosition(focus, w, h, size, viewport, others);
+        const mark = around(focus.x, focus.y, size ? size / 2 + 7 : 16);
+        const extent = { width: pin.offsetWidth, height: pin.offsetHeight };
+        // It stands on the side with fewer of the closest, whose lines come in from the other.
+        const right = targets.filter(({ x }) => x >= focus.x).length;
+        const { box, side } = labelSpot(
+          mark,
+          extent,
+          viewport,
+          reserved,
+          dots,
+          right > targets.length / 2 ? "left" : "right",
+        );
         pin.dataset.shapeSize = String(size);
-        pin.dataset.flip = String(flip);
+        pin.dataset.flip = String(side === "left");
         pin.dataset.shape = String(atlas.hasShape(focusedRef.current));
-        pin.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-        reserved.push({ left, top, right: left + w, bottom: top + h });
+        pin.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
+        reserved.push(box);
       }
     }
+
+    const { top, bottom } = atlas.insets();
+    const inner = { left: 8, top: top + 8, right: width - 8, bottom: height - bottom - 8 };
+    const callouts = new Map(
+      (focus === null ? [] : placeCallouts(focus, targets, inner, reserved)).map((c) => [c.key, c]),
+    );
+    let lines = "";
+    calloutsRef.current = [];
+    elements.forEach((element, key) => {
+      const callout = callouts.get(key);
+      element.dataset.shown = String(callout !== undefined);
+      if (callout === undefined) return;
+      const { box, line, side } = callout;
+      element.dataset.side = side;
+      element.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
+      calloutsRef.current.push({ element, box });
+      reserved.push(box);
+      lines += `M${line.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
+    });
+    linesRef.current?.setAttribute("d", lines);
+    reserved.push(...dots);
+    if (focus !== null) reserved.push(around(focus.x, focus.y, 13));
 
     const zoomedIn = camera.zoom * span > 1.5 * Math.min(width, height);
     const { most, gap } = nameRoom(width <= PHONE_WIDTH, zoomedIn);
@@ -403,6 +435,7 @@ export function AtlasView({
               streamShapes(camera);
               if (keyboardRef.current) setCentred(centreRow(atlas));
               placeAll();
+              settle();
             },
             onHover: (row) => {
               setHovered(row);
@@ -426,6 +459,8 @@ export function AtlasView({
         cleanups.push(() => {
           streaming?.dispose();
           atlasRef.current = null;
+          aimedRef.current = null;
+          window.clearTimeout(restRef.current);
           atlas.dispose();
           setReady(false);
         });
@@ -436,6 +471,7 @@ export function AtlasView({
           atlas.resize(rect.width, rect.height, window.devicePixelRatio || 1);
           arrangementRef.current = arrangeRef.current();
           atlas.setInsets(arrangementRef.current.insets);
+          holdRegion(true);
         };
         resize();
         atlas.setPoints(points);
@@ -450,6 +486,10 @@ export function AtlasView({
             onSelect: (row) => {
               if (row >= 0) chooseRef.current(row % map.points.count, "pointer");
               else letGoRef.current();
+            },
+            onZoomInstead: () => {
+              movedRef.current = true;
+              stayRef.current = takeBackRef.current();
             },
           }),
         );
@@ -481,7 +521,19 @@ export function AtlasView({
       disposed = true;
       for (const cleanup of cleanups.reverse()) cleanup();
     };
-  }, [points, map, atlasRef, hasShapeFiles, onProblem, onPainted, placeAll, search.measure]);
+  }, [
+    points,
+    map,
+    atlasRef,
+    hasShapeFiles,
+    onProblem,
+    onPainted,
+    placeAll,
+    settle,
+    holdRegion,
+    movedRef,
+    search.measure,
+  ]);
 
   // A theme or a role that changes only recolours the map: the reader keeps their place on it.
   const { theme, changes } = useTheme();
@@ -508,20 +560,58 @@ export function AtlasView({
     atlas.resize(rect.width, rect.height, window.devicePixelRatio || 1);
     arrangementRef.current = arrangeRef.current();
     atlas.setInsets(arrangementRef.current.insets, motion());
+    holdRegion(motion().reducedMotion);
     placeAll();
-  }, [ready, layout, placeAll]);
+  }, [ready, layout, placeAll, holdRegion]);
 
+  // Where the map goes. An address reached by a link, Back or Forward is shown
+  // as it says; a command given here moves the map only to a newly chosen protein.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `refocus` asks for the same protein again.
   useLayoutEffect(() => {
     const atlas = atlasRef.current;
-    if (!ready || !atlas || focusedRow < 0) return;
-    const placed = atlas.focusRow(focusedRow, motion());
-    if (!placed && fitUnplacedStep) atlas.fit(motion());
-  }, [ready, focusedRow, fitUnplacedStep, refocus, atlasRef]);
+    if (!ready || atlas === null) return;
+    const before = aimedRef.current;
+    aimedRef.current = { address, row: focusedRow };
+    const cameHere = before?.address !== address && arrived(address);
+    if (stayRef.current && before?.address !== address) {
+      // A double click undid what its first press chose: the map is zooming already.
+      stayRef.current = false;
+      return;
+    }
+    const came = cameHere || before === null;
+    if (came) {
+      heldRef.current = region;
+      movedRef.current = false;
+    }
+    if (!came && focusedRow < 0 && before.row >= 0 && !atlas.showsAll()) {
+      // Let go of a protein, the map stays where it was, and the address says where that is.
+      movedRef.current = true;
+      settle();
+      return;
+    }
+    if (region !== null) {
+      if (came) holdRegion(before === null || motion().reducedMotion);
+      return;
+    }
+    heldRef.current = null;
+    if (focusedRow >= 0) {
+      movedRef.current = false;
+      const placed = atlas.focusRow(focusedRow, motion());
+      if (!placed && (came || fitUnplacedStep)) atlas.fit(motion());
+    } else if (came && !atlas.showsAll()) {
+      atlas.fit(motion());
+    }
+  }, [ready, address, focusedRow, fitUnplacedStep, refocus, arrived, holdRegion, settle, atlasRef]);
 
   useEffect(() => {
     if (ready) atlasRef.current?.setHighlight(highlighted);
   }, [ready, highlighted, atlasRef]);
+
+  // Around a chosen protein the others step back, and its closest are ringed.
+  const placedFocus = focusedRow >= 0 && !Number.isNaN(map.points.x[focusedRow]);
+  useEffect(() => {
+    if (ready) atlasRef.current?.setCompany(placedFocus ? closest : null, motion());
+  }, [ready, placedFocus, closest, atlasRef]);
 
   // The card moves to the protein it names whenever that changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: placed again when the protein it names changes.
@@ -540,6 +630,12 @@ export function AtlasView({
   useLayoutEffect(() => {
     if (ready) placeAll();
   }, [ready, names, closest, focusedRow, keyboard, placeAll]);
+
+  const move = (how: (atlas: Atlas) => void) => {
+    if (atlasRef.current === null) return;
+    movedRef.current = true;
+    how(atlasRef.current);
+  };
 
   const categories = map.manifest.categories;
   const labelledProtein = proteinAt(labelled);
@@ -563,11 +659,20 @@ export function AtlasView({
           onFocus={(event) => setKeyboard(event.currentTarget.matches(":focus-visible"))}
           onBlur={() => setKeyboard(false)}
           onPointerDown={() => setKeyboard(false)}
+          onPointerMove={(event) => {
+            if (event.buttons !== 0) movedRef.current = true;
+          }}
+          onWheel={() => {
+            movedRef.current = true;
+          }}
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
             const atlas = atlasRef.current;
             // A key works the map however the focus came to it, a click included.
-            if (MOVE_KEYS.test(event.key)) setKeyboard(true);
+            if (MOVE_KEYS.test(event.key)) {
+              setKeyboard(true);
+              movedRef.current = true;
+            }
             if (event.key !== "Enter" || atlas === null) return;
             event.preventDefault();
             // Enter takes the protein that is marked: under the pointer, or else in the middle.
@@ -659,18 +764,18 @@ export function AtlasView({
         <IconButton
           label="Zoom in"
           className="map-zoom"
-          onClick={() => atlasRef.current?.zoomAround(1.6, motion())}
+          onClick={() => move((atlas) => atlas.zoomAround(1.6, motion()))}
         >
           <PlusIcon />
         </IconButton>
         <IconButton
           label="Zoom out"
           className="map-zoom"
-          onClick={() => atlasRef.current?.zoomAround(1 / 1.6, motion())}
+          onClick={() => move((atlas) => atlas.zoomAround(1 / 1.6, motion()))}
         >
           <MinusIcon />
         </IconButton>
-        <IconButton label="Show every protein" onClick={() => atlasRef.current?.fit(motion())}>
+        <IconButton label="Show every protein" onClick={() => move((atlas) => atlas.fit(motion()))}>
           <WholeMapIcon />
         </IconButton>
       </div>

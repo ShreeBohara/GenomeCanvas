@@ -58,9 +58,52 @@ describe("placeCallouts", () => {
   });
 
   it("leaves out a name that would stand on a panel", () => {
-    const panel = { left: 560, top: 0, right: 1000, bottom: 800 };
-    expect(placeCallouts(centre, [at(1, 540, 380), at(2, 470, 380)], area, [panel])).toHaveLength(
-      1,
-    );
+    const panels = [
+      { left: 555, top: 0, right: 1000, bottom: 800 },
+      { left: 480, top: 0, right: 1000, bottom: 360 },
+      { left: 480, top: 420, right: 1000, bottom: 800 },
+    ];
+    const callouts = placeCallouts(centre, [at(1, 545, 390), at(2, 470, 380)], area, panels);
+    expect(callouts.map((c) => c.key)).toEqual([2]);
+  });
+
+  it("keeps names and their lines off the chosen protein's own label", () => {
+    // Where the label of UBAP2L stood over two of the names.
+    const label = { left: 516, top: 388, right: 590, bottom: 412 };
+    const callouts = placeCallouts(centre, crowd, area, [label]);
+    expect(callouts.length).toBeGreaterThan(3);
+    for (const { box, line } of callouts) {
+      expect(overlap(box, label)).toBe(false);
+      for (const [x, y] of line)
+        expect(overlap({ left: x, right: x, top: y, bottom: y }, label)).toBe(false);
+    }
+  });
+
+  it("on a phone, never covers a dot it names, nor draws a line that turns back", () => {
+    const phone = { left: 8, top: 60, right: 367, bottom: 724 };
+    const middle = { x: 187, y: 390 };
+    // Dots near both edges, where the columns have nowhere to stand.
+    const dots = [
+      [20, 380],
+      [30, 402],
+      [340, 385],
+      [352, 396],
+      [350, 520],
+      [190, 440],
+      [120, 330],
+    ].map(([x = 0, y = 0], i) => ({ key: i, x, y, width: 72 }));
+    const callouts = placeCallouts(middle, dots, phone);
+    expect(callouts.length).toBeGreaterThan(5);
+    for (const { key, box, line, side } of callouts) {
+      for (const { x, y } of [middle, ...dots])
+        expect(overlap(box, { left: x - 5, right: x + 5, top: y - 5, bottom: y + 5 })).toBe(false);
+      const [start, elbow] = line;
+      const dot = dots[key];
+      const outward = side === "left" ? -1 : 1;
+      expect(((elbow?.[0] ?? 0) - (dot?.x ?? 0)) * outward).toBeGreaterThanOrEqual(0);
+      expect(((start?.[0] ?? 0) - (elbow?.[0] ?? 0)) * outward).toBeGreaterThan(0);
+      expect(box.left).toBeGreaterThanOrEqual(phone.left);
+      expect(box.right).toBeLessThanOrEqual(phone.right);
+    }
   });
 });

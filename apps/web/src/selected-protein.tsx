@@ -15,9 +15,10 @@ import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { proteinPageHref } from "./atlas-search.js";
 import { Disclosure } from "./disclosure.js";
 import { SameGene } from "./focused.js";
-import { formatCount, formatShare, shortName } from "./format.js";
+import { formatCount, shortName } from "./format.js";
 import { functionSentence } from "./function-sentence.js";
 import { KindMark } from "./kind-mark.js";
+import { nearnessNote } from "./map-neighbours.js";
 import { roleColour } from "./role-colours.js";
 import { SmallBackbone } from "./small-backbone.js";
 import type { ClosestReading } from "./use-closest.js";
@@ -155,13 +156,21 @@ function FunctionStatement({ read, by }: { read: FunctionReading; by: string }) 
 function Closest({
   map,
   details,
+  row: chosen,
   closest,
   onChoose,
-}: Pick<SelectedProteinProps, "map" | "details" | "closest" | "onChoose">) {
+}: Pick<SelectedProteinProps, "map" | "details" | "row" | "closest" | "onChoose">) {
   if (closest.status === "none") return null;
   if (closest.status === "failed")
     return <p className="protein-gap">The list of its closest proteins could not be loaded.</p>;
   const { manifest } = map;
+  const nearness =
+    closest.status === "ready"
+      ? nearnessNote(map.points, chosen, closest.rows, (other) => {
+          const protein = details.proteins[other];
+          return protein ? shortName(protein) : "";
+        })
+      : null;
   return (
     <section className="protein-closest" aria-labelledby="closest-title" data-testid="closest">
       <div className="closest-head">
@@ -197,8 +206,7 @@ function Closest({
         {manifest.sample
           ? `Compared only with this sample's own ${formatCount(manifest.rowCount)} proteins. `
           : null}
-        The map keeps {formatShare(manifest.map.neighboursKeptAt10)} of such neighbours close
-        together; the rest stand far apart on it.
+        {nearness}
       </p>
     </section>
   );
@@ -341,7 +349,7 @@ function Contents({
             label={`Predicted backbone of ${shortName(protein)}`}
           />
           <figcaption>
-            <KindMark kind="predicted" by={backbone.source} />
+            <KindMark kind="predicted" />
             {backbone.piece ? (
               <span>
                 Amino acids {formatCount(backbone.piece.start)} to {formatCount(backbone.piece.end)}
@@ -350,7 +358,7 @@ function Contents({
           </figcaption>
         </figure>
       )}
-      <Closest map={map} details={details} closest={closest} onChoose={onChoose} />
+      <Closest {...{ map, details, row, closest, onChoose }} />
       <div className="protein-actions">
         <a className="protein-open" href={proteinPageHref(protein.accession, map.manifest)}>
           Open protein page

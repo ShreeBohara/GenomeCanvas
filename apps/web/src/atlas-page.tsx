@@ -1,7 +1,7 @@
 import type { Atlas } from "@genomecanvas/engine";
 import { fetchManifest, releaseFolder } from "@genomecanvas/query";
 import { classesWithoutColour } from "@genomecanvas/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   type ReactNode,
   useCallback,
@@ -26,7 +26,7 @@ import { Locator } from "./locator.js";
 import { DETAILS_UNAVAILABLE, type Problem, problemText } from "./messages.js";
 import { PhoneSheet } from "./phone-sheet.js";
 import type { SheetPosition } from "./phone-sheet-position.js";
-import { RoleKey, RoleStrip } from "./role-key.js";
+import { FilterNote, RoleKey, RoleStrip } from "./role-key.js";
 import { ScaleCue } from "./scale-cue.js";
 import { ProteinHeading, SelectedProtein } from "./selected-protein.js";
 import { signal } from "./signal.js";
@@ -63,12 +63,16 @@ export function AtlasPage() {
   // How the reader came to the selected protein. A click on the map leaves the keys with the map.
   const chosenBy = useRef<ChosenBy | null>("keyboard");
   const heading = useRef<HTMLHeadingElement | null>(null);
+  // Whether the last click on the map took a step a double click would have to undo.
+  const stepped = useRef(false);
+  const movedRef = useRef(false);
   const details =
     state.status === "ready" && state.details.status === "ready" ? state.details.details : null;
   const map = state.status === "ready" ? state.map : null;
   const view = useView(map, details);
   const [initialReplay, setInitialReplay] = useState(() => view.trail.kind === "loading");
   const navigate = useNavigate({ from: "/" });
+  const { history } = useRouter();
   const entry = useRef<HTMLAnchorElement>(null);
   const returnFocus = useRef(false);
   const inTrail = view.trail.kind !== "none";
@@ -111,6 +115,7 @@ export function AtlasPage() {
     [startDetails],
   );
   const { issue } = view;
+  const viewFocus = view.state.focus;
 
   const requestedSearch = useRef(false);
   useEffect(() => {
@@ -157,14 +162,16 @@ export function AtlasPage() {
       }
       chosenBy.current = by;
       if (issue({ type: "focus", entity: accession })?.ok) {
+        stepped.current = by === "pointer" && (inTrail || viewFocus !== accession);
         setAboutOpen(false);
         setSheet("peek");
       }
     },
-    [issue, inTrail, map, otherFolder, currentFolder],
+    [issue, inTrail, viewFocus, map, otherFolder, currentFolder],
   );
   const focusRow = useCallback(
     (row: number, by: ChosenBy = "keyboard") => {
+      stepped.current = false;
       const accession = details?.proteins[row]?.accession;
       // Before the names arrive a point has no identifier, so there is nothing to focus.
       if (accession !== undefined) void focusAccession(accession, by);
@@ -192,9 +199,24 @@ export function AtlasPage() {
   /** Lets go of the selected protein and hands the keys back to the map. */
   const letGo = useCallback(() => {
     if (inTrail || viewState.focus === null) return;
+    // The map stays where it is, whatever part of it a link asked for.
+    movedRef.current = true;
     issue({ type: "clear-focus" });
     focusMap();
   }, [inTrail, viewState.focus, issue]);
+  const letGoByClick = () => {
+    stepped.current = !inTrail && viewState.focus !== null;
+    letGo();
+  };
+  /** The click was the first of two: go back over the step it took, if it took one. */
+  const takeBack = () => {
+    selectionCheck.current?.abort();
+    if (!stepped.current) return false;
+    stepped.current = false;
+    chosenBy.current = "pointer";
+    history.back();
+    return true;
+  };
   const closeAbout = useCallback(() => {
     setAboutOpen(false);
     document.querySelector<HTMLElement>(".about-toggle")?.focus();
@@ -269,7 +291,7 @@ export function AtlasPage() {
     selectedRow,
     sheetShown ? sheet : "",
     keyOpen,
-    viewState.roles.length > 0,
+    viewState.roles.join(),
     content,
     view.rejection === null,
     detailsUnavailable,
@@ -285,6 +307,7 @@ export function AtlasPage() {
     const checked = issue({ type: "compare-shapes", entity: accession });
     if (checked?.ok && checked.command.type === "compare-shapes") {
       setSheet("peek");
+      movedRef.current = true;
       atlasRef.current?.compareRow(checked.command.row, reducedMotion());
     }
   };
@@ -377,10 +400,16 @@ export function AtlasPage() {
               arrange={arrange}
               layout={layout}
               refocus={sheetShown ? sheet : ""}
+              region={viewState.region}
+              address={view.address}
+              arrived={view.arrived}
+              movedRef={movedRef}
+              onRegion={view.keepRegion}
               counts={counts}
               view={mapView}
               onChoose={focusRow}
-              onLetGo={letGo}
+              onLetGo={letGoByClick}
+              onTakeBack={takeBack}
               onProblem={onProblem}
               onPainted={startDetails}
             />
@@ -396,7 +425,7 @@ export function AtlasPage() {
             ) : null}
           </div>
 
-          {inTrail || sheetShown ? null : phone ? (
+          {sheetShown || (phone && inTrail) ? null : phone ? (
             <RoleStrip
               map={map}
               counts={counts}
@@ -413,8 +442,19 @@ export function AtlasPage() {
               onPoint={pointAtRole}
               open={keyOpen}
               onOpen={setKeyChoice}
+              fixed={inTrail}
             />
           )}
+          {sheetShown && viewState.roles.length > 0 ? (
+            <FilterNote
+              map={map}
+              roles={viewState.roles}
+              onClear={() => {
+                setRoles([]);
+                focusMap();
+              }}
+            />
+          ) : null}
 
           {sheetShown ? null : (
             <div className="map-foot">

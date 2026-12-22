@@ -24,7 +24,7 @@
   /* An outline in the field's colour, so a name reads over the proteins it stands on. */
   -webkit-text-stroke: 4px var(--gc-bg); paint-order: stroke fill;
 }
-.group-label[data-covered] { visibility: hidden; }
+.group-label[data-covered], .callout[data-covered] { visibility: hidden; }
 /* Around a chosen protein the regions' names step back. */
 .map-names[data-quiet="true"] .group-label { color: var(--gc-text-muted); font-weight: 400; }
 
@@ -88,16 +88,22 @@
 .map-tools > * + * { box-shadow: 0 -1px 0 var(--gc-border); }
 
 .map-key { position: absolute; left: var(--gc-gutter); bottom: var(--gc-gutter); z-index: var(--gc-layer-float); display: flex; flex-direction: column; width: 17rem; overflow: hidden; }
-.map-key:has([aria-expanded="false"]) { width: 15rem; }
-.map-key > div { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.map-key[data-filtered="false"]:has([aria-expanded="false"]) { width: 15rem; }
+.key-head { display: flex; flex: none; }
+.key-head h2 { flex: 1; min-width: 0; }
+.key-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .key-toggle { display: flex; align-items: center; gap: 0.5rem; width: 100%; height: var(--gc-target); padding: 0 0.85rem; text-align: left; font-size: var(--gc-text-sm); cursor: pointer; }
 .key-toggle:hover { background: var(--gc-surface-hover); }
 .key-toggle:focus-visible, .role-button:focus-visible, .key-clear:focus-visible { outline-offset: -2px; border-radius: var(--gc-radius-control); }
-.key-title { white-space: nowrap; font-weight: var(--gc-weight-strong); }
+.key-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; white-space: nowrap; font-weight: var(--gc-weight-strong); }
+.role-dots { display: flex; flex: none; }
+.role-dots .role-dot + .role-dot { margin-left: -0.2rem; box-shadow: 0 0 0 1.5px var(--gc-surface); }
+.chosen-roles { overflow: hidden; text-overflow: ellipsis; }
 .key-total { flex: 1; white-space: nowrap; text-align: right; color: var(--gc-text-muted); font: var(--gc-text-2xs)/1.3 var(--gc-font-mono); font-variant-numeric: tabular-nums; }
 .key-toggle .icon { transition: transform var(--gc-duration-fast) var(--gc-ease); }
 .key-toggle[aria-expanded="false"] .icon { transform: rotate(180deg); }
-.role-button { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: var(--gc-target); padding: 0 0.85rem; text-align: left; font-size: var(--gc-text-sm); line-height: 1.25; cursor: pointer; }
+.role-button, .role-entry { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: var(--gc-target); padding: 0 0.85rem; text-align: left; font-size: var(--gc-text-sm); line-height: 1.25; }
+.role-button { cursor: pointer; }
 .role-button:hover { background: var(--gc-surface-hover); }
 .role-button[aria-pressed="true"] { background: var(--gc-surface-selected); font-weight: var(--gc-weight-strong); }
 .role-name { flex: 1; }
@@ -111,11 +117,17 @@
 .role-strip { position: absolute; inset: auto 0 0; z-index: var(--gc-layer-float); overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; background: var(--gc-surface); box-shadow: var(--gc-elevation-panel); }
 .role-strip::-webkit-scrollbar { display: none; }
 .role-strip ul { display: flex; width: max-content; padding-inline: 0.35rem; }
+/* The way back to every role stays in sight while the roles scroll behind it. */
+.strip-clear { position: sticky; left: -0.35rem; z-index: 1; background: var(--gc-surface); box-shadow: 1px 0 0 var(--gc-border); }
+.strip-clear .role-button { font-weight: var(--gc-weight-strong); }
 .role-strip .role-button { gap: 0.4rem; padding: 0 0.6rem; font-size: 0.8125rem; white-space: nowrap; }
+
+.filter-note { position: absolute; top: calc(1.5 * var(--gc-gutter) + var(--gc-target)); left: var(--gc-gutter); z-index: var(--gc-layer-labels); display: flex; align-items: center; gap: 0.4rem; max-width: calc(100% - 2 * var(--gc-gutter)); font-size: var(--gc-text-xs); font-weight: var(--gc-weight-strong); -webkit-text-stroke: 4px var(--gc-bg); paint-order: stroke fill; pointer-events: none; }
+.filter-note button { flex: none; min-height: var(--gc-target); padding: 0 0.4rem; font-weight: var(--gc-weight-regular); text-decoration: underline; text-underline-offset: 0.2em; pointer-events: auto; cursor: pointer; }
 
 /* What nearness means stands on the map itself, not on a panel. */
 .map-foot { position: absolute; left: calc(var(--gc-gutter) + 17rem + 1.25rem); right: calc(var(--gc-gutter) + var(--gc-target) + 1.25rem); bottom: var(--gc-gutter); z-index: var(--gc-layer-labels); display: grid; justify-items: start; gap: 0.35rem; }
-.map-stage:has(.map-key [aria-expanded="false"]) .map-foot { left: calc(var(--gc-gutter) + 15rem + 1.25rem); }
+.map-stage:has(.map-key[data-filtered="false"] [aria-expanded="false"]) .map-foot { left: calc(var(--gc-gutter) + 15rem + 1.25rem); }
 .map-stage:not(:has(.map-key)) .map-foot { left: var(--gc-gutter); }
 .scale-cue, .sample-notice { font-size: var(--gc-text-xs); line-height: var(--gc-leading-snug); }
 .scale-cue p, .scale-cue .kind-mark, .map-foot .sample-notice { -webkit-text-stroke: 4px var(--gc-bg); paint-order: stroke fill; }
