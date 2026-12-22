@@ -1,5 +1,5 @@
-import type { Atlas, LabelArea } from "@genomecanvas/engine";
 import type { Validation } from "@genomecanvas/protocol";
+import type { Atlas, LabelArea } from "@genomecanvas/engine";
 import type { AtlasMap, Group, Points, ReleaseDetails } from "@genomecanvas/query";
 import { readMapColours } from "@genomecanvas/ui";
 import { useSearch } from "@tanstack/react-router";
