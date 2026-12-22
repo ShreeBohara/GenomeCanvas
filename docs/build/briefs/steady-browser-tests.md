@@ -1,6 +1,6 @@
 # Work order: a red browser test means the app is wrong, never that the computer was slow
 
-**A small step beside round one, written on 2026-12-22.** The browser tests draw the map in software, and some of them depend on how fast that happens. In two days they spoiled four good runs. Each time the app was right, and each time someone had to find that out by hand.
+**A small step beside round one, written on 2026-12-22.** The browser tests draw the map in software, and some of them depend on how fast that happens. In two days they spoiled six runs. Each time the app was right, and each time someone had to find that out by hand.
 
 ## Goal
 
@@ -14,11 +14,13 @@ On a slow or busy computer the browser tests take longer and still pass. When th
 | Publishing by hand, 21 December | this Mac, load 40 to 170 | 8 of 157: `map-engine.spec.ts` 713; `trail.spec.ts` 243, 249, 272, 299, 326, 341, 380 |
 | The same code again, stopped early | this Mac, still busy | 7 of the first 75: `atlas.spec.ts` 7 and 15; `map-engine.spec.ts` 142 (three of its four moves), 252 and 318 |
 | The push of `7a61b2f`, 22 December | GitHub's runner, two workers | `map-engine.spec.ts` 169 (a second run of the same commit passed, and so did a repeat) |
+| The data step on `d225229`, 22 December, twice | this Mac, load 57 and 65 | `map-shapes.spec.ts` 92 both times, `map-engine.spec.ts` 186 once |
 
-There are two causes.
+There are three causes.
 
 1. **Five seconds for every wait.** `playwright.config.ts` sets no `expect` timeout, so Playwright's default of 5 s holds. Five of the seven `trail.spec.ts` failures stopped at one line, `openAtlas` in `helpers.ts:17`, which waits for the first frame with points on it. The other two waited for a heading.
 2. **A frame from the middle of a very short move.** A step takes 200 ms and a longer move 360 ms (`packages/engine/src/motion.ts`). `startRecordingCameras` notes the camera on every real animation frame, and the tests ask for at least three positions. One stall longer than the move leaves two: where it was and where it ends. `map-engine.spec.ts` 713 already asks for a move of 1,200 ms "so a busy machine still shows frames in between", and lost them all the same.
+3. **A count read while the view still moves.** `map-shapes.spec.ts` 92 zooms out and reads the number of outlines once, as soon as every point is drawn. The view can still be close enough then for outlines to belong there. The data step repeated it alone: it failed 5 of 40 times on `ebc1394`, before that step changed anything. Once the zoom had ended the number was 0 in all 30 runs it watched, so the map is right. The test should wait for the view to settle, and must still fail if outlines come back afterwards.
 
 These tests need a frame from the middle: `map-engine.spec.ts` 142 (four moves), 169, 186 and 713, and `commands.spec.ts` 139.
 
@@ -40,7 +42,7 @@ A. **Moves on a clock the test drives.** Playwright's `page.clock` replaces `req
 
 B. **One place that says how long a wait may take,** in `playwright.config.ts`, long enough for a very slow computer, with the time a whole test may take set to match. A wait ends as soon as its condition holds, so a good run gets no slower. Then look at the fixed waits (`waitForTimeout`) and the timeouts written into single tests, and change the ones that slowness can turn red.
 
-C. **Look for the same two causes in the other browser tests,** the ones in `e2e-full` included. List what you find, and fix what is inside your files.
+C. **Mend `map-shapes.spec.ts` 92, and look for the same three causes in the other browser tests,** the ones in `e2e-full` included. List what you find, and fix what is inside your files.
 
 ## How to show it
 
@@ -54,7 +56,7 @@ Slow the page down, not the Mac: Chromium's `Emulation.setCPUThrottlingRate`, as
 
 ## Files
 
-Yours: `apps/web/playwright.config.ts`, `apps/web/playwright.full.config.ts`, and in `apps/web/e2e/` the files `helpers.ts`, `map-state.ts`, `map-engine.spec.ts`, `commands.spec.ts`, `trail.spec.ts` and any other test that needs B or C.
+Yours: `apps/web/playwright.config.ts`, `apps/web/playwright.full.config.ts`, and in `apps/web/e2e/` the files `helpers.ts`, `map-state.ts`, `map-engine.spec.ts`, `commands.spec.ts`, `trail.spec.ts`, `map-shapes.spec.ts` and any other test that needs B or C.
 
 Not yours, because the data step (`names-search-updates`) is changing them: `atlas.spec.ts`, `search.spec.ts`, `release.ts`, `altered-release.ts` and `e2e-full/full.spec.ts`. If one of them needs a change, describe it in the report.
 
@@ -68,7 +70,7 @@ Give the command and the last lines of its output for each.
 
 1. With your ports set, `corepack pnpm check:all` exits 0 on one commit, with at least the 157 browser tests of today and no retries.
 2. A table of every test that failed at the chosen slowing before the change, with its result after it, at the same rate.
-3. The tests that changed go red, and are restored, for each of these: a move that jumps to its end; a move that stops short of its target; a move that first goes the wrong way; and a map that never draws, which has to fail within the time a wait may take.
+3. The tests that changed go red, and are restored, for each of these: a move that jumps to its end; a move that stops short of its target; a move that first goes the wrong way; outlines that come back after the zoom out; and a map that never draws, which has to fail within the time a wait may take.
 4. The time of a full run before and after, with the load beside it.
 5. The tree is clean, the commits are small, and nothing is pushed.
 
