@@ -151,7 +151,8 @@ def cut(cache: Path) -> int:
     missing = sorted(wanted - set(found))
     if missing:
         print(
-            f"{len(missing)} sampled accession(s) are not in the pinned XML: {missing[:5]}",
+            f"{len(missing)} sampled accession(s) are not in the pinned XML: {missing[:5]}; "
+            "choose the sample again with: python -m forge sample select --release <full tables>",
             file=sys.stderr,
         )
         return 1
