@@ -123,8 +123,38 @@ test("a double click on a protein zooms and chooses nothing, and leaves no step 
   expect(x).toBeGreaterThan((page.viewportSize()?.width ?? 0) - 304);
   await page.mouse.dblclick(x, y);
   await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before[2] * 1.5);
+  // Once the map has come to rest, the address says what is left of the two presses.
+  await expect.poll(() => inAddress(page, "region")).not.toBeNull();
   await expect(page.getByTestId("focused")).toHaveCount(0);
   expect(inAddress(page, "focus")).toBeNull();
+});
+
+test("a slow double click takes back the protein its first press chose", async ({ page }) => {
+  const canvas = await openAtlas(page);
+  await expect(bar(page)).toBeEnabled();
+  const before = await cameraOf(canvas);
+  // The page's clock stands still between the presses, so that however long a
+  // busy computer takes over the first, the second still belongs to it.
+  await page.evaluate(() => {
+    const now = performance.now();
+    Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  });
+  const places = await Promise.all(
+    standingFree(release, before[2]).map((row) => placeOf(canvas, row)),
+  );
+  const { width = 0, height = 0 } = page.viewportSize() ?? {};
+  const place = places.find(
+    ({ x, y }) => Math.abs(x - width / 2) < 200 && Math.abs(y - height / 2) < 200,
+  );
+  if (place === undefined) throw new Error("no protein stands free in the middle of the map");
+  await page.mouse.click(place.x, place.y);
+  await expect(page.getByTestId("focused")).toBeVisible();
+  expect(inAddress(page, "focus")).not.toBeNull();
+  await page.mouse.click(place.x, place.y);
+  await page.evaluate(() => Reflect.deleteProperty(performance, "now"));
+  await expect(page.getByTestId("focused")).toHaveCount(0);
+  await expect.poll(() => inAddress(page, "focus")).toBeNull();
+  await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before[2] * 1.5);
 });
 
 test("over the whole map, a click on a drawn protein's centre chooses that protein", async ({
