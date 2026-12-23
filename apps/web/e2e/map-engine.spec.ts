@@ -3,16 +3,9 @@
 import { readFileSync } from "node:fs";
 import type * as Engine from "@genomecanvas/engine";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import {
-  cameraOf,
-  mapState,
-  openAtlas,
-  recordedCameras,
-  settled,
-  startedState,
-  startRecordingCameras,
-} from "./helpers.js";
+import { cameraOf, mapState, openAtlas, settled, startedState } from "./helpers.js";
 import type { MapState } from "./map-state.js";
+import { cameraMoment, expectSteady, momentsDuring } from "./move-frames.js";
 import { isPlacedRow, loneliestRow, readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
@@ -132,11 +125,6 @@ async function loseAndRestoreContext(canvas: Locator) {
 }
 
 test.describe("programmatic moves", () => {
-  // The map fills the window, and drawing all of the usual one in software can
-  // leave a short move with no frame in between. This one has about as many
-  // pixels as the map had when these tests were written.
-  test.use({ viewport: { width: 800, height: 600 } });
-
   const moves: [string, (page: Page) => Promise<void>][] = [
     ["the zoom-in button", (page) => page.getByRole("button", { name: "Zoom in" }).click()],
     ["the zoom-out button", (page) => page.getByRole("button", { name: "Zoom out" }).click()],
@@ -147,6 +135,7 @@ test.describe("programmatic moves", () => {
     test(`${name} moves through the frames in between and lands exactly where a jump does`, async ({
       page,
     }) => {
+      await page.clock.install();
       const canvas = await openAtlas(page);
       await expect(page.getByLabel("Find a protein")).toBeEnabled();
       const fitted = (await settled(canvas)).camera.join(",");
@@ -156,57 +145,55 @@ test.describe("programmatic moves", () => {
       };
 
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await startRecordingCameras(page);
-      await move(page);
-      const jumped = await recordedCameras(page);
+      const jumped = await momentsDuring(page, cameraMoment(canvas), () => move(page));
       // Where it was and where it went, and nothing in between.
       expect(jumped).toHaveLength(2);
       await back();
 
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await startRecordingCameras(page);
-      await move(page);
-      const animated = await recordedCameras(page);
-      expect(animated.length).toBeGreaterThanOrEqual(3);
-      expect(animated.at(-1)).toBe(jumped.at(-1));
+      const animated = await momentsDuring(page, cameraMoment(canvas), () => move(page));
+      expectSteady(animated);
+      expect(animated.at(-1)).toEqual(jumped.at(-1));
     });
 
   test("showing every protein moves back through the frames in between to the very same view", async ({
     page,
   }) => {
+    await page.clock.install();
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const canvas = await openAtlas(page);
     await expect(page.getByLabel("Find a protein")).toBeEnabled();
-    const fitted = (await settled(canvas)).camera.join(",");
+    const fitted = (await settled(canvas)).camera;
     await page.getByRole("button", { name: "Zoom in" }).click();
     await page.getByRole("button", { name: "Zoom in" }).click();
-    expect((await settled(canvas)).camera.join(",")).not.toBe(fitted);
-    await startRecordingCameras(page);
-    await page.getByRole("button", { name: "Show every protein" }).click();
-    const cameras = await recordedCameras(page);
-    expect(cameras.length).toBeGreaterThanOrEqual(3);
-    expect(cameras.at(-1)).toBe(fitted);
+    expect((await settled(canvas)).camera).not.toEqual(fitted);
+    const cameras = await momentsDuring(page, cameraMoment(canvas), () =>
+      page.getByRole("button", { name: "Show every protein" }).click(),
+    );
+    expectSteady(cameras);
+    expect(cameras.at(-1)).toEqual(fitted);
   });
 
   test("comparing shapes moves to the comparison through the frames in between, to the same view as a jump", async ({
     page,
   }) => {
+    await page.clock.install();
     const compare = async (motion: "reduce" | "no-preference") => {
       await page.emulateMedia({ reducedMotion: motion });
       const canvas = await openAtlas(page, "/?focus=P04637");
       await expect(page.getByTestId("focus-pin")).toHaveText("TP53");
       await settled(canvas);
-      await startRecordingCameras(page);
-      await page.getByRole("button", { name: "Compare shapes" }).click();
-      return recordedCameras(page);
+      return momentsDuring(page, cameraMoment(canvas), () =>
+        page.getByRole("button", { name: "Compare shapes" }).click(),
+      );
     };
     const jumped = await compare("reduce");
     expect(jumped).toHaveLength(2);
     const animated = await compare("no-preference");
-    expect(animated.length).toBeGreaterThanOrEqual(3);
+    expectSteady(animated);
     // From the same focused view to the same comparison.
-    expect(animated[0]).toBe(jumped[0]);
-    expect(animated.at(-1)).toBe(jumped.at(-1));
+    expect(animated[0]).toEqual(jumped[0]);
+    expect(animated.at(-1)).toEqual(jumped.at(-1));
   });
 });
 
@@ -214,14 +201,18 @@ test.describe("the hand", () => {
   test.use({ reducedMotion: "no-preference" });
 
   test("a double click zooms in twice as close about the place clicked", async ({ page }) => {
+    await page.clock.install();
     const canvas = await openAtlas(page);
     await expect(page.getByLabel("Find a protein")).toBeEnabled();
     const before = await settled(canvas);
     const at = await emptyPlace(page, canvas, before, 24);
     const place = toWorld(before, at.x, at.y);
     const box = await canvasBox(canvas);
-    await page.mouse.dblclick(box.x + at.x, box.y + at.y);
-    await expect.poll(async () => (await mapState(canvas))?.moving).toBe(true);
+    expectSteady(
+      await momentsDuring(page, cameraMoment(canvas), () =>
+        page.mouse.dblclick(box.x + at.x, box.y + at.y),
+      ),
+    );
     const after = await settled(canvas);
     expect(after.camera[2]).toBe(before.camera[2] * 2);
     const still = toScreen(after, place.x, place.y);
@@ -311,7 +302,8 @@ test.describe("the hand", () => {
       await expect
         .poll(async () => (await settled(canvas)).camera.join(","))
         .toBe(fitted.camera.join(","));
-      // Away from the map between dots, so the next one starts unhovered.
+      // Away from the map between dots, so the next one starts unhovered, and long
+      // enough that the next click, on a dot close by, is not a double click.
       await page.mouse.move(box.x + empty.x, box.y + empty.y);
       await page.waitForTimeout(600);
       checked++;
@@ -409,15 +401,19 @@ test.describe("on a phone with three device pixels to the CSS pixel", () => {
   });
 
   test("a double tap zooms in twice as close about the place tapped", async ({ page }) => {
+    await page.clock.install();
     const canvas = await openAtlas(page);
     await expect(page.getByLabel("Find a protein")).toBeEnabled();
     const before = await settled(canvas);
     const at = await emptyPlace(page, canvas, before, 40);
     const place = toWorld(before, at.x, at.y);
     const box = await canvasBox(canvas);
-    await page.touchscreen.tap(box.x + at.x, box.y + at.y);
-    await page.touchscreen.tap(box.x + at.x + 6, box.y + at.y - 4);
-    await expect.poll(async () => (await mapState(canvas))?.moving).toBe(true);
+    expectSteady(
+      await momentsDuring(page, cameraMoment(canvas), async () => {
+        await page.touchscreen.tap(box.x + at.x, box.y + at.y);
+        await page.touchscreen.tap(box.x + at.x + 6, box.y + at.y - 4);
+      }),
+    );
     const after = await settled(canvas);
     expect(after.camera[2]).toBe(before.camera[2] * 2);
     const still = toScreen(after, place.x, place.y);
@@ -429,7 +425,8 @@ test.describe("on a phone with three device pixels to the CSS pixel", () => {
 test("an idle map does no work: after loading, after a move, after a resize, and after the GPU comes back", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  // Installed first, so that the count below wraps the clock's animation frames.
+  await page.clock.install();
   await countAnimationFrames(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const canvas = await openAtlas(page);
@@ -438,8 +435,11 @@ test("an idle map does no work: after loading, after a move, after a resize, and
   await page.waitForTimeout(500);
   expect(await workOver(page, canvas, 5_000)).toEqual(IDLE);
 
-  await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect.poll(async () => (await mapState(canvas))?.moving).toBe(true);
+  expectSteady(
+    await momentsDuring(page, cameraMoment(canvas), () =>
+      page.getByRole("button", { name: "Zoom in" }).click(),
+    ),
+  );
   await settled(canvas);
   expect(await workOver(page, canvas, 5_000)).toEqual(IDLE);
 
@@ -622,19 +622,25 @@ test.describe("the engine on its own", () => {
   test("fades the roles in and out when motion is allowed, and ends exactly on the strengths asked for", async ({
     page,
   }) => {
+    await page.clock.install();
     await engineMap(page, three);
-    const seen = await page.evaluate(async () => {
-      const { atlas } = window as EngineWindow;
-      atlas.setRoleFilter({ roles: [1], others: "hide" }, { reducedMotion: false });
-      const strengths: number[] = [];
-      while (atlas.moving()) {
-        strengths.push(atlas.roleStrengths()[0] as number);
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      return { strengths, end: [...atlas.roleStrengths().slice(0, 3)] };
-    });
-    expect(seen.strengths.some((s) => s > 0 && s < 1)).toBe(true);
-    expect(seen.end).toEqual([0, 1, 0]);
+    const fade = await momentsDuring(
+      page,
+      () =>
+        page.evaluate(() => {
+          const { atlas } = window as EngineWindow;
+          return { values: [...atlas.roleStrengths().slice(0, 3)], moving: atlas.moving() };
+        }),
+      () =>
+        page.evaluate(() =>
+          (window as EngineWindow).atlas.setRoleFilter(
+            { roles: [1], others: "hide" },
+            { reducedMotion: false },
+          ),
+        ),
+    );
+    expectSteady(fade);
+    expect(fade.at(-1)).toEqual([0, 1, 0]);
     const jumped = await page.evaluate(() => {
       const { atlas } = window as EngineWindow;
       atlas.setRoleFilter(null, { reducedMotion: true });
@@ -718,31 +724,38 @@ test.describe("the engine on its own", () => {
   test("moves to a region through the frames in between and lands exactly where a jump does", async ({
     page,
   }) => {
+    await page.clock.install();
     await engineMap(page, grid);
-    const result = await page.evaluate(async () => {
+    const region = { x: -4, y: 6, width: 3, height: 3 };
+    const animated = await momentsDuring(
+      page,
+      () =>
+        page.evaluate(() => {
+          const { atlas } = window as EngineWindow;
+          const c = atlas.camera();
+          return { values: [c.cx, c.cy, c.zoom], moving: atlas.moving() };
+        }),
+      () =>
+        page.evaluate(
+          (asked) =>
+            (window as EngineWindow).atlas.showRegion(asked, {
+              reducedMotion: false,
+              durationMs: 1200,
+            }),
+          region,
+        ),
+    );
+    // 1200 ms is 75 frames: a move that ignored how long it was asked to take would show fewer.
+    expectSteady(animated, 70);
+    const jumped = await page.evaluate((asked) => {
       const { atlas } = window as EngineWindow;
-      const region = { x: -4, y: 6, width: 3, height: 3 };
-      // Longer than the default, so a busy machine still shows frames in between.
-      atlas.showRegion(region, { reducedMotion: false, durationMs: 1200 });
-      const cameras: string[] = [];
-      while (atlas.moving()) {
-        const c = atlas.camera();
-        cameras.push([c.cx, c.cy, c.zoom].join(","));
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      const animated = atlas.camera();
       atlas.fit();
-      atlas.showRegion(region, { reducedMotion: true });
-      return {
-        steps: new Set(cameras).size,
-        animated,
-        jumped: atlas.camera(),
-        moving: atlas.moving(),
-      };
-    });
-    expect(result.steps).toBeGreaterThanOrEqual(3);
-    expect(result.moving).toBe(false);
-    expect(result.animated).toEqual(result.jumped);
+      atlas.showRegion(asked, { reducedMotion: true });
+      return { camera: atlas.camera(), moving: atlas.moving() };
+    }, region);
+    expect(jumped.moving).toBe(false);
+    const { cx, cy, zoom } = jumped.camera;
+    expect(animated.at(-1)).toEqual([cx, cy, zoom]);
   });
 
   test("refuses a region with no extent", async ({ page }) => {

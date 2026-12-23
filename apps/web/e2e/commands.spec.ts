@@ -1,6 +1,7 @@
 // The focus command: one path for a search result, a click, a key and a link.
-import { expect, test } from "@playwright/test";
-import { cameraOf, openAtlas, settled, recordedCameras, startRecordingCameras } from "./helpers.js";
+import { expect, type Page, test } from "@playwright/test";
+import { cameraOf, openAtlas, settled } from "./helpers.js";
+import { cameraMoment, expectSteady, momentsDuring } from "./move-frames.js";
 import { isPlacedRow, loneliestRow, readBuiltRelease, rowOf } from "./release.js";
 
 const release = readBuiltRelease();
@@ -124,18 +125,28 @@ test("Enter on the map focuses the protein nearest the centre", async ({ page })
   await expect(page.getByTestId("focused")).toContainText(accession);
 });
 
+/** Every camera from the whole map to TP53, chosen by name in the search. */
+async function camerasToTp53(page: Page) {
+  const canvas = await openAtlas(page);
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  await page.getByLabel("Find a protein").fill("TP53");
+  return momentsDuring(
+    page,
+    cameraMoment(canvas),
+    () => page.keyboard.press("Enter"),
+    async () => new URL(page.url()).searchParams.get("focus") === TP53,
+  );
+}
+
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("the camera jumps to a focused protein instead of moving", async ({ page }) => {
-    await openAtlas(page);
-    await expect(page.getByLabel("Find a protein")).toBeEnabled();
-    await page.getByLabel("Find a protein").fill("TP53");
-    await startRecordingCameras(page);
-    await page.keyboard.press("Enter");
+    await page.clock.install();
+    const cameras = await camerasToTp53(page);
     await expect(page).toHaveURL(/focus=P04637/);
     // Where it was and where it ends, and nothing in between.
-    expect(await recordedCameras(page)).toHaveLength(2);
+    expect(cameras).toHaveLength(2);
   });
 });
 
@@ -143,14 +154,14 @@ test.describe("without reduced motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
   test("the camera moves to a focused protein through the frames in between", async ({ page }) => {
-    await openAtlas(page);
-    await expect(page.getByLabel("Find a protein")).toBeEnabled();
-    await page.getByLabel("Find a protein").fill("TP53");
-    await startRecordingCameras(page);
-    await page.keyboard.press("Enter");
+    await page.clock.install();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const jumped = await camerasToTp53(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const animated = await camerasToTp53(page);
     await expect(page).toHaveURL(/focus=P04637/);
-    // Where it was, at least one position on the way, and where it ends.
-    expect((await recordedCameras(page)).length).toBeGreaterThanOrEqual(3);
+    expectSteady(animated);
+    expect(animated.at(-1)).toEqual(jumped.at(-1));
   });
 });
 
