@@ -274,6 +274,10 @@ test("a link carries the protein, the roles and the part of the map to another s
   await page.mouse.up();
   await expect.poll(() => inAddress(page, "region")).not.toBeNull();
   const { region } = await settled(canvas);
+  // A drag drawn slowly can pause on its way, and the address then names that place first.
+  await expect
+    .poll(() => inAddress(page, "region")?.split(",").slice(0, 2).map(Number))
+    .toEqual([expect.closeTo(region.x, 2), expect.closeTo(region.y, 2)]);
   const link = page.url();
 
   for (const [width, height] of [
