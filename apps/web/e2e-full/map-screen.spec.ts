@@ -105,7 +105,10 @@ for (const symbol of ["TP53", "EGFR", "BRCA1"])
     const before = (await cameraOf(canvas))[2];
     await page.getByRole("button", { name: "Compare shapes" }).click();
     await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before);
-    await expect(page.locator('[data-testid="focus-pin"][data-shape="true"]')).toBeVisible();
+    // Drawn in software on a busy computer, the first outlines can take half a minute.
+    await expect(page.locator('[data-testid="focus-pin"][data-shape="true"]')).toBeVisible({
+      timeout: 60_000,
+    });
     await settled(canvas);
     const inTheOpen: string[] = [];
     for (const name of await rows.locator(".closest-name").allTextContents()) {
