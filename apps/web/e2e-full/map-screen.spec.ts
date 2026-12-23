@@ -31,6 +31,8 @@ for (const [width, height] of SIZES)
 test("over the whole map, a click takes the protein that is ringed under the pointer", async ({
   page,
 }) => {
+  // Forty journeys there and back.
+  test.slow();
   await page.setViewportSize({ width: 1440, height: 900 });
   const canvas = await openAtlas(page);
   await expect(page.getByRole("combobox")).toBeEnabled({ timeout: 30_000 });
@@ -71,29 +73,25 @@ for (const [width, height] of [
   [1440, 900],
   [375, 812],
 ] as const)
-  test(`no name covers another, or the chosen dot, in crowded places at ${width} by ${height}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height });
-    for (const symbol of ["TP53", "UBAP2L", "ZNF267", "ZNF570", "SOD3", "CLCC1", "CACUL1"]) {
+  for (const symbol of ["TP53", "UBAP2L", "ZNF267", "ZNF570", "SOD3", "CLCC1", "CACUL1"])
+    test(`no name covers another, or the chosen dot, around ${symbol} at ${width} by ${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
       const row = full().proteins.findIndex((p) => p.gene_symbol === symbol);
       const canvas = await openAtlas(page, `/?focus=${full().proteins[row]?.accession}`);
       await expect(page.getByTestId("closest")).toBeAttached({ timeout: 30_000 });
       await expect(page.locator('.callout[data-shown="true"]').first()).toBeVisible();
       await settled(canvas);
       const { names, overlaps, shown } = await namesOnMap(page);
-      expect(names, symbol).toBeGreaterThan(3);
-      expect(overlaps, symbol).toEqual([]);
+      expect(names).toBeGreaterThan(3);
+      expect(overlaps).toEqual([]);
       const { x, y } = await placeOf(canvas, full(), row);
       const covering = shown.filter(
         ({ box }) => x > box.left && x < box.right && y > box.top && y < box.bottom,
       );
-      expect(
-        covering.map(({ text }) => text),
-        symbol,
-      ).toEqual([]);
-    }
-  });
+      expect(covering.map(({ text }) => text)).toEqual([]);
+    });
 
 test("the panel counts how many of p53's ten closest are among its nearest dots here", async ({
   page,

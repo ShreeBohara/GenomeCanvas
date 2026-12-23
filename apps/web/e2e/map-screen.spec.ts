@@ -160,6 +160,8 @@ test("a slow double click takes back the protein its first press chose", async (
 test("over the whole map, a click on a drawn protein's centre chooses that protein", async ({
   page,
 }) => {
+  // Many journeys there and back.
+  test.slow();
   const canvas = await openAtlas(page);
   await expect(bar(page)).toBeEnabled();
   await settled(canvas);
