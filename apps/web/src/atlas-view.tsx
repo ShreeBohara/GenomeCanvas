@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { loadAtlasRenderer } from "./atlas-renderer.js";
-import { placeCallouts } from "./callouts.js";
+import { type CalloutTarget, placeCallouts } from "./callouts.js";
 import { repeatPoints } from "./dev-switches.js";
 import { formatCount, shortName } from "./format.js";
 import { IconButton } from "./icon-button.js";
@@ -98,11 +98,15 @@ const SIGHT = 16;
 
 const motion = () => ({ reducedMotion: window.matchMedia(REDUCED_MOTION).matches });
 
-function outlineBoxes(atlas: Atlas): LabelArea[] {
+/** Half the room an outline takes, by its size as drawn. */
+const outlineReach = (size: number) => size / 2 + 2;
+
+function outlineBoxes(atlas: Atlas, but: ReadonlySet<number>): LabelArea[] {
   const boxes: LabelArea[] = [];
   for (const [row, size] of atlas.shapeRows()) {
+    if (but.has(row)) continue;
     const centre = atlas.project(row);
-    if (centre) boxes.push(around(centre.x, centre.y, size / 2 + 2));
+    if (centre) boxes.push(around(centre.x, centre.y, outlineReach(size)));
   }
   return boxes;
 }
@@ -293,8 +297,6 @@ export function AtlasView({
       reticle.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
 
-    // Nothing may stand on the chosen protein, on its closest or on a panel.
-    const reserved: LabelArea[] = [...covered, ...words, ...outlineBoxes(atlas)];
     const seen = (at: { x: number; y: number }) =>
       at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height && !inside(covered, at.x, at.y);
     const focus = atlas.project(focusedRef.current);
@@ -302,16 +304,22 @@ export function AtlasView({
 
     const layerOfCallouts = calloutLayerRef.current;
     const elements = Array.from(layerOfCallouts?.children ?? []) as HTMLElement[];
-    const targets =
+    const targets: CalloutTarget[] =
       focus === null || !focusSeen
         ? []
         : closestRef.current.flatMap((row, key) => {
             const at = atlas.project(row);
             const element = elements[key];
             if (at === null || element === undefined || !seen(at)) return [];
-            return [{ key, x: at.x, y: at.y, width: element.offsetWidth }];
+            const target = { key, x: at.x, y: at.y, width: element.offsetWidth };
+            const size = atlas.shapeRows().get(row) ?? 0;
+            return [size > 0 ? { ...target, outline: outlineReach(size) } : target];
           });
-    const dots = targets.map(({ x, y }) => around(x, y, 9));
+    const dots = targets.map(({ x, y, outline = 9 }) => around(x, y, outline));
+    // Nothing may stand on the chosen protein, on its closest or on a panel. The closest
+    // drawn as outlines are kept apart: the line to a name has to reach its own.
+    const named = new Set(targets.flatMap(({ key }) => closestRef.current[key] ?? []));
+    const reserved: LabelArea[] = [...covered, ...words, ...outlineBoxes(atlas, named)];
 
     // The chosen protein's own label first: the other names then keep clear of it.
     const pin = pinRef.current;

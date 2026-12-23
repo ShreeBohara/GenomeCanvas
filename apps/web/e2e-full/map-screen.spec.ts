@@ -93,6 +93,44 @@ for (const [width, height] of [
       expect(covering.map(({ text }) => text)).toEqual([]);
     });
 
+for (const symbol of ["TP53", "EGFR", "BRCA1"])
+  test(`every one of the closest in the open has its name beside ${symbol}'s shape`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const row = full().proteins.findIndex((p) => p.gene_symbol === symbol);
+    const canvas = await openAtlas(page, `/?focus=${full().proteins[row]?.accession}`);
+    const rows = page.getByTestId("closest").getByRole("listitem");
+    await expect(rows).toHaveCount(10, { timeout: 30_000 });
+    const before = (await cameraOf(canvas))[2];
+    await page.getByRole("button", { name: "Compare shapes" }).click();
+    await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before);
+    await expect(page.locator('[data-testid="focus-pin"][data-shape="true"]')).toBeVisible();
+    await settled(canvas);
+    const inTheOpen: string[] = [];
+    for (const name of await rows.locator(".closest-name").allTextContents()) {
+      const at = full().proteins.findIndex((p) => p.gene_symbol === name);
+      const { x, y } = await placeOf(canvas, full(), at);
+      const open = await page.evaluate(
+        ([px, py]) =>
+          [-90, 0, 90].every((dx) =>
+            document.elementFromPoint(px + dx, py)?.closest(".map-surface, .callout, .focus-pin"),
+          ),
+        [x, y] as const,
+      );
+      if (open) inTheOpen.push(name);
+    }
+    expect(inTheOpen.length).toBeGreaterThan(0);
+    const shown = page.locator('.callout[data-shown="true"]');
+    await expect
+      .poll(async () => {
+        const names = await shown.allTextContents();
+        return inTheOpen.filter((name) => !names.includes(name));
+      })
+      .toEqual([]);
+    expect((await namesOnMap(page)).overlaps).toEqual([]);
+  });
+
 test("the panel counts how many of p53's ten closest are among its nearest dots here", async ({
   page,
 }) => {

@@ -106,4 +106,32 @@ describe("placeCallouts", () => {
       expect(box.right).toBeLessThanOrEqual(phone.right);
     }
   });
+
+  describe("where proteins are drawn as outlines", () => {
+    const outlined = (key: number, x: number, y: number) => ({ ...at(key, x, y), outline: 34 });
+
+    it("names them, near and far, off every outline, with lines that end around their own", () => {
+      const shapes = [outlined(0, 590, 380), outlined(1, 400, 470), outlined(2, 900, 200)];
+      const callouts = placeCallouts(centre, shapes, area);
+      expect(callouts.map((c) => c.key).sort()).toEqual([0, 1, 2]);
+      for (const { key, box, line } of callouts) {
+        for (const { x, y } of shapes)
+          expect(overlap(box, { left: x - 34, right: x + 34, top: y - 34, bottom: y + 34 })).toBe(
+            false,
+          );
+        const [own, end] = [shapes[key], line.at(-1)];
+        const away = Math.hypot((end?.[0] ?? 0) - (own?.x ?? 0), (end?.[1] ?? 0) - (own?.y ?? 0));
+        expect(away).toBeCloseTo(34);
+      }
+    });
+
+    it("takes a line across another outline only for a name that has no other way", () => {
+      // Three on one another: whichever side it leaves by, the middle one's line meets a neighbour.
+      const pile = [outlined(0, 680, 400), outlined(1, 700, 400), outlined(2, 720, 400)];
+      const callouts = placeCallouts(centre, pile, area);
+      expect(callouts.map((c) => c.key).sort()).toEqual([0, 1, 2]);
+      expect(callouts.find((c) => c.key === 0)?.side).toBe("left");
+      expect(callouts.find((c) => c.key === 2)?.side).toBe("right");
+    });
+  });
 });
