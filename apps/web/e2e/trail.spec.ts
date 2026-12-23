@@ -389,7 +389,10 @@ test.describe("phone with dark theme and reduced motion", () => {
     await start.focus();
     await page.keyboard.press("Enter");
     await expectStep(page, "p53");
-    expect(await recordedCameras(page)).toHaveLength(2);
+    // The map may first make room for the sheet, at the same zoom. A flight to
+    // p53 would draw the zooms in between.
+    const zooms = (await recordedCameras(page)).map((camera) => camera.split(",")[2]);
+    expect(new Set(zooms).size).toBe(2);
     const pin = page.getByTestId("focus-pin");
     await expect(pin).toHaveText(p53.gene_symbol);
     await expect(pin).toBeInViewport({ ratio: 0.9 });
