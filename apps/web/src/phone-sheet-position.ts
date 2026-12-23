@@ -6,13 +6,30 @@ export type SheetPosition = "peek" | "half" | "full";
 
 export const SHEET_POSITIONS: readonly SheetPosition[] = ["peek", "half", "full"];
 
-/** The peek shows the handle and the sheet's title. */
-const PEEK_PX = 92;
+/** The peek shows the sheet's title over its handle, and keeps the map 80% of a 360 × 640 phone. */
+const PEEK_PX = 80;
+/** A taller phone can spare a second line for a long name and still keep its map 80%. */
+const TALL_PEEK_PX = 98;
+export const TALL_PHONE = 740;
 /** Full height leaves the command bar and its gutters in sight above the sheet. */
 const FULL_INSET_PX = 72;
 
-export function sheetHeight(position: SheetPosition, container: number): number {
-  const peek = Math.min(PEEK_PX, container);
+/** How high the peek stands for what the sheet has at its top. */
+export function peekFor(head: number, container: number): number {
+  return container < TALL_PHONE ? PEEK_PX : Math.min(TALL_PEEK_PX, Math.max(PEEK_PX, head));
+}
+
+/** The same, for a sheet on screen. */
+export function peekHeight(sheet: HTMLElement | null, container: number): number {
+  return peekFor(sheet?.querySelector<HTMLElement>(".sheet-head")?.offsetHeight ?? 0, container);
+}
+
+export function sheetHeight(
+  position: SheetPosition,
+  container: number,
+  resting: number = PEEK_PX,
+): number {
+  const peek = Math.min(resting, container);
   const full = Math.max(peek, container - FULL_INSET_PX);
   const half = Math.min(full, Math.max(peek, Math.round(container / 2)));
   if (position === "peek") return peek;

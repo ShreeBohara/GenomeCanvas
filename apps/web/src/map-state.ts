@@ -14,6 +14,8 @@ export interface MapState {
   readonly moving: boolean;
   readonly hasContext: boolean;
   readonly roleStrengths: readonly number[];
+  /** How strongly the dots are drawn that stand outside a chosen protein's company. */
+  readonly restStrength: number;
 }
 
 export interface MapCanvas extends HTMLCanvasElement {
@@ -39,6 +41,7 @@ export function exposeMapState(canvas: HTMLCanvasElement, atlas: Atlas): () => v
       moving: atlas.moving(),
       hasContext: atlas.hasContext(),
       roleStrengths: Array.from(atlas.roleStrengths()),
+      restStrength: atlas.restStrength(),
     };
   };
   Object.defineProperty(canvas, "mapState", { configurable: true, value: read });

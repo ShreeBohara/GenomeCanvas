@@ -132,6 +132,11 @@ async function loseAndRestoreContext(canvas: Locator) {
 }
 
 test.describe("programmatic moves", () => {
+  // The map fills the window, and drawing all of the usual one in software can
+  // leave a short move with no frame in between. This one has about as many
+  // pixels as the map had when these tests were written.
+  test.use({ viewport: { width: 800, height: 600 } });
+
   const moves: [string, (page: Page) => Promise<void>][] = [
     ["the zoom-in button", (page) => page.getByRole("button", { name: "Zoom in" }).click()],
     ["the zoom-out button", (page) => page.getByRole("button", { name: "Zoom out" }).click()],

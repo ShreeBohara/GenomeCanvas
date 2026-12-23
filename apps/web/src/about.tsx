@@ -1,9 +1,7 @@
 import type { AtlasMap } from "@genomecanvas/query";
-import { classToken } from "@genomecanvas/ui";
-import { useMemo } from "react";
 import { formatCount, formatShare } from "./format.js";
 
-/** What the map is, in one line that never leaves the screen. Every number is the release's. */
+/** What the map is, in one line. Every number is the release's. */
 export function WhatThisIs({ map }: { map: AtlasMap }) {
   const { placedCount, rowCount } = map.manifest;
   return (
@@ -49,40 +47,13 @@ export function Trust({ map }: { map: AtlasMap }) {
   );
 }
 
-/** The colour classes with the number of placed proteins in each, counted from the points. */
-export function Legend({ map }: { map: AtlasMap }) {
-  const { categories } = map.manifest;
-  const counts = useMemo(() => {
-    const out = new Array<number>(categories.length).fill(0);
-    const { x, category } = map.points;
-    for (let i = 0; i < category.length; i++) {
-      if (!Number.isNaN(x[i])) out[category[i] as number] = (out[category[i] as number] ?? 0) + 1;
-    }
-    return out;
-  }, [map, categories.length]);
+/** What the colours stand for, and who decided. */
+export function RolesNote() {
   return (
-    <section aria-labelledby="legend-title" className="roles-section">
-      <h2 id="legend-title" className="rail-title">
-        Protein roles
-      </h2>
-      <p className="rail-description">
-        Colour groups mapped proteins by broad role. GenomeCanvas assigns roles from UniProt’s
-        curated keywords. These groupings await biological review.
-      </p>
-      <ul className="roles-list" data-testid="legend">
-        {categories.map((c, i) => (
-          <li key={c.id} className="role-row">
-            <span
-              aria-hidden="true"
-              className="role-dot"
-              style={{ background: `var(${classToken(c.id)})` }}
-            />
-            <span className="grow">{c.label}</span>
-            <span className="font-mono tabular-nums text-muted">{formatCount(counts[i] ?? 0)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <p>
+      Colour groups proteins by broad role. GenomeCanvas assigns roles from UniProt’s curated
+      keywords. These groupings await biological review.
+    </p>
   );
 }
 

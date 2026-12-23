@@ -1,6 +1,6 @@
 // The focus command: one path for a search result, a click, a key and a link.
 import { expect, test } from "@playwright/test";
-import { cameraOf, openAtlas, recordedCameras, startRecordingCameras } from "./helpers.js";
+import { cameraOf, openAtlas, settled, recordedCameras, startRecordingCameras } from "./helpers.js";
 import { isPlacedRow, loneliestRow, readBuiltRelease, rowOf } from "./release.js";
 
 const release = readBuiltRelease();
@@ -22,11 +22,12 @@ test("finds TP53 from the keyboard: focused, in the address, restored on reload,
 
   await expect(page).toHaveURL(new RegExp(`[?&]focus=${TP53}`));
   const focused = page.getByTestId("focused");
-  await expect(focused.getByRole("heading")).toHaveText("TP53");
-  await expect(focused.getByRole("heading")).toBeFocused();
+  await expect(focused.getByRole("heading", { level: 2 })).toHaveText("TP53");
+  await expect(focused.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(page.getByTestId("focus-pin")).toBeVisible();
   await expect(page.getByTestId("focus-pin")).toHaveText("TP53");
-  await expect(focused.getByRole("link", { name: TP53 })).toHaveAttribute(
+  await focused.getByText("Where this comes from").click();
+  await expect(focused.getByRole("link", { name: TP53, exact: true })).toHaveAttribute(
     "href",
     `https://www.uniprot.org/uniprotkb/${TP53}/entry`,
   );
@@ -37,7 +38,7 @@ test("finds TP53 from the keyboard: focused, in the address, restored on reload,
   await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before[2]);
 
   await page.reload();
-  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+  await expect(page.getByTestId("focused").getByRole("heading", { level: 2 })).toHaveText("TP53");
 
   await page.goBack();
   await expect(page).not.toHaveURL(/focus=/);
@@ -49,6 +50,11 @@ test("finds titin: it is not on the map, the release says why, and the camera st
 }) => {
   const canvas = await openAtlas(page);
   await expect(page.getByLabel("Find a protein")).toBeEnabled();
+  // Somewhere on the map, as a reader looking around would be.
+  const whole = await cameraOf(canvas);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(() => cameraOf(canvas)).not.toEqual(whole);
+  await settled(canvas);
   const before = await cameraOf(canvas);
   await page.getByLabel("Find a protein").fill(TITIN);
   await page.keyboard.press("Enter");

@@ -143,14 +143,26 @@ export interface Atlas {
   /** How strongly each role is drawn now: 1 in full, 0 not at all. */
   roleStrengths(): Float32Array;
   /**
+   * Ring up to ten rows and draw every other dot at half strength, or draw
+   * them all alike with null. The highlighted point keeps its full strength
+   * too, and a role drawn fainter than half stays fainter. Shapes are left as
+   * they are, because a reader compares them with one another.
+   */
+  setCompany(rows: readonly number[] | null, options: MoveOptions): void;
+  /** How strongly the dots outside the company are drawn now: 1 without one. */
+  restStrength(): number;
+  /**
    * Size in CSS pixels, and the device pixel ratio. The drawing buffer's ratio
    * is capped: see MAX_PIXEL_RATIO and AtlasOptions.maxPixelRatio.
    */
   resize(width: number, height: number, pixelRatio: number): void;
   /** The pixel ratio the drawing buffer uses, after the cap. */
   pixelRatio(): number;
-  /** Parts of the canvas covered by panels: fitting and focusing aim at the rest. */
-  setInsets(insets: Insets): void;
+  /**
+   * Parts of the canvas covered by panels: fitting and focusing aim at the rest.
+   * While the whole map is shown it is fitted again, animated when options are given.
+   */
+  setInsets(insets: Insets, options?: MoveOptions): void;
   insets(): Insets;
 
   /** Where a mouse or pen is over the map, in CSS pixels; the engine finds the protein there. */
@@ -185,6 +197,8 @@ export interface Atlas {
   region(): Region;
   /** Show every point; animated when options are given, at once otherwise. */
   fit(options?: MoveOptions): void;
+  /** Whether the map was last asked to show every point, and nothing has moved it since. */
+  showsAll(): boolean;
   /**
    * Zoom by `factor`, animated, keeping a map point where it is on screen: by
    * default the one at the centre of the uncovered area. It starts from
@@ -234,11 +248,17 @@ export const MAX_PIXEL_RATIO = 2;
 
 const MAX_PALETTE = 16;
 const PICK_RADIUS = 15;
+// The whole map's margin: 48 px on a large screen, less on a phone, where it costs the map more.
 const FIT_PADDING = 48;
+const FIT_PADDING_SHARE = 0.045;
 // Close enough to a focused protein to see its neighbourhood, from the whole-map zoom.
 const FOCUS_ZOOM_FACTOR = 6;
 // The highlighted point and the one under the pointer are drawn this large, in CSS pixels.
 const MARKED_RADIUS = 9;
+// The company of the highlighted point: ringed too, but smaller than it.
+const COMPANY_RADIUS = 7;
+const COMPANY_LIMIT = 10;
+const REST_STRENGTH = 0.5;
 
 const VERTEX_SHADER = /* glsl */ `
 precision highp float;
@@ -257,10 +277,12 @@ uniform int uHighlight;
 uniform int uHover;
 uniform vec3 uPalette[${MAX_PALETTE}];
 uniform float uStrength[${MAX_PALETTE}];
+uniform int uCompany[${COMPANY_LIMIT}];
+uniform float uRest;
 
 out vec2 vCorner;
 flat out vec3 vColour;
-flat out int vMarked;
+flat out float vRing;
 flat out float vRadius;
 flat out float vStrength;
 
@@ -268,13 +290,15 @@ void main() {
   bool highlighted = gl_InstanceID == uHighlight;
   bool hovered = gl_InstanceID == uHover;
   bool marked = highlighted || hovered;
+  bool company = false;
+  for (int i = 0; i < ${COMPANY_LIMIT}; i++) company = company || uCompany[i] == gl_InstanceID;
   int category = int(aCategory);
-  float strength = marked ? 1.0 : uStrength[category];
+  float strength = marked || company ? 1.0 : min(uStrength[category], uRest);
   vCorner = position.xy;
   vColour = uPalette[category];
-  vMarked = marked ? 1 : 0;
+  vRing = marked ? 2.5 : company ? 1.5 : 0.0;
   vStrength = strength;
-  float radius = marked ? ${MARKED_RADIUS.toFixed(1)} : uRadius;
+  float radius = marked ? ${MARKED_RADIUS.toFixed(1)} : company ? ${COMPANY_RADIUS.toFixed(1)} : uRadius;
   vRadius = radius;
   if (strength <= 0.0) {
     // A hidden role: every corner outside the clip volume, so nothing is drawn.
@@ -284,7 +308,7 @@ void main() {
   vec2 fromCentre = (vec2(aX, aY) - uCenter) * uZoom + position.xy * radius;
   // Marked points sit nearest the viewer, the hovered one nearest of all, so
   // they are drawn over their neighbours; faint points sit behind full ones.
-  float depth = hovered ? -0.6 : highlighted ? -0.5 : strength < 1.0 ? 0.3 : 0.0;
+  float depth = hovered ? -0.6 : highlighted ? -0.5 : company ? -0.3 : strength < 1.0 ? 0.3 : 0.0;
   gl_Position = vec4(fromCentre / (uViewport * 0.5), depth, 1.0);
 }
 `;
@@ -295,7 +319,7 @@ precision highp int;
 
 in vec2 vCorner;
 flat in vec3 vColour;
-flat in int vMarked;
+flat in float vRing;
 flat in float vRadius;
 flat in float vStrength;
 
@@ -309,10 +333,10 @@ void main() {
   float feather = clamp(fwidth(d), 0.001, vRadius * 0.5);
   if (d >= vRadius) discard;
   float alpha = 1.0 - smoothstep(vRadius - feather, vRadius, d);
-  bool marked = vMarked == 1;
+  bool marked = vRing > 0.0;
   // Reserve the smallest silhouettes for the category colour and retain a high-contrast focus ring.
   float rimStrength = marked ? 1.0 : smoothstep(2.0, 4.0, vRadius);
-  float rimStart = vRadius - (marked ? 2.5 : 1.0);
+  float rimStart = vRadius - (marked ? vRing : 1.0);
   float rimMix = rimStrength * smoothstep(rimStart - feather * 0.5, rimStart + feather * 0.5, d);
   vec3 rim = marked ? uRing : uOutline;
   outColour = vec4(mix(vColour, rim, rimMix), alpha * vStrength);
@@ -364,6 +388,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
 
   const palette = new Float32Array(MAX_PALETTE * 3);
   const strengths = new Float32Array(MAX_PALETTE).fill(1);
+  const companyInstances = new Int32Array(COMPANY_LIMIT).fill(-1);
   const uniforms = {
     uCenter: { value: [0, 0] },
     uZoom: { value: 1 },
@@ -373,6 +398,8 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     uHover: { value: -1 },
     uPalette: { value: palette },
     uStrength: { value: strengths },
+    uCompany: { value: companyInstances },
+    uRest: { value: 1 },
     uOutline: { value: [0, 0, 0] },
     uRing: { value: [1, 1, 1] },
   };
@@ -430,9 +457,15 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   let camera: Camera = { cx: 0, cy: 0, zoom: 1 };
   let limits: ZoomLimits = { min: 1e-6, max: 1e6 };
   let journey: Flight | null = null;
-  let fade: { from: Float32Array; to: Float32Array; progress: (now: number) => number } | null =
-    null;
+  let company: readonly number[] = [];
+  let fade: {
+    from: Float32Array;
+    to: Float32Array;
+    rest: readonly [from: number, to: number];
+    progress: (now: number) => number;
+  } | null = null;
   let targetStrengths: Float32Array = strengths.slice();
+  let targetRest = 1;
   let frames = 0;
   let hostCalls = 0;
   let restorations = 0;
@@ -522,6 +555,8 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     if (fade !== null) {
       const t = fade.progress(now);
       blendStrengths(fade.from, fade.to, t, strengths);
+      const [from, to] = fade.rest;
+      uniforms.uRest.value = t >= 1 ? to : from + (to - from) * Math.max(0, t);
       hoverStale = true;
       dirty = true;
       if (t >= 1) fade = null;
@@ -602,6 +637,31 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
     geometry.instanceCount = next;
     uniforms.uHighlight.value = pointInstance[highlight] ?? -1;
     uniforms.uHover.value = pointInstance[hovered] ?? -1;
+    writeCompany();
+  }
+
+  function writeCompany(): void {
+    companyInstances.fill(-1);
+    companyInstances.set(company.map((row) => pointInstance[row] ?? -1));
+  }
+
+  /** Bring the strengths to their targets, over time unless motion is reduced. */
+  function fadeStrengths(move: MoveOptions): void {
+    const duration = move.durationMs ?? FADE_MS;
+    if (move.reducedMotion || duration <= 0) {
+      fade = null;
+      strengths.set(targetStrengths);
+      uniforms.uRest.value = targetRest;
+      hoverStale = true;
+    } else {
+      fade = {
+        from: strengths.slice(),
+        to: targetStrengths,
+        rest: [uniforms.uRest.value, targetRest],
+        progress: timeline(duration),
+      };
+    }
+    requestFrame();
   }
 
   function stopJourney(): void {
@@ -630,7 +690,9 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
   }
 
   function updateLimits(): void {
-    fitted = bounds ? fitBoundsInside(bounds, viewport, FIT_PADDING, insets) : camera;
+    const shorter = Math.min(viewport.width, viewport.height);
+    const padding = Math.min(FIT_PADDING, shorter * FIT_PADDING_SHARE);
+    fitted = bounds ? fitBoundsInside(bounds, viewport, padding, insets) : camera;
     limits = { min: fitted.zoom / 8, max: Math.max(fitted.zoom * 64, 1024) };
   }
 
@@ -640,6 +702,17 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
 
   function strengthOf(instance: number): number {
     return strengths[placed.category[instance] as number] ?? 1;
+  }
+
+  /** The dots drawn larger than the rest, the topmost first. */
+  function raisedDots(): { instance: number; radius: number }[] {
+    const discs = (rows: readonly number[], radius: number) =>
+      rows.flatMap((row) => {
+        const instance = shapeRows.has(row) ? -1 : instanceOf(row);
+        return instance < 0 ? [] : [{ instance, radius }];
+      });
+    const ringed = discs(company, COMPANY_RADIUS).sort((a, b) => b.instance - a.instance);
+    return [...discs([highlight], MARKED_RADIUS), ...ringed];
   }
 
   const onContextLost = () => {
@@ -667,6 +740,10 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       traces.set([], points);
       highlight = -1;
       hovered = -1;
+      company = [];
+      companyInstances.fill(-1);
+      targetRest = 1;
+      uniforms.uRest.value = 1;
       traces.highlight.value = -1;
       traces.hover.value = -1;
       geometry.dispose();
@@ -740,18 +817,26 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       const target = roleStrengths(filter, MAX_PALETTE);
       if (target.every((s, i) => s === targetStrengths[i])) return;
       targetStrengths = target;
-      const duration = move.durationMs ?? FADE_MS;
-      if (move.reducedMotion || duration <= 0) {
-        fade = null;
-        strengths.set(target);
-        hoverStale = true;
+      fadeStrengths(move);
+    },
+    roleStrengths: () => strengths.slice(),
+    setCompany(rows, move) {
+      const next = rows ?? [];
+      if (next.length > COMPANY_LIMIT) throw new Error(`at most ${COMPANY_LIMIT} rows in company`);
+      const rest = rows === null ? 1 : REST_STRENGTH;
+      const same = next.length === company.length && next.every((row, i) => row === company[i]);
+      if (same && rest === targetRest) return;
+      company = next;
+      writeCompany();
+      hoverStale = true;
+      if (rest === targetRest) {
         requestFrame();
         return;
       }
-      fade = { from: strengths.slice(), to: target, progress: timeline(duration) };
-      requestFrame();
+      targetRest = rest;
+      fadeStrengths(move);
     },
-    roleStrengths: () => strengths.slice(),
+    restStrength: () => uniforms.uRest.value,
     resize(width, height, pixelRatio) {
       const next = { width: Math.max(1, width), height: Math.max(1, height) };
       const capped = Math.min(pixelRatio, maxRatio);
@@ -767,7 +852,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       else atlas.fit();
     },
     pixelRatio: () => ratio,
-    setInsets(next) {
+    setInsets(next, move) {
       if (
         next.left === insets.left &&
         next.top === insets.top &&
@@ -779,7 +864,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
       updateLimits();
       viewVersion += 1;
       if (moved) requestFrame();
-      else atlas.fit();
+      else atlas.fit(move);
     },
     insets: () => insets,
     setPointer(sx, sy) {
@@ -814,15 +899,14 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         }
       }
       if (best >= 0) return best;
-      const raised = shapeRows.has(highlight) ? -1 : instanceOf(highlight);
       const instance = pickDrawnPoint(
         {
           index: pointIndex(),
           camera,
           viewport,
           radius: pointRadius(bounds, placed.x.length, camera.zoom),
-          raised: raised < 0 ? null : { instance: raised, radius: MARKED_RADIUS },
-          strength: strengthOf,
+          raised: raisedDots(),
+          strength: (i) => Math.min(strengthOf(i), uniforms.uRest.value),
           hasDisc: (i) => !shapeRows.has(placed.rowOfInstance[i] as number),
         },
         sx,
@@ -900,6 +984,7 @@ export function createAtlas(canvas: HTMLCanvasElement, options: AtlasOptions = {
         requestFrame();
       }
     },
+    showsAll: () => !moved,
     zoomAround(factor, move) {
       moved = true;
       const base = move.from ?? destination();

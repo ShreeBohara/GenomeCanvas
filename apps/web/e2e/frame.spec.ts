@@ -1,6 +1,6 @@
 // The frame every screen sits in: landmarks, the skip link, the theme and the type.
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { axeViolations, instancesDrawn, openAtlas } from "./helpers.js";
+import { axeViolations, openAtlas } from "./helpers.js";
 
 const MARK = "GenomeCanvas, the human proteome map";
 const DARK_BACKGROUND = "rgb(14, 17, 19)";
@@ -37,6 +37,27 @@ async function isDrawn(page: Page, box: Locator) {
   await paint("");
   await cdp.detach();
   return drawn !== blank;
+}
+
+/** The colour most of the map's coloured dots are drawn in. */
+async function commonestColour(page: Page, canvas: Locator) {
+  const png = (await canvas.screenshot()).toString("base64");
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    if (context === null) throw new Error("no 2d context");
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    const seen = new Map<string, number>();
+    for (let i = 0; i < data.length; i += 4) {
+      const rgb = [data[i], data[i + 1], data[i + 2]] as [number, number, number];
+      if (Math.max(...rgb) - Math.min(...rgb) > 80)
+        seen.set(rgb.join(), (seen.get(rgb.join()) ?? 0) + 1);
+    }
+    return [...seen].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }, png);
 }
 
 async function backgroundOf(page: Page) {
@@ -110,17 +131,18 @@ test.describe("the theme", () => {
     const theme = page.getByRole("button", { name: "Dark theme" });
     await expect(theme).toHaveAttribute("aria-pressed", "false");
 
-    // From the top of the page: the skip link, the mark, the search, the theme.
-    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+    // From the top of the page: the skip link, the mark, the search, about the map, the theme.
+    for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
     await expect(theme).toBeFocused();
     await canvas.evaluate((element) => element.setAttribute("data-before-theme", ""));
+    const lightDots = await commonestColour(page, canvas);
     await page.keyboard.press("Enter");
     await expect(theme).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await backgroundOf(page)).toBe(DARK_BACKGROUND);
-    // The map reads its colours when it is drawn, so it is drawn again.
-    await expect(page.locator("canvas[data-before-theme]")).toHaveCount(0);
-    await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBeGreaterThan(0);
+    // The map keeps its place on the page and its view, and takes the theme's colours.
+    await expect(page.locator("canvas[data-before-theme]")).toHaveCount(1);
+    await expect.poll(() => commonestColour(page, canvas)).not.toBe(lightDots);
 
     // The choice outlasts a reload and applies before the app's script runs.
     await page.route("**/assets/index-*.js", (route) => route.abort());

@@ -2,7 +2,14 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { cameraOf, instancesDrawn, openAtlas, startedState } from "../e2e/helpers.js";
+import {
+  cameraOf,
+  instancesDrawn,
+  openAbout,
+  openAtlas,
+  settled,
+  startedState,
+} from "../e2e/helpers.js";
 import { expectPhoneMapFit } from "../e2e/phone-map-fit.js";
 import {
   type BuiltRelease,
@@ -58,7 +65,7 @@ test("finds TP53 and focuses it through the address", async ({ page }) => {
   await expect(page.getByRole("option").first()).toContainText("TP53");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/focus=P04637/);
-  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+  await expect(page.getByTestId("focused").getByRole("heading", { level: 2 })).toHaveText("TP53");
   await page.goBack();
   await expect(page.getByTestId("focused")).toHaveCount(0);
 });
@@ -106,11 +113,11 @@ test("opens p53 from the keyboard even when an inducible protein also matches", 
   await expect(search).toBeEnabled({ timeout: 30_000 });
 
   await search.fill("p53");
-  const results = page.getByRole("listbox", { name: "Matching proteins" });
-  await expect(results.getByRole("option")).toHaveCount(8);
+  const results = page.getByRole("listbox", { name: "Search results" });
+  await expect(results.getByRole("group", { name: "Proteins" }).getByRole("option")).toHaveCount(8);
   await search.press("Enter");
   await expect(page).toHaveURL(/[?&]focus=P04637/);
-  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText("TP53");
+  await expect(page.getByTestId("focused").getByRole("heading", { level: 2 })).toHaveText("TP53");
 
   for (const [query, accession] of [
     ["TP53", "P04637"],
@@ -128,10 +135,19 @@ test("opens p53 from the keyboard even when an inducible protein also matches", 
 
 test("says titin is not on the map, with the release's reason", async ({ page }) => {
   const canvas = await openAtlas(page, "/?focus=Q8WZ42");
-  const before = await cameraOf(canvas);
   const reason = full().unplaced.find((u) => u.accession === "Q8WZ42")?.reason ?? "";
   await expect(page.getByTestId("not-on-map")).toContainText(reason, { timeout: 30_000 });
-  expect(await cameraOf(canvas)).toEqual(before);
+  await expect(page.getByTestId("focus-pin")).toBeHidden();
+  // With no place to go to, the map keeps showing every protein that has one.
+  const { region } = await settled(canvas);
+  for (const [axis, middle, size] of [
+    [full().x, region.x, region.width],
+    [full().y, region.y, region.height],
+  ] as const) {
+    const placed = axis.filter((value) => Number.isFinite(value));
+    expect(Math.min(...placed)).toBeGreaterThanOrEqual(middle - size / 2);
+    expect(Math.max(...placed)).toBeLessThanOrEqual(middle + size / 2);
+  }
 });
 
 test("offers the same gene's placed protein as a way to go to it", async ({ page }) => {
@@ -151,6 +167,7 @@ test("shows a q-value stored as 0 as below 1e-300, never as 0", async ({ page })
   expect(full().groups.some((g) => g.terms.some((t) => t.q_value === 0))).toBe(true);
   await openAtlas(page);
   await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 30_000 });
+  await openAbout(page);
   await page.getByText(/^([\d,]+) protein groups$/).click();
   const table = page.getByTestId("groups");
   await expect(table).toContainText("q below 1e-300");

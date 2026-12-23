@@ -165,7 +165,9 @@ test("follows release evidence, restores an exact step across contexts and navig
   await search.press("Enter");
   await expect(trail).toHaveCount(0);
   expect(new URL(page.url()).search).toBe(`?focus=${p53.accession}`);
-  await expect(page.getByTestId("focused").getByRole("heading")).toHaveText(p53.gene_symbol);
+  await expect(page.getByTestId("focused").getByRole("heading", { level: 2 })).toHaveText(
+    p53.gene_symbol,
+  );
   await page.goBack();
   await expectStep(page, "p53");
 });
@@ -367,7 +369,8 @@ test.describe("phone with dark theme and reduced motion", () => {
 
     const overview = await cameraOf(canvas);
     const map = page.getByRole("application", { name: /^Map of/ });
-    await page.getByRole("button", { name: "Zoom in" }).click();
+    // The zoom buttons give their room to the map here; fingers and keys zoom it.
+    await map.press("+");
     await expect.poll(() => cameraOf(canvas)).not.toEqual(overview);
     await map.press("0");
     await expect.poll(() => cameraOf(canvas)).toEqual(overview);
@@ -386,7 +389,10 @@ test.describe("phone with dark theme and reduced motion", () => {
     await start.focus();
     await page.keyboard.press("Enter");
     await expectStep(page, "p53");
-    expect(await recordedCameras(page)).toHaveLength(2);
+    // The map may first make room for the sheet, at the same zoom. A flight to
+    // p53 would draw the zooms in between.
+    const zooms = (await recordedCameras(page)).map((camera) => camera.split(",")[2]);
+    expect(new Set(zooms).size).toBe(2);
     const pin = page.getByTestId("focus-pin");
     await expect(pin).toHaveText(p53.gene_symbol);
     await expect(pin).toBeInViewport({ ratio: 0.9 });

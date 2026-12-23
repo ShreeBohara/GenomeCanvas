@@ -74,3 +74,29 @@ export function BackIcon() {
     </Icon>
   );
 }
+
+export function PlusIcon() {
+  return (
+    <Icon>
+      <path d="M8 3v10M3 8h10" />
+    </Icon>
+  );
+}
+
+export function MinusIcon() {
+  return (
+    <Icon>
+      <path d="M3 8h10" />
+    </Icon>
+  );
+}
+
+/** The whole map: four corners around a point. */
+export function WholeMapIcon() {
+  return (
+    <Icon>
+      <path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" />
+      <circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}

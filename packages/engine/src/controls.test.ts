@@ -150,16 +150,21 @@ describe("the map's controls", () => {
     const page = surface();
     const map = recorder();
     const chosen: number[] = [];
+    const takeBack = vi.fn();
     attachControls(page.element, map.atlas, {
       reducedMotion: () => false,
       onSelect: (row) => chosen.push(row),
+      onZoomInstead: takeBack,
     });
     const before = map.atlas.camera();
     page.click(200, 100);
+    expect(takeBack).not.toHaveBeenCalled();
     // The first click's choice set the camera moving toward a protein.
     map.moveCamera({ cx: 9, cy: 9, zoom: 9 });
     page.click(202, 101);
     expect(chosen).toEqual([42]);
+    // The host is told, so that a double click chooses nothing.
+    expect(takeBack).toHaveBeenCalledOnce();
     const [[factor, options]] = map.named("zoomAround") as [
       [number, MoveOptions & { about: WorldPoint; from: Camera }],
     ];
@@ -217,6 +222,22 @@ describe("the map's controls", () => {
     expect(jumped.reducedMotion).toBe(true);
     expect(map.named("zoomAround")[0]?.[1]).toEqual({ reducedMotion: true, durationMs: STEP_MS });
     expect(map.named("fit")).toEqual([[{ reducedMotion: true }]]);
+  });
+
+  it("zooms from the keyboard about the place it is given, and otherwise about the middle", () => {
+    const page = surface();
+    const map = recorder();
+    let about: WorldPoint | undefined = { x: 3, y: 4 };
+    attachControls(page.element, map.atlas, {
+      reducedMotion: () => true,
+      zoomAbout: () => about,
+    });
+    page.send("keydown", { key: "+", preventDefault() {} });
+    about = undefined;
+    page.send("keydown", { key: "+", preventDefault() {} });
+    const [[, held], [, middle]] = map.named("zoomAround") as [[number, object], [number, object]];
+    expect(held).toMatchObject({ about: { x: 3, y: 4 } });
+    expect(middle).not.toHaveProperty("about");
   });
 
   it("tells the engine where a mouse is, but not a finger, and when it leaves", () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cameraOf, openAtlas, startedState } from "./helpers.js";
+import { cameraOf, openAtlas, settled, startedState } from "./helpers.js";
 import { readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
@@ -16,8 +16,10 @@ test("only verified visible ranges replace dots and share a bounded geometry dra
     await gate;
     await route.continue();
   });
-  const requests: string[] = [];
-  page.on("request", (r) => requests.push(r.url()));
+  const whole: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/backbones.") && r.headers().range === undefined) whole.push(r.url());
+  });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const canvas = await openAtlas(page, "/?focus=P04637");
   const counters = async () => (await startedState(canvas)).counters;
@@ -38,7 +40,8 @@ test("only verified visible ranges replace dots and share a bounded geometry dra
   expect(counts.drawCalls).toBeLessThanOrEqual(2);
   expect(counts.bufferBytes).toBeLessThanOrEqual(9 * release.placedCount + 21 * 128 * 63 + 120);
   expect(ranges.every((s) => /^bytes=\d+-\d+$/.test(s))).toBe(true);
-  expect(requests.some((url) => url.includes("/backbones."))).toBe(false);
+  // The panel draws p53's own backbone from its range; the file itself is never fetched whole.
+  expect(whole).toEqual([]);
 });
 test("a damaged tile leaves points available and explains the lost shapes", async ({ page }) => {
   await page.route("**/shape-pack.*.bin", (route) =>
@@ -79,12 +82,13 @@ test("p53 can be picked on its outline beyond the dot's hit radius", async ({ pa
   if (!box) throw Error("No map on screen");
   const x = box.x + box.width / 2 + ((release.x[row] as number) - cx) * z;
   const y = box.y + box.height / 2 - ((release.y[row] as number) - cy) * z;
-  const label = page.getByTestId("protein-label");
   let found = false;
   for (let i = 0; i < 32 && !found; i++) {
     const angle = (i * Math.PI) / 16;
     await page.mouse.move(x + Math.cos(angle) * 33, y + Math.sin(angle) * 33);
-    found = (await label.isVisible()) && ((await label.textContent()) ?? "").includes("TP53");
+    // The card stays away, because the chosen protein already has its name beside it.
+    await expect(page.getByTestId("protein-label")).toBeHidden();
+    found = (await startedState(canvas)).hovered === row;
   }
   expect(found).toBe(true);
 });
@@ -109,6 +113,8 @@ test("a zoom out during a range request cannot restore stale outlines", async ({
   await expect
     .poll(async () => (await startedState(canvas)).counters.points)
     .toBe(release.placedCount);
+  // On its way out the map may still show the outlines it passes; at rest it shows none.
+  await settled(canvas);
   expect((await startedState(canvas)).counters.shapes).toBe(0);
   await expect(page.getByText(/could not be loaded or checked/)).toHaveCount(0);
 });

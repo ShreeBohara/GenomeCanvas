@@ -14,13 +14,23 @@ interface FrameProps {
   readonly skipLabel: string;
   /** The search, or what stands in its place while it cannot search. */
   readonly search?: ReactNode;
+  /** Controls beside the theme's, such as the one that says what the map is. */
+  readonly tools?: ReactNode;
   /** On pages other than the map, the way back to it. */
   readonly back?: ReactNode;
   readonly mainClassName?: string;
   readonly children: ReactNode;
 }
 
-export function Frame({ variant, skipLabel, search, back, mainClassName, children }: FrameProps) {
+export function Frame({
+  variant,
+  skipLabel,
+  search,
+  tools,
+  back,
+  mainClassName,
+  children,
+}: FrameProps) {
   const main = useRef<HTMLElement>(null);
   return (
     <div className={`frame frame-${variant}`}>
@@ -38,7 +48,7 @@ export function Frame({ variant, skipLabel, search, back, mainClassName, childre
         {skipLabel}
       </a>
       <header className="frame-bar">
-        <div className="frame-bar-inner">
+        <div className="frame-bar-inner" data-cover={variant === "map" ? "bar" : undefined}>
           <nav className="frame-nav" aria-label="GenomeCanvas">
             <Link to="/" className="frame-mark" aria-label="GenomeCanvas, the human proteome map">
               <MarkIcon />
@@ -49,6 +59,7 @@ export function Frame({ variant, skipLabel, search, back, mainClassName, childre
             {back}
           </nav>
           {search ? <div className="frame-search">{search}</div> : null}
+          {tools}
           <ThemeButton />
         </div>
       </header>
