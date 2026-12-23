@@ -20,6 +20,11 @@ const role = (page: Page, name: string) =>
 const placeOf = (canvas: Locator, row: number) => placeIn(canvas, release, row);
 const inAddress = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
 
+const placeAndZoom = async (canvas: Locator, row: number) => ({
+  ...(await placeOf(canvas, row)),
+  zoom: (await cameraOf(canvas))[2],
+});
+
 /** A place on the map with nothing under it. */
 async function emptyPlace(page: Page, canvas: Locator) {
   for (const [fx, fy] of [
@@ -59,6 +64,29 @@ test.describe("the map keeps four fifths of the window", () => {
         await expect.poll(() => mapShare(page)).toBeGreaterThanOrEqual(0.8);
       });
     }
+  }
+});
+
+test.describe("zooming in on a chosen protein", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const row = release.proteins.findIndex((p) => p.accession === P53);
+  for (const [how, zoomIn] of [
+    ["the button", (page: Page) => page.getByRole("button", { name: "Zoom in" }).click()],
+    ["the plus key", (page: Page) => page.locator(".map-surface").press("+")],
+  ] as const) {
+    test(`${how} holds it in the middle of the open map`, async ({ page }) => {
+      const canvas = await openAtlas(page, `/?focus=${P53}`);
+      await expect(page.getByTestId("closest")).toBeVisible();
+      await settled(canvas);
+      const panel = await page.locator('[data-cover="panel"]').boundingBox();
+      const { zoom } = await placeAndZoom(canvas, row);
+      for (let i = 0; i < 4; i++) await zoomIn(page);
+      await expect.poll(async () => (await placeAndZoom(canvas, row)).zoom).toBeGreaterThan(zoom);
+      await settled(canvas);
+      const { x, y } = await placeAndZoom(canvas, row);
+      expect(Math.abs(x - (panel?.x ?? 0) / 2)).toBeLessThan(2);
+      expect(Math.abs(y - 450)).toBeLessThan(2);
+    });
   }
 });
 

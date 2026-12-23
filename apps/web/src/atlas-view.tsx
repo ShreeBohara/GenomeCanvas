@@ -118,6 +118,21 @@ function middle(atlas: Atlas): { x: number; y: number } {
   return { x: (left + width - right) / 2, y: (top + height - bottom) / 2 };
 }
 
+/** The chosen protein as the place to zoom about, or nothing where it is out of sight. */
+function chosenInView(
+  atlas: Atlas,
+  row: number,
+  points: Points,
+  covered: readonly Box[],
+): { about?: { x: number; y: number } } {
+  const at = row < 0 ? null : atlas.project(row);
+  const [x, y] = [points.x[row], points.y[row]];
+  if (at === null || x === undefined || y === undefined) return {};
+  const { width, height } = atlas.viewport();
+  const seen = at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height;
+  return seen && !inside(covered, at.x, at.y) ? { about: { x, y } } : {};
+}
+
 /** The protein nearest the middle of the map, which the keyboard reads out and Enter chooses. */
 function centreRow(atlas: Atlas): number {
   const { width, height } = atlas.viewport();
@@ -508,6 +523,8 @@ export function AtlasView({
               if (row >= 0) chooseRef.current(row % map.points.count, "pointer");
               else letGoRef.current();
             },
+            zoomAbout: () =>
+              chosenInView(atlas, focusedRef.current, points, arrangementRef.current.covered).about,
             onZoomInstead: () => {
               movedRef.current = true;
               stayRef.current = takeBackRef.current();
@@ -652,6 +669,15 @@ export function AtlasView({
     if (ready) placeAll();
   }, [ready, names, closest, focusedRow, keyboard, placeAll]);
 
+  /** Zooms by a step, about the chosen protein while the reader can see it. */
+  const zoom = (factor: number) =>
+    move((atlas) =>
+      atlas.zoomAround(factor, {
+        ...motion(),
+        ...chosenInView(atlas, focusedRow, points, arrangementRef.current.covered),
+      }),
+    );
+
   const move = (how: (atlas: Atlas) => void) => {
     if (atlasRef.current === null) return;
     movedRef.current = true;
@@ -782,18 +808,10 @@ export function AtlasView({
         </p>
       ) : null}
       <div className="map-tools floating-panel" data-cover="tools">
-        <IconButton
-          label="Zoom in"
-          className="map-zoom"
-          onClick={() => move((atlas) => atlas.zoomAround(1.6, motion()))}
-        >
+        <IconButton label="Zoom in" className="map-zoom" onClick={() => zoom(1.6)}>
           <PlusIcon />
         </IconButton>
-        <IconButton
-          label="Zoom out"
-          className="map-zoom"
-          onClick={() => move((atlas) => atlas.zoomAround(1 / 1.6, motion()))}
-        >
+        <IconButton label="Zoom out" className="map-zoom" onClick={() => zoom(1 / 1.6)}>
           <MinusIcon />
         </IconButton>
         <IconButton label="Show every protein" onClick={() => move((atlas) => atlas.fit(motion()))}>

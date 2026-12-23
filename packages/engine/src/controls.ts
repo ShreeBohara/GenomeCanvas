@@ -17,6 +17,8 @@ export interface ControlsOptions {
    */
   readonly onZoomInstead?: () => void;
   readonly onLeave?: () => void;
+  /** The place plus and minus zoom about; the middle of what is uncovered without one. */
+  readonly zoomAbout?: () => WorldPoint | undefined;
 }
 
 interface Tracked {
@@ -238,8 +240,10 @@ export function attachControls(
     stopGlide();
     const move = { reducedMotion: options.reducedMotion(), durationMs: STEP_MS };
     if (action.kind === "pan") atlas.moveBy(action.dx, action.dy, move);
-    else if (action.kind === "zoom") atlas.zoomAround(action.factor, move);
-    else atlas.fit({ reducedMotion: move.reducedMotion });
+    else if (action.kind === "zoom") {
+      const about = options.zoomAbout?.();
+      atlas.zoomAround(action.factor, about === undefined ? move : { ...move, about });
+    } else atlas.fit({ reducedMotion: move.reducedMotion });
   };
 
   const onPointerLeave = () => {

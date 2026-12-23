@@ -224,6 +224,22 @@ describe("the map's controls", () => {
     expect(map.named("fit")).toEqual([[{ reducedMotion: true }]]);
   });
 
+  it("zooms from the keyboard about the place it is given, and otherwise about the middle", () => {
+    const page = surface();
+    const map = recorder();
+    let about: WorldPoint | undefined = { x: 3, y: 4 };
+    attachControls(page.element, map.atlas, {
+      reducedMotion: () => true,
+      zoomAbout: () => about,
+    });
+    page.send("keydown", { key: "+", preventDefault() {} });
+    about = undefined;
+    page.send("keydown", { key: "+", preventDefault() {} });
+    const [[, held], [, middle]] = map.named("zoomAround") as [[number, object], [number, object]];
+    expect(held).toMatchObject({ about: { x: 3, y: 4 } });
+    expect(middle).not.toHaveProperty("about");
+  });
+
   it("tells the engine where a mouse is, but not a finger, and when it leaves", () => {
     const page = surface();
     const map = recorder();

@@ -257,9 +257,12 @@ export function AtlasPage() {
     if (element === null)
       return { insets: { left: 0, top: 0, right: 0, bottom: 0 }, covered: [], words: [] };
     const arranged = arrangePanels(element, phone, sheetShown ? sheet : null);
-    if (!phone) setKeyRoom(arranged.keyFits);
-    return arranged;
-  }, [phone, sheetShown, sheet]);
+    if (phone) return arranged;
+    setKeyRoom(arranged.keyFits);
+    // A key about to fold takes no room, so the map goes at once to where it will rest.
+    const folds = keyChoice === null && !arranged.keyFits;
+    return folds ? { ...arranged, insets: { ...arranged.insets, left: 0 } } : arranged;
+  }, [phone, sheetShown, sheet, keyChoice]);
   const problem: Problem | null =
     state.status === "failed" ? state.problem : uncolourable ? "unknown_classes" : drawProblem;
 
