@@ -197,6 +197,10 @@
 .small-backbone [data-depth="2"] .backbone-line { stroke: color-mix(in srgb, var(--gc-text) 76%, var(--gc-surface)); stroke-width: 1.8; }
 .closest-head { display: flex; align-items: center; justify-content: space-between; }
 .closest-head h3 { font-size: var(--gc-text-sm); font-weight: var(--gc-weight-strong); }
+/* On the heading's own line: a second line would cost the list a row of what it counts. */
+.closest-head > * { white-space: nowrap; }
+.closest-below { margin-inline: auto; color: var(--gc-text-muted); font-size: var(--gc-text-2xs); font-variant-numeric: tabular-nums; }
+.closest-below + .kind-mark { font-size: var(--gc-text-2xs); }
 .closest-list { display: grid; grid-template-columns: repeat(4, 1fr); margin-inline: -0.3rem; }
 .closest-list[data-long="true"] { grid-template-columns: repeat(3, 1fr); }
 .closest-list[aria-busy="true"] { min-height: calc(3 * var(--gc-target)); }

@@ -11,7 +11,14 @@ import {
   type ProteinRecord,
   type ReleaseDetails,
 } from "@genomecanvas/query";
-import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { proteinPageHref } from "./atlas-search.js";
 import { Disclosure } from "./disclosure.js";
 import { SameGene } from "./focused.js";
@@ -156,16 +163,53 @@ function FunctionStatement({ read, by }: { read: FunctionReading; by: string }) 
   );
 }
 
-function Closest({
+/** How many rows of a list the panel around it has below its edge, where it scrolls. */
+function useOutOfSight(list: RefObject<HTMLElement | null>, rowCount: number): number {
+  const [below, setBelow] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a list that arrives may take the room it was kept.
+  useEffect(() => {
+    const rows = list.current;
+    const body = rows?.closest<HTMLElement>(".floating-panel-body");
+    if (!rows || !body) return;
+    const count = () => {
+      const foot = body.querySelector(".protein-actions")?.getBoundingClientRect().top;
+      const edge = Math.min(body.getBoundingClientRect().bottom, foot ?? Infinity) + 1;
+      setBelow([...rows.children].filter((r) => r.getBoundingClientRect().bottom > edge).length);
+    };
+    count();
+    const observer = new ResizeObserver(count);
+    observer.observe(rows);
+    observer.observe(body);
+    // What stands above the list arrives after it and moves it down.
+    if (body.firstElementChild) observer.observe(body.firstElementChild);
+    body.addEventListener("scroll", count, { passive: true });
+    return () => {
+      observer.disconnect();
+      body.removeEventListener("scroll", count);
+    };
+  }, [list, rowCount]);
+  return below;
+}
+
+function Closest(
+  props: Pick<SelectedProteinProps, "map" | "details" | "row" | "closest" | "onChoose">,
+) {
+  const { closest } = props;
+  if (closest.status === "none") return null;
+  if (closest.status === "failed")
+    return <p className="protein-gap">The list of its closest proteins could not be loaded.</p>;
+  return <ClosestList {...props} />;
+}
+
+function ClosestList({
   map,
   details,
   row: chosen,
   closest,
   onChoose,
 }: Pick<SelectedProteinProps, "map" | "details" | "row" | "closest" | "onChoose">) {
-  if (closest.status === "none") return null;
-  if (closest.status === "failed")
-    return <p className="protein-gap">The list of its closest proteins could not be loaded.</p>;
+  const list = useRef<HTMLUListElement>(null);
+  const below = useOutOfSight(list, closest.status === "ready" ? closest.rows.length : 0);
   const { manifest } = map;
   const nearness =
     closest.status === "ready"
@@ -178,9 +222,16 @@ function Closest({
     <section className="protein-closest" aria-labelledby="closest-title" data-testid="closest">
       <div className="closest-head">
         <h3 id="closest-title">Closest by sequence</h3>
+        {below > 0 ? (
+          // Assistive technology is given the whole list as it is.
+          <span aria-hidden="true" className="closest-below" data-testid="closest-below">
+            {below} more ↓
+          </span>
+        ) : null}
         <KindMark kind="predicted" />
       </div>
       <ul
+        ref={list}
         className="closest-list"
         aria-busy={closest.status === "loading"}
         data-long={

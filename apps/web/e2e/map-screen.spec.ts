@@ -534,6 +534,31 @@ test.describe("odd windows", () => {
   }
 });
 
+test("where the panel cuts the closest short, it says how many are below", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openAtlas(page, `/?focus=${P53}`);
+  const below = page.getByTestId("closest-below");
+  await expect(below).toBeVisible();
+  const hidden = () =>
+    page.evaluate(() => {
+      const foot = document.querySelector(".protein-actions")?.getBoundingClientRect().top ?? 0;
+      return [...document.querySelectorAll(".closest-list > li")].filter(
+        (row) => row.getBoundingClientRect().bottom > foot + 1,
+      ).length;
+    });
+  await expect
+    .poll(async () => (await below.textContent()) === `${await hidden()} more ↓`)
+    .toBe(true);
+  expect(await hidden()).toBeGreaterThan(0);
+  await page.locator(".floating-panel-body").evaluate((body) => {
+    body.scrollTop = body.scrollHeight;
+  });
+  await expect(below).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(hidden).toBe(0);
+  await expect(below).toHaveCount(0);
+});
+
 test("every control on the map has a target of 44 pixels", async ({ page }) => {
   for (const [width, height] of [
     [1440, 900],
@@ -598,6 +623,35 @@ test.describe("the bar", () => {
     await expect(role(page, "Receptor")).toHaveAttribute("aria-pressed", "true");
   });
 
+  for (const [width, height] of [
+    [1440, 900],
+    [375, 812],
+  ] as const) {
+    test(`shows the region it found without scrolling at ${width} by ${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openAtlas(page);
+      await expect(bar(page)).toBeEnabled();
+      const region = page
+        .getByRole("option")
+        .filter({ hasText: "Serine/threonine-protein kinase" });
+      const inSight = () =>
+        region.filter({ hasText: "Region of" }).evaluate((row) => {
+          const edge = row.closest("[role=listbox]")?.getBoundingClientRect().bottom ?? 0;
+          return row.getBoundingClientRect().bottom <= edge + 1;
+        });
+      // A word of its name, and then only the start of one.
+      await bar(page).fill("kinase");
+      await expect(page.getByRole("option", { selected: true })).toContainText("Region of");
+      await expect.poll(inSight).toBe(true);
+      await bar(page).fill("kin");
+      await expect(page.getByRole("group", { name: "More proteins" })).toBeAttached();
+      await expect(page.getByRole("option", { selected: true })).not.toContainText("Region of");
+      await expect.poll(inSight).toBe(true);
+    });
+  }
+
   test("a protein's own symbol comes before every place", async ({ page }) => {
     await openAtlas(page);
     await expect(bar(page)).toBeEnabled();
@@ -651,35 +705,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     test(`passes the accessibility audit in the ${colorScheme} theme at ${width} by ${height}, with a protein chosen and with the bar open`, async ({
       page,
     }) => {
-  for (const [width, height] of [
-    [1440, 900],
-    [375, 812],
-  ] as const) {
-    test(`shows the region it found without scrolling at ${width} by ${height}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height });
-      await openAtlas(page);
-      await expect(bar(page)).toBeEnabled();
-      const region = page
-        .getByRole("option")
-        .filter({ hasText: "Serine/threonine-protein kinase" });
-      const inSight = () =>
-        region.filter({ hasText: "Region of" }).evaluate((row) => {
-          const edge = row.closest("[role=listbox]")?.getBoundingClientRect().bottom ?? 0;
-          return row.getBoundingClientRect().bottom <= edge + 1;
-        });
-      // A word of its name, and then only the start of one.
-      await bar(page).fill("kinase");
-      await expect(page.getByRole("option", { selected: true })).toContainText("Region of");
-      await expect.poll(inSight).toBe(true);
-      await bar(page).fill("kin");
-      await expect(page.getByRole("group", { name: "More proteins" })).toBeAttached();
-      await expect(page.getByRole("option", { selected: true })).not.toContainText("Region of");
-      await expect.poll(inSight).toBe(true);
-    });
-  }
-
       await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width, height });
       const canvas = await openAtlas(page, `/?focus=${P53}&role=receptor`);
