@@ -1,8 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import { cameraOf, openAtlas, settled, startedState } from "./helpers.js";
 import { readBuiltRelease } from "./release.js";
 
 const release = readBuiltRelease();
+
+/** Lets the page draw `frames` more frames, so that whatever has arrived is dealt with. */
+const framesPass = (page: Page, frames: number) =>
+  page.evaluate(
+    (left) =>
+      new Promise<void>((resolve) => {
+        const next = () => (left-- > 0 ? requestAnimationFrame(next) : resolve());
+        requestAnimationFrame(next);
+      }),
+    frames,
+  );
 test("only verified visible ranges replace dots and share a bounded geometry draw", async ({
   page,
 }) => {
@@ -104,17 +115,27 @@ test("a zoom out during a range request cannot restore stale outlines", async ({
     await gate;
     await route.continue().catch(() => {});
   });
+  // Every held request ends one way or the other: given up by the map, or answered.
+  let ended = 0;
+  const count = (request: Request) => {
+    if (request.url().includes("/shape-pack.")) ended++;
+  };
+  page.on("requestfinished", count);
+  page.on("requestfailed", count);
   const canvas = await openAtlas(page, "/?focus=P04637");
   await page.getByRole("button", { name: "Compare shapes" }).click();
   await expect.poll(() => started).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Show every protein" }).click();
-  unlock();
-  await page.waitForLoadState("networkidle");
+  // On its way out the map may still show the outlines it passes; at rest it shows none.
+  await settled(canvas);
   await expect
     .poll(async () => (await startedState(canvas)).counters.points)
     .toBe(release.placedCount);
-  // On its way out the map may still show the outlines it passes; at rest it shows none.
-  await settled(canvas);
+  // Answered only now, so that an outline drawn from a late answer would stay.
+  unlock();
+  await expect.poll(() => ended).toBeGreaterThanOrEqual(started);
+  // An answer is checked and decoded before it could be drawn, so watch some frames go by.
+  await framesPass(page, 60);
   expect((await startedState(canvas)).counters.shapes).toBe(0);
   await expect(page.getByText(/could not be loaded or checked/)).toHaveCount(0);
 });
