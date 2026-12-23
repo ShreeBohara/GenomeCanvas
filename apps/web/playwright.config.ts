@@ -4,6 +4,12 @@ import { defineConfig, devices } from "@playwright/test";
 // reuse a server that is serving a different checkout's build.
 const PORT = Number(process.env.GC_PREVIEW_PORT ?? 4173);
 
+// The longest any one wait may take: an assertion, a click, a page load, the
+// server's start. No test sets a limit of its own. The map is drawn in software
+// here, often on a busy computer, and a wait ends as soon as its condition holds,
+// so a long limit costs a good run nothing. A map that never draws fails within it.
+const WAIT_MS = 90_000;
+
 export default defineConfig({
   testDir: "e2e",
   // Concurrent software-rendered maps compete for the same CPU on a shared development machine.
@@ -11,13 +17,14 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  // The map is drawn in software here, often on a busy computer. A wait ends as
-  // soon as its condition holds, so a long limit costs a good run nothing.
-  timeout: 120_000,
-  expect: { timeout: 20_000 },
+  // Room for several such waits in one test.
+  timeout: 4 * WAIT_MS,
+  expect: { timeout: WAIT_MS },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL: `http://localhost:${PORT}`,
+    actionTimeout: WAIT_MS,
+    navigationTimeout: WAIT_MS,
     trace: "retain-on-failure",
   },
   projects: [
@@ -41,6 +48,6 @@ export default defineConfig({
     command: `vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: WAIT_MS,
   },
 });

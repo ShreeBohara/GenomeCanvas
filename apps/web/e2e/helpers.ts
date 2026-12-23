@@ -13,9 +13,8 @@ export async function openAtlas(page: Page, path = "/"): Promise<Locator> {
   const canvas = page
     .getByRole("application", { name: /^Map of [\d,]+ proteins/ })
     .locator("canvas");
-  // Wait for the first frame with points on it. Drawn in software on a busy
-  // computer, that is the longest single wait of any test.
-  await expect.poll(() => instancesDrawn(canvas), { timeout: 60_000 }).toBeGreaterThan(0);
+  // Wait for the first frame with points on it.
+  await expect.poll(() => instancesDrawn(canvas)).toBeGreaterThan(0);
   return canvas;
 }
 

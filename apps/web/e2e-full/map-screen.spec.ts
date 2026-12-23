@@ -20,7 +20,7 @@ for (const [width, height] of SIZES)
     await page.setViewportSize({ width, height });
     for (const path of ["/", "/?focus=P04637"]) {
       const canvas = await openAtlas(page, path);
-      await expect(page.getByRole("combobox")).toBeEnabled({ timeout: 30_000 });
+      await expect(page.getByRole("combobox")).toBeEnabled();
       if (path !== "/") await expect(page.getByTestId("closest")).toBeAttached();
       await settled(canvas);
       await expect.poll(() => mapShare(page), path).toBeGreaterThanOrEqual(0.8);
@@ -35,7 +35,7 @@ test("over the whole map, a click takes the protein that is ringed under the poi
   test.slow();
   await page.setViewportSize({ width: 1440, height: 900 });
   const canvas = await openAtlas(page);
-  await expect(page.getByRole("combobox")).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByRole("combobox")).toBeEnabled();
   await settled(canvas);
   let tried = 0;
   let own = 0;
@@ -80,7 +80,7 @@ for (const [width, height] of [
       await page.setViewportSize({ width, height });
       const row = full().proteins.findIndex((p) => p.gene_symbol === symbol);
       const canvas = await openAtlas(page, `/?focus=${full().proteins[row]?.accession}`);
-      await expect(page.getByTestId("closest")).toBeAttached({ timeout: 30_000 });
+      await expect(page.getByTestId("closest")).toBeAttached();
       await expect(page.locator('.callout[data-shown="true"]').first()).toBeVisible();
       await settled(canvas);
       const { names, overlaps, shown } = await namesOnMap(page);
@@ -101,14 +101,11 @@ for (const symbol of ["TP53", "EGFR", "BRCA1"])
     const row = full().proteins.findIndex((p) => p.gene_symbol === symbol);
     const canvas = await openAtlas(page, `/?focus=${full().proteins[row]?.accession}`);
     const rows = page.getByTestId("closest").getByRole("listitem");
-    await expect(rows).toHaveCount(10, { timeout: 30_000 });
+    await expect(rows).toHaveCount(10);
     const before = (await cameraOf(canvas))[2];
     await page.getByRole("button", { name: "Compare shapes" }).click();
     await expect.poll(async () => (await cameraOf(canvas))[2]).toBeGreaterThan(before);
-    // Drawn in software on a busy computer, the first outlines can take half a minute.
-    await expect(page.locator('[data-testid="focus-pin"][data-shape="true"]')).toBeVisible({
-      timeout: 60_000,
-    });
+    await expect(page.locator('[data-testid="focus-pin"][data-shape="true"]')).toBeVisible();
     await settled(canvas);
     const inTheOpen: string[] = [];
     for (const name of await rows.locator(".closest-name").allTextContents()) {
@@ -140,7 +137,7 @@ test("the panel counts how many of p53's ten closest are among its nearest dots 
   await page.setViewportSize({ width: 1440, height: 900 });
   await openAtlas(page, "/?focus=P04637");
   const buttons = page.getByTestId("closest").getByRole("listitem").getByRole("button");
-  await expect(buttons).toHaveCount(10, { timeout: 30_000 });
+  await expect(buttons).toHaveCount(10);
   const symbols = await buttons.evaluateAll((all) => all.map((e) => e.textContent ?? ""));
   const at = full().proteins.findIndex((p) => p.accession === "P04637");
   const near = [...full().x.keys()]
