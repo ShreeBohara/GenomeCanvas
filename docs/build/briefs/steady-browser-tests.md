@@ -1,6 +1,6 @@
 # Work order: a red browser test means the app is wrong, never that the computer was slow
 
-**A small step beside round one, written on 2026-12-22.** The browser tests draw the map in software, and some of them depend on how fast that happens. In two days they spoiled eight runs, and a unit test spoiled three more in the same way. Each time the app was right, and each time someone had to find that out by hand.
+**A small step beside round two, written on 2026-12-22 and brought up to date on 2026-12-23, after the map screen.** The browser tests draw the map in software, and some of them depend on how fast that happens. In two days they spoiled eight runs, and a unit test spoiled three more in the same way. Each time the app was right, and each time someone had to find that out by hand.
 
 ## Goal
 
@@ -18,10 +18,13 @@ On a slow or busy computer the browser tests take longer and still pass. When th
 | The merge of the data step (`fb91e1a`), 22 December, twice | this Mac, load 64, then 150 to 181 | the unit test `packages/engine/src/point-index.test.ts` 83: up to 11.5 s against Vitest's limit of 5 s |
 | The same commit, its browser tests | this Mac, load 37 to 49 | 6 of 163, all in `map-engine.spec.ts`: 142 (the arrow key), 169, 186, 211, 252 and 318 |
 | The same commit on the full atlas, just after a restart | this Mac, load 8 to 22 | 1 of 48, the first to draw the map: `full.spec.ts` 20, stopped at `openAtlas` |
+| The map screen's last check (`bd66207`), 23 December | this Mac, load 23 to 47 | 1 of 217: `map-engine.spec.ts` 147, the arrow key, two positions of the three it needs |
+
+The line numbers in this table and below are those of 22 December, except in the last row. In the merged code the four moves of `map-engine.spec.ts` are at 147, the next two at 174 and 191, and the region at 718; the test in `commands.spec.ts` is at 145, and the outlines in `map-shapes.spec.ts` at 96.
 
 There are three causes.
 
-1. **Five seconds for every wait.** `playwright.config.ts` sets no `expect` timeout, so Playwright's default of 5 s holds. Five of the seven `trail.spec.ts` failures stopped at one line, `openAtlas` in `helpers.ts:17`, which waits for the first frame with points on it. The other two waited for a heading.
+1. **Five seconds for every wait,** until the map screen step. It set 20 s for a wait and 120 s for a test in `playwright.config.ts`, and 60 s for the first drawn frame in `openAtlas`. The runs above, but for the last, had Playwright's default of 5 s. Five of the seven `trail.spec.ts` failures stopped at one line, `openAtlas` in `helpers.ts:17`, which waits for the first frame with points on it. The other two waited for a heading.
 2. **A frame from the middle of a very short move.** A step takes 200 ms and a longer move 360 ms (`packages/engine/src/motion.ts`). `startRecordingCameras` notes the camera on every real animation frame, and the tests ask for at least three positions. One stall longer than the move leaves two: where it was and where it ends. `map-engine.spec.ts` 713 already asks for a move of 1,200 ms "so a busy machine still shows frames in between", and lost them all the same.
 3. **A count read while the view still moves.** `map-shapes.spec.ts` 92 zooms out and reads the number of outlines once, as soon as every point is drawn. The view can still be close enough then for outlines to belong there. The data step repeated it alone: it failed 5 of 40 times on `ebc1394`, before that step changed anything. Once the zoom had ended the number was 0 in all 30 runs it watched, so the map is right. The test should wait for the view to settle, and must still fail if outlines come back afterwards.
 
@@ -43,7 +46,7 @@ These tests need a frame from the middle: `map-engine.spec.ts` 142 (four moves),
 
 A. **Moves on a clock the test drives.** Playwright's `page.clock` replaces `requestAnimationFrame` and `performance` as well as the timers, so a test can stop time, press the button, and run the page on one frame at a time. A move of 200 ms is then the same dozen frames on every computer, and the tests can say more than "at least three": each position lies further along the way, and the last is exactly where a jump lands. Check that this works with the map's own loop and with WebGL. If it does not, find another way that does not depend on speed, and say why.
 
-B. **One place that says how long a wait may take,** in `playwright.config.ts`, long enough for a very slow computer, with the time a whole test may take set to match. A wait ends as soon as its condition holds, so a good run gets no slower. Then look at the fixed waits (`waitForTimeout`) and the timeouts written into single tests, and change the ones that slowness can turn red. Do the same for the unit tests, whose limit is Vitest's default of 5 s: `point-index.test.ts` 83 checks the index against a plain sort of every point, for every query.
+B. **One place that says how long a wait may take,** in `playwright.config.ts`, long enough for a very slow computer, with the time a whole test may take set to match. The map screen step began this; see what it leaves. A wait ends as soon as its condition holds, so a good run gets no slower. Then look at the fixed waits (`waitForTimeout`) and the timeouts written into single tests, and change the ones that slowness can turn red. Do the same for the unit tests, whose limit is Vitest's default of 5 s: `point-index.test.ts` 83 checks the index against a plain sort of every point, for every query.
 
 C. **Mend `map-shapes.spec.ts` 92, and look for the same three causes in the other browser tests,** the ones in `e2e-full` included. List what you find, and fix what is inside your files.
 
@@ -61,7 +64,7 @@ Slow the page down, not the Mac: Chromium's `Emulation.setCPUThrottlingRate`, as
 
 Yours: `apps/web/playwright.config.ts`, `apps/web/playwright.full.config.ts`, and in `apps/web/e2e/` the files `helpers.ts`, `map-state.ts`, `map-engine.spec.ts`, `commands.spec.ts`, `trail.spec.ts`, `map-shapes.spec.ts` and any other test that needs B or C. For the unit tests, the Vitest settings of `apps/web` and the packages.
 
-The map screen step (`map-screen`) is changing the browser tests, so this step starts once that one is merged. It begins by setting longer waits in `playwright.config.ts`; look at what that leaves of part B, and at the tests as they are then.
+The protein page step (`protein-page-design`) may be running beside this one. It owns the browser tests of that page, in `apps/web/e2e/` and `apps/web/e2e-full/`: `protein-page*`, `protein-preview*`, `curated-page*`, `structure-page*` and `frame.spec.ts`. Leave them alone, and list in the report what you would change there. The rest are yours.
 
 ## Not in scope
 
@@ -71,7 +74,7 @@ Anything in `src/`. Frame times, load times and Lighthouse, which have their own
 
 Give the command and the last lines of its output for each.
 
-1. With your ports set, `corepack pnpm check:all` exits 0 on one commit, with at least the 163 browser tests of today and no retries.
+1. With your ports set, `corepack pnpm check:all` exits 0 on one commit, with at least the 217 browser tests of today and no retries.
 2. A table of every test that failed at the chosen slowing before the change, with its result after it, at the same rate.
 3. The tests that changed go red, and are restored, for each of these: a move that jumps to its end; a move that stops short of its target; a move that first goes the wrong way; outlines that come back after the zoom out; and a map that never draws, which has to fail within the time a wait may take.
 4. The time of a full run before and after, with the load beside it.

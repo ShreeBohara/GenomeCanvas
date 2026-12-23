@@ -1,6 +1,6 @@
 # Work order: a protein page worth reading
 
-**Phase 4, the interface; the second of round two's two steps.** Written on 2026-12-19, brought up to date on 2026-12-22. It starts when the map screen (`map-screen`) is merged, on the foundation, the search by every recorded name and the lists of closest proteins that are already in `v2`. This step redesigns the protein page in the direction decision 18 chose.
+**Phase 4, the interface; the second of round two's two steps.** Written on 2026-12-19, brought up to date on 2026-12-23. It builds on the map screen (`map-screen`), the foundation, the search by every recorded name and the lists of closest proteins, which are all in `v2`. This step redesigns the protein page in the direction decision 18 chose.
 
 ## Goal
 
@@ -22,7 +22,8 @@ They can then follow any claim to its source in one step. A working biologist tr
    - `apps/web/src/protein-page.tsx` and every `protein-*.tsx`;
    - `backbone-plate.tsx` and `backbone-drawing.ts`;
    - their stylesheets and their browser tests;
-   - `apps/web/src/protein-record.ts` and `apps/web/worker/protein-preview-data.ts`.
+   - `apps/web/src/protein-record.ts` and `apps/web/worker/protein-preview-data.ts`;
+   - what the map screen left for you to use, all in `apps/web/src/`: `use-closest.ts` (the ten closest, loaded and checked), `locator.tsx` (the whole map in small), `small-backbone.tsx`, `role-colours.ts` and `function-sentence.ts`.
 7. In `docs/build/STATUS.md`, the rows of "Follow-ups noted during verification" that name the protein page step. Each is yours: fix it, or say in the report why not.
 
 What an independent review found on 19 December and is still so, to fix:
@@ -62,7 +63,7 @@ E. **Function text you can follow.** Citations become links to the cited article
 
 F. **Neighbours.** Its closest proteins, marked as predicted:
    - the release's list of ten (`loadClosest` in `packages/query`), which compares whole sequence summaries, with a note saying so;
-   - shown as a short list with role colours and a small locator map, on which some of the ten are far away, because the map keeps only about half of them nearby;
+   - shown as a short list with role colours and a small locator map (`locator.tsx`), on which some of the ten are far away, because the map keeps only about half of them nearby;
    - each linking to its own page and to the map;
    - in the sample, with a note that the ten come from the sample's own proteins, and left out in an older edition that has no list.
 
@@ -87,10 +88,12 @@ Never:
 ## Constraints
 
 - **Plan Phase 4's own bar for this page:** Lighthouse performance at least 90 and accessibility at least 95 on a protein page, in a production build. Every figure opens its source. Nothing breaks from 360 to 2,560 px.
-- **First-load JavaScript** stays within 150 KB gzipped. Code only this page needs loads with this page.
+- **First-load JavaScript** stays within 150 KB gzipped. It stands at 142.6 KB after the map screen, so code only this page needs loads with this page.
 - **Type** for a page opened directly stays within 100 KB; today it is 126,272 bytes.
 - **Ports and data.** Use the ports your starting prompt gives you. Clone the main checkout's ignored build folder with `cp -cR <main checkout>/build ./build`, and never write into the main checkout.
-- **Files.** Leave the map screen's files and stylesheet as the step before left them. If you need a change in a shared piece from the foundation, make it small, and name it in the report.
+- **Files.** Leave the map screen's files and stylesheet as the step before left them. If you need a change in a shared piece from the foundation or the map screen, make it small, and name it in the report.
+- **Browser tests.** Yours are `protein-page*`, `protein-preview*`, `curated-page*`, `structure-page*` and `frame.spec.ts`, in `apps/web/e2e/` and `apps/web/e2e-full/`. A small step, [`steady-browser-tests`](steady-browser-tests.md), may run beside this one. It owns the other tests, `helpers.ts`, `map-state.ts` and both Playwright settings files. If your change breaks one of those tests, make the smallest mend and name it in the report. Put helpers of your own in a new file. A test you write waits for the state a reader ends up in, never for a frame from the middle of a short move.
+- **This Mac is shared** with other projects. Start a browser suite at a load below about 25 (`sysctl -n vm.loadavg`) with a fifth of the memory free (`memory_pressure -Q`), run one at a time, and write the load beside every result. The first step of `e2e:full` starts a program for each of 99 files, so run it when the Mac is calm.
 
 ## Not in scope
 
@@ -100,7 +103,7 @@ The map screen. "Compare shapes" and the walkthrough. New data in the release, a
 
 Give the command and the last lines of its output for each.
 
-1. `corepack pnpm check:all` exits 0, with your ports set. The full-edition browser checks pass too (`corepack pnpm e2e:full`).
+1. `corepack pnpm check:all` exits 0, with your ports set. The full-edition browser checks pass too (`corepack pnpm e2e:full`). List every browser test that was there before and is now removed or changed, with what covers its behaviour today.
 2. **Pictures** under `docs/build/visuals/protein-page-design/`, beside the matching "before" pictures:
    - the top of the p53 (P04637), BRCA1 (P38398) and titin (Q8WZ42) pages;
    - at 1440×900 and 375×812, in both themes;
@@ -116,7 +119,11 @@ Give the command and the last lines of its output for each.
 
 ## How to work
 
-Decide and document; do not stop to ask. Look at your own pages at both sizes and in both themes as you go. Work on your own branch in your own worktree. Commit there, never rewrite a commit, and do not push; the lead verifies, merges into `v2` and pushes.
+Decide and document; do not stop to ask. Look at your own pages at both sizes and in both themes as you go. Try the page yourself by hand, with proteins picked at random and not only p53: in the map screen step that found faults that every test had passed.
+
+**Stop once, half way, to show it.** When A, C, D and F stand in a first complete version, before you polish them, commit it with its pictures: the top of the p53, BRCA1 and titin pages, a residue read out and a feature chosen on the track, at both sizes and in both themes. End your turn with a reply that begins with `HALFWAY`: where the pictures are, what you decided, and what you are not yet happy with. The lead looks, shows the owner and answers in the same chat. Then finish the step.
+
+Work on your own branch in your own worktree. Commit there, never rewrite a commit, and do not push; the lead verifies, merges into `v2` and pushes.
 
 If the step runs long, cut in this order and report `STATUS: PARTIAL`:
 1. the locator map;

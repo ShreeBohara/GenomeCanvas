@@ -8,17 +8,18 @@ where that comes from.
 **Nothing is hosted yet.** There is no public address. To try it, run it on your
 own computer: the short version takes [three commands](#run-it-on-your-computer).
 
-![A map of human proteins drawn as dots, coloured by broad biological role, with names over groups of similar proteins, and a panel explaining the colours](docs/images/map.png)
+![A map of human proteins that fills the window, drawn as dots and coloured by broad biological role, with names over groups of similar proteins; a search bar, a key to the roles and the zoom controls float over it](docs/images/map.png)
 
-*The whole map, pictured on 22 December 2026. Positions are computed from
+*The whole map, pictured on 23 December 2026. Positions are computed from
 UniProt's sequence embeddings: they suggest likeness and are not a measurement.*
 
 ## What works today
 
 - **A map of 20,324 proteins.** The other 105 have no sequence embedding, are
-  listed with the reason, and can still be searched. Zoom into a neighbourhood
-  and, where there is room, dots become simplified outlines of predicted
-  structures.
+  listed with the reason, and can still be searched. Choose a protein, and those
+  of its ten closest by sequence that are in view are named beside it. Choose a
+  role, and the others fade. Zoom into a neighbourhood and, where there is room,
+  dots become simplified outlines of predicted structures.
 - **Search** by gene symbol, accession or any other name on record at UniProt
   or HGNC, the committee that names human genes: HER2 finds ERBB2, and
   bradykinin finds KNG1, the protein it is cut from.
@@ -29,7 +30,8 @@ UniProt's sequence embeddings: they suggest likeness and are not a measurement.*
 - **One two-step walkthrough**, from p53 to titin, which shows the evidence at
   each step and can be saved as a single file to read offline.
 - **Links that stay true:** a link to a protein can follow the current edition
-  of the data or keep to the one you read.
+  of the data or keep to the one you read. A link to the map opens on the same
+  protein, roles and part of the map.
 
 ## What does not work yet
 

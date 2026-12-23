@@ -4,6 +4,31 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### The map screen, 2026-12-23
+
+The map now fills the window, and everything else floats over it, within a fifth of the screen at the five sizes measured. A chosen protein stands out, and those of its ten closest that are in view are ringed and named. Pointing at a role brings it out, choosing it keeps it so while the others fade, and an empty click lets go of a protein. The address carries the protein, the roles and the part of the map, and one bar finds proteins, regions and roles. One Claude Opus 5.6 worker built it in a chat of its own ([report](reports/map-screen.md) · [pictures, before and after](visuals/map-screen/README.md)). The owner approved the look half way, without changes, and later the merge (`3bc4280`).
+
+**What the worker measured.** With p53 chosen the map has 80.3% of a 1440 × 900 screen (58.2% before) and 84.2% of a 375 × 812 one (27.8% before). A frame still comes every 16.7 ms at the median, but drawing it takes about 0.9 ms longer, because the map has 1.7 times the pixels. Search stays within its 30 ms. The worker broke the app in 14 ways, one at a time. One break passed unseen at first, so its test was mended; now each of them makes a browser test fail. 11 of the order's 12 criteria are met. The twelfth, small commits, is not.
+
+**What the lead ran.** On the merge commit, whose files are exactly those of the branch: 718 TypeScript tests, 334 Python tests and the sample's 71 data checks passed, and first-load JavaScript is 142.6 KB gzipped (123.3 before). All 217 sample and 72 full-edition browser tests passed at the first try, in 217 and 183 s at a load of 8 to 17 on 11 cores. On the branch `check:all` had needed three runs of the same app code. The first lost the link round trip, whose test copied the address before the map had come to rest; the worker made it wait until the two agree. The second lost a count of frames that `steady-browser-tests` is for.
+
+**What the lead tried,** on built copies of the full edition, with scripts that share no code with the tests:
+
+- **Names.** 100 random proteins at 1440 × 900 and 70 at 375 × 812, the last 30 of each on the final code. No name points at the wrong dot, covers another name or stands under a panel. The ten closest, their similarities and the sentence below them agree with the lead's own count from the release's tables.
+- **Links.** Four links open on a phone, a tablet and a wide screen with the same protein, roles and region. 19 broken or hostile ones are refused in plain words, and no script ran.
+- **The hand and the keyboard.** Clicks, taps, swipes, drags, Escape, Back and Forward, the filters, the bar, the walkthrough and titin, which has no place on the map and says why. The page opened from the panel, and Back returned to the map.
+
+**Sent back, twice.** Half way, the lead used the first complete version at eleven sizes and with 60 random proteins, and returned 18 findings. All are mended but two: on a phone two large regions have no name in the first view, and the walkthrough still leaves the map less than half of the screen. On the finished version, after every test had passed, four more faults came out. Each now has a test that fails on the version before, and the lead tried each again on the final code:
+
+- The bar put a region whose name contains the word typed below eight proteins, out of sight. For "kinase" nothing showed that the map has a region of 251 of them. It now comes first.
+- The closest proteins lost their names wherever outlines are drawn. After "Compare shapes", 5 of the 9 in the open had none. Now 83 of 85 have one on a desktop and 43 of 43 on a phone.
+- "Zoom in" pushed the chosen protein off the screen at the fourth press. It now stays where it is.
+- On a tablet the list of the ten closest was cut after four or eight, and nothing said so. The panel now counts what is below its edge, rightly in 25 of 25 cases.
+
+**Looked at.** The lead looked at the merged build of the full edition: the first view and p53, at both sizes and in both themes. A press of the theme button keeps the place on the map, the search field's hint fits at six widths from 320 to 1,440 pixels, and the headers of the groups table stay apart. That closes the older follow-ups on this screen. The browser's console stayed empty. The README's new picture is this build.
+
+**Left open.** The map now needs 88,071 more bytes before it appears, uncompressed as this Mac serves them. In the browser test's slow 4G it appears after 7.2 s instead of 6.7. Four of the branch's 27 commits are too large, and three in a row (`c15bcba`, `4f6d2fa`, `d07ada4`) hold a test file that the next one puts right, so a bisection should step over them. The rest is in the follow-ups below: names that are missing or crossed on a phone, one wrong sentence for a damaged link, and the walkthrough's panel.
+
 ### Names, search and data updates, 2026-12-22
 
 Every region name on the map now stands on a protein of its own group; before, 30 of the 117 had none of their own among the 25 nearest dots. Search finds a protein by any name UniProt or HGNC records, by the names of the parts it is cut into, and by several words that the record has apart. Each result says which name matched, and a list that is cut short says how many proteins match. A new UniProt release can be built from the lock by a written procedure ([runbook](../runbooks/uniprot-refresh.md)), a failed build leaves the last good one alone, and a download that is cut continues where it stopped or falls back to the pinned copy. The release also carries each protein's ten closest by its whole vector, for the next steps. No protein moved, and no group or label changed. One Claude Opus 5.6 worker built it in a chat of its own ([report](reports/names-search-updates.md) · [pictures](visuals/names-search-updates/README.md)). The owner approved the merge (`fb91e1a`).
@@ -367,16 +392,12 @@ Small, none blocking. Each belongs to the step named.
 | The sample has no protein whose gene has a second, placed protein, and no label q-value stored as 0, so CI never shows either in a browser. Add both to the sample's selection rule. | 2F, when the sample is next selected |
 | Search finds only names that a source records. alpha-SMA, RORγt, hTERT and British spellings find nothing, and "EGF receptor" lists others but not EGFR. Two orders may surprise: "PSA" gives NPEPPS before KLK3, because three sources give it that name and two give it to KLK3, and "sodium channel" gives SCLT1 before the SCN family, because its name also begins so. | When readers meet them |
 | Extend evidence styling to future release fields as they become available. | Phase 4 |
-| The release carries each protein's ten closest by its whole vector ([format](../formats/closest-1.md)). No screen shows them yet. | The map screen and protein page steps (`PROJECT.md`, section 4) |
+| The release carries each protein's ten closest by its whole vector ([format](../formats/closest-1.md)). The map shows them; the protein page does not yet. | The protein page step (`PROJECT.md`, section 4) |
 | `forge/derived.lock.json` still records two commands with an option that no longer exists, because that is what was run. | The next data update writes the new ones |
-| There is no command to drop a focus (Back does it). The interface's foundation added the skip link. | The map screen step |
 | The 105 unplaced proteins could be embedded from UniProt's Swiss-Prot embeddings file (1.3 GB), or by running the model. Until then they stay unplaced and say why. | Phase 8, or earlier if the download fits the owner's allowance |
 | The function-transfer score does not propagate annotations up the GO hierarchy, so it is not comparable with CAFA. Pin the ontology and report it the standard way. | Phase 8 |
-| The groups table's "Proteins" header runs into the next header at every size, and its words break anywhere. With a protein selected on a phone, the control bar covers a name. | The map screen step (`PROJECT.md`, section 4) |
-| Nothing on screen uses the engine's role dimming or region fitting yet. With the pointer on the chosen protein its name shows twice, the hover card can cover a region name, and a click on empty map does not let go of the chosen protein. | The map screen step (`PROJECT.md`, section 4) |
 | The moving-map measurement's slowest frames for dots were 0.6 and 1.5 ms slower after the engine step, in both rounds, and the two-pixel cap was not measured on a phone's GPU. | The measuring step (`PROJECT.md`, section 4) |
-| `biome check` reports 13 import-order findings that the gates never see, because they run `biome lint` and `biome format`. Sort them, or add the check. | When the next step touches those files |
-| `atlas-view.tsx` measures region names in `600 12px system-ui` but draws them in IBM Plex Sans Condensed, which is narrower, and before the face loads it can measure and draw in different faces. Measure in the face drawn, after `document.fonts.ready`. A press of the theme button remounts the map and loses the reader's pan and zoom; subscribe the view to the theme store instead. At 375 px the search's hint is cut to "Find a gene, protein or ac…". | The map screen step |
+| `biome check` reports 26 import-order findings that the gates never see, because they run `biome lint` and `biome format`. Sort them, or add the check. | When the next step touches those files |
 | A protein page opened directly downloads 126,272 bytes of type, more than the 100 KB a first view may load. Plex Mono semibold (17,872 bytes) or Newsreader italic (24,340, used only for the map coordinates' x and y) could go. On a phone the slim bar takes two rows. | The protein page step |
 | A protein page fetches the map's points and the whole index of names, 3.2 MB before compression, before it shows the protein, and the Worker reads the same index to write one link preview. Cloudflare's free plan allows 10 ms of processor time a request. | The protein page step ([`protein-page-design`](briefs/protein-page-design.md), part H) |
 | Tailwind scans every file under `apps/web` for class names, tests included: two tests name an edition `pr-45`, so the stylesheet ships `.pr-45`. `@source not` can keep the tests out. | When the next step touches `frame.css` |
@@ -384,6 +405,15 @@ Small, none blocking. Each belongs to the step named.
 | The early theme script in `index.html` is inline; a content security policy would need its hash. | The step that publishes the full atlas (`PROJECT.md`, section 4) |
 | The 28 broad terms and 9 rewordings that shape the group names, and whether group 1 should be Methyltransferase, need a biologist's review. "Transcription" and "Transcription regulation" name neighbouring groups. | Phase 4 reader sessions |
 | Two slips in reports, neither affecting data: 2D's family table gives the zinc-finger group's purity as 94% where it is 93%, and 2A counts 15 tables where the release had 14 (21 now). | When a report is next touched |
+| On a phone the Krueppel zinc-finger family (383 proteins) and the G protein-coupled receptors (274) have no name in the first view, because their names are too wide there. Shorter names for phones would come from the Forge. | When the Forge is next touched |
+| Some lines from a name to its dot cross another line: 4 of 182 on a desktop and 11 of 186 on a phone, over 20 random proteins. Each can still be followed. | When the names beside a chosen protein are next touched |
+| A link with a sound protein and a broken region says "so the whole map is shown", while the map rightly shows the protein. | When the map's address is next touched |
+| The walkthrough's panel leaves the map 48.6% of a phone's screen. | `walkthrough-biology`, the start of round three |
+| On a phone held sideways, with a protein chosen, the map has 63.7% of the screen. The bar and the panel take the rest. | When the map's layout is next touched |
+| The bar finds a region by the words of its name only: "GPCR", "smell" and "ribosome" find none. | When readers meet it |
+| Show the vocabulary's own term when the pointer rests on a reworded region name, an idea from `region-names`. | When the Forge is next touched |
+| The key's counts are worked out again for every frame of a move, 1.5 to 2 ms on this Mac. No frame is lost to it here. Count at rest if a slow phone shows it. | The measuring step (`PROJECT.md`, section 4) |
+| The map needs 1,317,621 bytes before it appears, uncompressed as served locally; before the map screen step it was 1,229,550. In the browser test's slow 4G it appears after 7.2 s and its names after 10.4 s, against 6.7 and 10.0 s. The target is five seconds. | The measuring step (`PROJECT.md`, section 4) |
 
 ## Log
 
@@ -410,3 +440,5 @@ Small, none blocking. Each belongs to the step named.
 - **2026-12-22.** GitHub's checks on `7a61b2f` are green, one of them at the second try: `map-engine.spec.ts` 169 had lost the only frame it needs from the middle of a short move. Slowness has now spoiled four good runs in two days, so there is a work order for it, `steady-browser-tests`, which waits for the owner. The lead tried the new search of `names-search-updates` on 430 names of its own choosing. The three faults are mended, and one more went back to the worker: names of several words, such as "GABA receptor", when the record has another word in between.
 - **2026-12-22.** Names, search and data updates verified and, with the owner's approval, merged (`fb91e1a`). Round one is complete. Round two, the map screen and then the protein page, waits for the owner's word.
 - **2026-12-22.** `v2` pushed (`b51cc43`). The owner had round two started: the map screen first, in a chat of its own. `steady-browser-tests` follows it, because both change the browser tests.
+- **2026-12-22.** The owner approved the map screen's look half way. The lead sent back 18 findings then and four more at the end, and the worker mended all but two.
+- **2026-12-23.** The map screen verified and, with the owner's approval, merged (`3bc4280`). The protein page started in a chat of its own.
