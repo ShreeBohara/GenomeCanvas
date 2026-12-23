@@ -411,6 +411,9 @@ test.describe("on a phone with three device pixels to the CSS pixel", () => {
     expectSteady(
       await momentsDuring(page, cameraMoment(canvas), async () => {
         await page.touchscreen.tap(box.x + at.x, box.y + at.y);
+        // The clock is stopped, so this is the whole gap between the taps: about a
+        // person's, however long the computer takes to deliver them.
+        await page.clock.runFor(100);
         await page.touchscreen.tap(box.x + at.x + 6, box.y + at.y - 4);
       }),
     );
