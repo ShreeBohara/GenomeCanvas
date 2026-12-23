@@ -7,6 +7,8 @@ Taken from the full edition with the computer's own graphics, reduced motion on,
 | `first-view-*` | The map with nothing selected | yes |
 | `hover-desktop-*` | A protein under the pointer. A phone has no pointer to hover with | yes |
 | `p53-*` | p53 selected, opened from `?focus=P04637`; on a phone the sheet at its lowest height | yes |
+| `p53-tablet-*` | The same at 768 × 1024, where the panel says how many of the ten closest are below its edge | none taken |
+| `compare-shapes-desktop-*` | EGFR after "Compare shapes": the closest that are in view, named beside their outlines | none taken |
 | `p53-half-phone-*`, `p53-full-phone-*` | The sheet at its other two heights | none: there was no sheet |
 | `role-filter-*` | "Channel or transporter" brought out | none: the old key could not filter |
 | `command-bar-*` | The bar with "receptor" typed into it | yes, as the old search |
