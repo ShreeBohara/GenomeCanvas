@@ -288,6 +288,15 @@ test.describe("a filter always says so where the reader is looking", () => {
     expect(inAddress(page, "focus")).toBe(P53);
   });
 
+  test("on a phone, a link brings its role into sight on the strip", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openAtlas(page, "/?role=structural");
+    const chosen = role(page, "Structure and movement");
+    await expect(chosen).toHaveAttribute("aria-pressed", "true");
+    await expect(chosen).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Show every role" })).toBeInViewport();
+  });
+
   test("on a phone, a note over the map does while the sheet is open", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openAtlas(page, `/?focus=${P53}&role=receptor`);

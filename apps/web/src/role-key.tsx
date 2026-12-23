@@ -3,7 +3,7 @@
 // proteins on screen. On a desktop it is a panel, on a phone a strip. A filter
 // is always named, and can be cleared, where the reader is looking.
 import type { AtlasMap, Category } from "@genomecanvas/query";
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { formatCount } from "./format.js";
 import { IconButton } from "./icon-button.js";
 import { ChevronIcon, CloseIcon } from "./icons.js";
@@ -215,6 +215,11 @@ export function RoleKey({
 export function RoleStrip(props: KeyProps & Filter) {
   const strip = useRef<HTMLElement>(null);
   const { roles, onRoles } = props;
+  // A link may bring out a role that stands beyond the edge of the screen.
+  useLayoutEffect(() => {
+    const chosen = strip.current?.querySelector('[aria-pressed="true"]');
+    chosen?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, []);
   return (
     <section ref={strip} className="role-strip" data-cover="strip" aria-label={TITLE}>
       <ul data-testid="legend">
