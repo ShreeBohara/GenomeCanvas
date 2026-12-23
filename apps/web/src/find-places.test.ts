@@ -74,7 +74,9 @@ describe("findPlaces", () => {
 
   it("says when a place is likelier meant than a protein", () => {
     expect(findPlaces("zinc", groups, roles).likely).toBe(true);
-    expect(findPlaces("finger", groups, roles).likely).toBe(false);
+    expect(findPlaces("finger", groups, roles).likely).toBe(true);
+    expect(findPlaces("fing", groups, roles)).toMatchObject({ likely: false });
+    expect(labels("fing")).toEqual(["Zinc-finger"]);
     expect(findPlaces("recep", groups, roles).likely).toBe(true);
   });
 

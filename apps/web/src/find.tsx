@@ -195,11 +195,16 @@ export function Find({ details, edition, categoryLabels, onChoose, commands }: F
     title: "Actions",
     entries: actions.map(({ label, run }) => ({ key: label, choose: run, body: label })),
   };
-  // A region named outright comes before proteins that only have the word in a name.
+  // A region with the word in its name comes before proteins that have it in theirs. Otherwise
+  // the best protein stays first, and what is on the map follows at once: below eight proteins
+  // a reader would never learn that it was found.
   const placesFirst =
     places.likely &&
     !(first !== undefined && isNamed(query, first, result.foundBy[0]?.name ?? undefined));
-  const sections = (placesFirst ? [here, proteins, doing] : [proteins, here, doing]).filter(
+  const lead = placesFirst || here.entries.length === 0 ? proteins.entries.length : 1;
+  const best: Section = { ...proteins, entries: proteins.entries.slice(0, lead) };
+  const others: Section = { title: "More proteins", entries: proteins.entries.slice(lead) };
+  const sections = (placesFirst ? [here, best, doing] : [best, here, others, doing]).filter(
     ({ entries }) => entries.length > 0,
   );
   const entries = sections.flatMap((section) => section.entries);
@@ -274,7 +279,10 @@ export function Find({ details, edition, categoryLabels, onChoose, commands }: F
       ? nothing
       : result.total > result.rows.length
         ? `First ${result.rows.length} of ${formatCount(result.total)} matching proteins`
-        : null;
+        : placesFirst
+          ? // The places may fill the list, and the proteins stand below its edge.
+            `${formatCount(result.total)} matching ${result.total === 1 ? "protein" : "proteins"}`
+          : null;
 
   return (
     <div className="protein-search">
@@ -374,7 +382,7 @@ export function Find({ details, edition, categoryLabels, onChoose, commands }: F
             {sections.map((section, s) => (
               // biome-ignore lint/a11y/useSemanticElements: a listbox groups its options with role="group"; a fieldset is not allowed in one
               <div key={section.title} role="group" aria-label={section.title}>
-                {s > 0 || section !== proteins ? (
+                {s > 0 || section !== best ? (
                   <p aria-hidden="true" className="search-section">
                     {section.title}
                   </p>

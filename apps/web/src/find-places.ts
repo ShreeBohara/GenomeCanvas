@@ -16,7 +16,10 @@ export type Place =
 
 export interface Places {
   readonly found: readonly Place[];
-  /** Whether a name begins with what was typed, so it is likelier meant than a protein's. */
+  /**
+   * Whether a name begins with what was typed or has it as whole words, so it is
+   * likelier meant than a protein that only has the word in a name of its own.
+   */
   readonly likely: boolean;
 }
 
@@ -31,8 +34,11 @@ const words = (text: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
-/** 0 for the whole name, 1 when the name begins with the query, 2 when its words are in it. */
-type Rank = 0 | 1 | 2;
+/**
+ * 0 for the whole name, 1 when the name begins with the query, 2 when it has the
+ * query's words, 3 when its words only begin with them.
+ */
+type Rank = 0 | 1 | 2 | 3;
 
 function rank(name: string, query: string): Rank | null {
   const asked = words(query);
@@ -40,7 +46,8 @@ function rank(name: string, query: string): Rank | null {
   if (asked.length === 0 || !asked.every((word) => has.some((other) => other.startsWith(word))))
     return null;
   if (has.join(" ") === asked.join(" ")) return 0;
-  return has.join(" ").startsWith(asked.join(" ")) ? 1 : 2;
+  if (has.join(" ").startsWith(asked.join(" "))) return 1;
+  return asked.every((word) => has.includes(word)) ? 2 : 3;
 }
 
 const best = (...ranks: (Rank | null)[]) =>
@@ -72,7 +79,7 @@ export function findPlaces(
     })
     .slice(0, MOST_ROLES);
   const all: { at: Rank; place: Place }[] = [...regions, ...named].sort((a, b) => a.at - b.at);
-  return { found: all.map(({ place }) => place), likely: all.some(({ at }) => at < 2) };
+  return { found: all.map(({ place }) => place), likely: all.some(({ at }) => at < 3) };
 }
 
 /** Whether what was typed asks for this action by name. */
