@@ -1,0 +1,153 @@
+
+# Milk and the germ-killing enzyme
+ok   proteins in the lysozyme family (GH22): 8
+ok   ten closest to LALBA: ['LYZL4', 'LYZL2', 'LYZL1', 'SPACA5', 'LYZL6', 'LYZ', 'CRISP1', 'LYG2', 'LYG1', 'GLIPR1L1']
+ok   of LALBA's ten, in its family: 6
+ok   LALBA's 6 nearest dots are the same 6: ['LYZ', 'LYZL1', 'LYZL2', 'LYZL4', 'LYZL6', 'SPACA5']
+ok   role of LALBA: Other
+ok   role of LYZ: Enzyme
+ok   map distance LALBA to CSN1S1, whole units: 92
+ok   map distance LALBA to CSN2, whole units: 93
+ok   map distance LALBA to CSN3, whole units: 93
+ok   map distance LALBA to LYZ: 0.2
+ok   LYZ's active sites: [53, 71]
+ok   LALBA's active sites: []
+ok   percent of aligned residues LALBA shares with LYZ, domain only: 39
+ok   LALBA at LYZ's two active sites: TE
+ok   percent of aligned residues LYZL1 shares with LYZ, domain only: 48
+ok   LYZL1 at LYZ's two active sites: ED
+ok   percent of aligned residues LYZL2 shares with LYZ, domain only: 48
+ok   LYZL2 at LYZ's two active sites: ED
+ok   percent of aligned residues LYZL4 shares with LYZ, domain only: 40
+ok   LYZL4 at LYZ's two active sites: EG
+ok   percent of aligned residues LYZL6 shares with LYZ, domain only: 45
+ok   LYZL6 at LYZ's two active sites: ED
+ok   percent of aligned residues SPACA5 shares with LYZ, domain only: 44
+ok   SPACA5 at LYZ's two active sites: EE
+ok   percent of aligned residues SPACA3 shares with LYZ, domain only: 52
+ok   SPACA3 at LYZ's two active sites: TN
+ok   SPACA3 among LYZ's ten: False
+ok   family members among SPACA3's ten: 0
+ok   map distance LYZ to SPACA3, whole units: 67
+ok   SPACA3's anchor in the membrane: [(64, 84)]
+ok   caseins among LALBA's ten: []
+
+# p53's unexpected relatives
+ok   grainyhead and CP2 proteins in the atlas: 6
+ok   p53 family in the atlas: ['TP53', 'TP63', 'TP73']
+ok   ten closest to TP53: ['GRHL3', 'TP73', 'GRHL2', 'UBP1', 'GRHL1', 'TFCP2', 'TFCP2L1', 'NFATC2', 'TP63', 'RELA']
+ok   of p53's ten, grainyhead or CP2: 6
+ok   similarity TP53 to GRHL3: 0.8665
+ok   similarity TP53 to TP73: 0.8656
+ok   the same two, as the app prints them: ['0.87', '0.87']
+ok   p53's nearest dot: RELA
+ok   TP73 is p53's nearest dot number: 125
+ok   GRHL3 is p53's nearest dot number: 2654
+ok   of p53's ten, also among its 10 nearest dots: ['NFATC2', 'RELA']
+ok   map distance TP53 to GRHL3, whole units: 37
+ok   map distance TP53 to TP73, whole units: 6
+ok   p53 family among GRHL3's ten: ['TP73', 'TP53', 'TP63']
+ok   p53 family among each grainyhead or CP2 protein's ten: {'GRHL1': ['TP73', 'TP63'], 'GRHL2': ['TP73', 'TP63', 'TP53'], 'GRHL3': ['TP73', 'TP53', 'TP63'], 'TFCP2': ['TP73'], 'TFCP2L1': ['TP73'], 'UBP1': ['TP73']}
+ok   NFAT5 among p53's ten: False
+ok   p53 among NFAT5's ten: False
+ok   NFATC2 among NFAT5's ten: False
+ok   map distance NFATC2 to NFAT5, whole units: 17
+ok   map distance TP53 to NFATC2: 1.2
+ok   proteins of these with a domain UniProt calls RHD: ['NFATC2', 'RELA', 'NFAT5']
+
+# What nobody has written down
+ok   proteins in the atlas: 20429
+ok   without a function text: 3068
+ok   percent without: 15
+ok   AMY2A has a function text: False
+ok   AMY2A: role on the map: Enzyme
+ok   AMY2A: kinds of text UniProt does hold on what it does: ['catalytic activity']
+ok   AMY2A's four closest: ['AMY2B', 'AMY1B', 'AMY1C', 'AMY1A']
+ok   AMY2A to AMY1A, as the app prints it: 1.00
+ok   without a function text, yet with a catalytic activity: 66
+ok   the unnamed group: proteins: 528
+ok   the unnamed group: has a name: False
+ok   the unnamed group: without a function text: 432
+ok   percent of that group: 82
+ok   the three groups with the most such proteins: [(2, 432), (3, 189), (9, 160)]
+ok   the two groups with the largest share: [(127, 'PRAME family', 85), (2, None, 82)]
+ok   existence uncertain, whole atlas: 510
+ok   existence uncertain, in that group: 240
+ok   percent of that group uncertain: 45
+ok   median length in that group: 136
+ok   median length, whole atlas: 415
+ok   C3orf62: name: Uncharacterized protein C3orf62
+ok   C3orf62: group: 2
+ok   C3orf62: of its ten closest, with a function text: 2
+ok   HBQ1 has a function text: False
+ok   globins in the atlas: 12
+ok   globins among HBQ1's ten: 10
+ok   of those, with a function text: 9
+ok   HBQ1: keyword Oxygen transport: True
+ok   placed proteins without a function text: 3047
+ok   all ten closest lack one too: 288
+ok   all ten closest have one: 344
+ok   function texts that begin Unknown or Not known: 13
+ok   UniProt says: product of a dubious prediction, whole atlas: 240
+ok   the same, in the unnamed group: 199
+ok   ST20-AS1: length: 130
+ok   ST20-AS1: existence: uncertain
+
+# The virus genes that help build a placenta
+ok   envelope proteins in the atlas: 25
+ok   with a place on the map: 16
+ok   without one: 9
+ok   why: ['not_in_gene_set']
+ok   syncytin-1's nearest dots that are envelope proteins, before any other: 15
+ok   map distance to the 14th, the 15th, and the first that is none: [0.1, 0.6, 4.8]
+ok   envelope proteins among syncytin-1's ten: 10
+ok   similarity ERVW-1 to ERVFC1: 0.9723
+ok   the same, as the app prints it: 0.97
+ok   similarity ERVW-1 to ERVFRD-1: 0.9651
+ok   placed, and UniProt says fusion was kept: ['ERVFRD-1', 'ERVW-1']
+ok   placed, and UniProt says fusion was lost: 9
+ok   placed, and UniProt says neither: 5
+ok   name of their group: DNA-binding
+ok   proteins in that group: 99
+ok   of them with the keyword DNA-binding: 35
+ok   envelope proteins with that keyword: 0
+ok   ERVV-1 has a function text: False
+ok   envelope proteins among ERVV-1's ten: 10
+
+# One gene, hormones that pull opposite ways
+ok   glucagon, GLP-1 and GLP-2 in the precursor: [(53, 81), (92, 128), (146, 178)]
+ok   length of the precursor: 180
+ok   ten closest to GLP1R: ['VIPR1', 'SCTR', 'GCGR', 'GIPR', 'GHRHR', 'VIPR2', 'CRHR1', 'CRHR2', 'PTH2R', 'ADCYAP1R1']
+ok   receptor family 2 among GLP1R's ten: 10
+ok   GLP2R among GLP1R's ten: False
+ok   ten closest to GCG: ['VIP', 'TAC1', 'OSTN', 'PENK', 'NMS', 'CALCA', 'NPY', 'CALCB', 'IAPP', 'ADCYAP1']
+ok   glucagon family among GCG's ten: ['VIP', 'ADCYAP1']
+ok   map distance GCG to GLP1R, whole units: 94
+ok   map distance GCG to GCGR, whole units: 94
+ok   map distance GLP1R to GLP2R: 0.6
+ok   GLP1R among GLP2R's ten: True
+ok   GLP1R among GCG's ten: False
+ok   GCG among GLP1R's ten: False
+
+# Candidates not written out
+ok   globins among HBB's ten: 10
+ok   name of the globins' group: Metalloprotease
+ok   smell receptors: 432
+ok   groups they fall into: [33, 57, 62, 280]
+ok   keratins: 54
+ok   groups they fall into: 1
+ok   ACE2's closest: ['ACE', 'NLN', 'ANPEP']
+ok   serpins among AGT's ten: 10
+ok   insulin's ten: ['INSL3', 'RLN3', 'INSL5', 'AGRP', 'CORT']
+ok   IGF1 among insulin's ten: False
+ok   haptoglobin's two closest: ['HPR', 'CFHR4']
+ok   alpha-crystallin to gamma-crystallin, map distance: 116
+ok   red opsin's closest: ['OPN1MW', 'OPN1MW2', 'OPN1MW3', 'OPN1SW', 'RHO']
+
+# The report
+ok   14 UniProt sentences stand word for word in their record
+ok   24 accessions exist in the release
+ok   24 addresses name proteins, roles and parts of this release
+ok   57 numbers in the stories come from above or from a named paper
+
+All checks passed.
