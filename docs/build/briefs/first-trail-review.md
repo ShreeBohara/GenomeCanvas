@@ -1,0 +1,7 @@
+# Work order · Independent walkthrough checks
+
+Read PROJECT.md, AGENTS.md, ADR 14, the first-trail brief and the existing browser suite. Own a new apps/web/e2e/trail.spec.ts and docs/build/reports/first-trail-review.md in your isolated v2 clone. Coordinate accessible labels with the implementation worker. Early on, verify independently from the built sample and full files that the proposed claims, stable records and pins hold, and send your findings to the lead.
+
+1. Write user-facing browser regressions for the first Trail. Enter from the homepage; go through both steps, inspect release evidence, restore an exact link in a second isolated browser context, test Back/Next/Previous and exit. Confirm the normal focus command and meaningful text without WebGL. Exercise wrong/missing release and other important invalid states, including ambiguity and a mismatched protein. Verify the reader neither sees unvalidated claims nor loses access to the ordinary atlas.
+2. Derive expected evidence from the release independently of the feature code. Check phone, keyboard, reduced motion and a useful accessibility audit. Prefer accessible roles. Coordinate with the lead before running any browser suites. Browser runs should use one worker for the targeted checks.
+3. Review implementation once available. Report reproducible problems and verify corrections. Write the report with what you actually ran. Commit only your files locally on v2. The lead integrates and verifies the whole milestone.

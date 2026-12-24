@@ -1,0 +1,347 @@
+/* The frame: the page's base, the skip link, the bars, the search and the
+   shared pieces every screen uses. Type and colour come from the tokens in
+   @genomecanvas/ui. */
+@import "tailwindcss";
+@import "@genomecanvas/ui/tailwind.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--gc-bg);
+    color: var(--gc-text);
+    font-family: var(--gc-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--gc-focus);
+    outline-offset: 2px;
+  }
+}
+
+/* The skip link waits above the page until Tab reaches it. */
+.skip-link {
+  position: fixed;
+  top: var(--gc-gutter);
+  left: var(--gc-gutter);
+  z-index: var(--gc-layer-skip);
+  padding: 0.65rem 0.95rem;
+  border-radius: var(--gc-radius-control);
+  background: var(--gc-accent);
+  color: var(--gc-on-accent);
+  font-size: var(--gc-text-sm);
+  font-weight: var(--gc-weight-strong);
+  transform: translateY(calc(-100% - 2 * var(--gc-gutter)));
+}
+.skip-link:focus { transform: none; }
+
+.frame { display: flex; flex-direction: column; min-height: 100%; }
+.frame > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.frame > main:focus { outline: none; }
+.frame-bar { position: relative; z-index: var(--gc-layer-bar); flex: none; }
+.frame-bar-inner { display: flex; align-items: center; min-width: 0; }
+.frame-nav { display: flex; align-items: center; min-width: 0; }
+.frame-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: var(--gc-target);
+  height: var(--gc-target);
+  padding: 0 0.85rem 0 0.8rem;
+  border-radius: var(--gc-radius-control);
+  color: var(--gc-text);
+  font-size: var(--gc-text-sm);
+  font-weight: var(--gc-weight-strong);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.frame-mark:hover { background: var(--gc-surface-hover); }
+.frame-mark:focus-visible, .frame-back:focus-visible { outline-offset: -2px; }
+
+/* On the map the bar is the command bar: one panel floating on the field. */
+.frame-map { height: 100%; height: 100dvh; overflow: hidden; background: var(--gc-bg); }
+.frame-map .frame-bar { position: absolute; inset: var(--gc-gutter) var(--gc-gutter) auto; pointer-events: none; }
+.frame-map .frame-bar-inner {
+  width: min(35.5rem, 100%);
+  height: var(--gc-target);
+  border-radius: var(--gc-radius-panel);
+  background: var(--gc-surface);
+  box-shadow: var(--gc-elevation-panel);
+  pointer-events: auto;
+}
+.frame-map .frame-mark { border-right: 1px solid var(--gc-border); border-radius: var(--gc-radius-panel) 0 0 var(--gc-radius-panel); }
+.frame-search { min-width: 0; }
+.frame-search .protein-search { width: 100%; }
+.frame-search .search-input { text-overflow: ellipsis; }
+.frame-map .frame-search { flex: 1; align-self: stretch; }
+.frame-map .frame-search .protein-search { height: 100%; }
+.frame-map .frame-search .search-input { height: 100%; border: 0; border-radius: 0; background: transparent; padding-left: 2.55rem; }
+.frame-map .frame-search .search-input:focus-visible { outline-offset: -2px; border-radius: var(--gc-radius-control); }
+.frame-map .frame-search .search-glyph { left: 0.95rem; }
+
+/* Inside a walkthrough of another edition the search gives way to a way out. */
+.frame-search .trail-exit { width: 100%; height: 100%; padding: 0 1rem; text-align: left; color: var(--gc-text); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.frame-search .trail-exit:focus-visible { outline-offset: -2px; border-radius: var(--gc-radius-control); }
+
+/* Every other page: a slim bar across the top with the way back to the map. */
+.frame-page .frame-bar { border-bottom: 1px solid var(--gc-border); background: var(--gc-surface); }
+/* The bar's edges line up with the reading column of the protein page. */
+.frame-page .frame-bar-inner {
+  width: min(100% - clamp(2.25rem, 8vw, 8rem), 74rem);
+  min-height: 3.5rem;
+  margin-inline: auto;
+  padding-block: 0.375rem;
+  gap: var(--gc-space-2) var(--gc-space-4);
+}
+.frame-page .frame-nav { flex: 1; gap: var(--gc-space-1); }
+.frame-page .frame-mark { margin-left: -0.8rem; }
+.frame-page .frame-search { flex: 0 1 24rem; }
+.frame-page .search-input { height: 2.5rem; }
+.frame-page .frame-theme { margin-right: -0.6rem; }
+.frame-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--gc-target);
+  padding: 0 0.6rem;
+  border-radius: var(--gc-radius-control);
+  color: var(--gc-text-muted);
+  font-size: var(--gc-text-sm);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+.frame-back:hover { color: var(--gc-text); }
+
+@media (max-width: 640px) {
+  .frame-wordmark { display: none; }
+  .frame-mark { justify-content: center; padding: 0; }
+  /* What the search finds takes the whole bar's width. */
+  .frame-map .frame-bar-inner { position: relative; }
+  .frame-map .frame-search .protein-search { position: static; }
+  .frame-map .frame-search .search-glyph { left: calc(var(--gc-target) + 1rem); }
+  /* On a phone the search takes a row of its own under the mark and the way back. */
+  .frame-page .frame-bar-inner { flex-wrap: wrap; padding-block: 0.25rem 0.625rem; }
+  .frame-page .frame-search { order: 3; flex: 1 0 100%; }
+}
+
+@media print {
+  .skip-link, .frame-search, .frame-theme, .frame-back { display: none; }
+  .frame-page .frame-bar { border-bottom: 0; background: none; }
+}
+
+/* Shared pieces. */
+.icon { display: block; flex: none; }
+.icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--gc-target);
+  height: var(--gc-target);
+  border-radius: var(--gc-radius-control);
+  color: var(--gc-text);
+  cursor: pointer;
+}
+.icon-button:hover { background: var(--gc-surface-hover); }
+.icon-button:focus-visible { outline-offset: -2px; }
+
+/* A finger resting on the control shows its tip, not the platform's text selection. */
+.tooltip-anchor { position: relative; display: inline-flex; flex: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.tooltip {
+  position: absolute;
+  left: 50%;
+  z-index: var(--gc-layer-popover);
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--gc-radius-sm);
+  background: var(--gc-accent);
+  color: var(--gc-on-accent);
+  font-size: var(--gc-text-xs);
+  line-height: var(--gc-leading-snug);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%);
+  transition: opacity var(--gc-duration-fast) var(--gc-ease), visibility 0s linear var(--gc-duration-fast);
+}
+.tooltip-below { top: calc(100% + 0.35rem); }
+.tooltip-above { bottom: calc(100% + 0.35rem); }
+.tooltip-end { left: auto; right: 0; transform: none; }
+.tooltip[data-open="true"] { opacity: 1; visibility: visible; transition-delay: 0s; }
+
+.floating-panel { border-radius: var(--gc-radius-panel); background: var(--gc-surface); box-shadow: var(--gc-elevation-panel); color: var(--gc-text); }
+.floating-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gc-space-2); min-height: var(--gc-target); padding: 0 0 0 1rem; }
+.floating-panel-title { font-size: var(--gc-text-sm); font-weight: var(--gc-weight-strong); }
+.floating-panel-body { padding: 0 1rem 1rem; font-size: var(--gc-text-sm); line-height: var(--gc-leading-normal); }
+
+.disclosure { border-bottom: 1px solid var(--gc-border); }
+.disclosure-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gc-space-2);
+  width: 100%;
+  min-height: var(--gc-target);
+  text-align: left;
+  font-size: var(--gc-text-sm);
+  font-weight: var(--gc-weight-strong);
+  cursor: pointer;
+}
+.disclosure-toggle .icon { transition: transform var(--gc-duration-fast) var(--gc-ease); }
+.disclosure[data-open="true"] .disclosure-toggle .icon { transform: rotate(180deg); }
+.disclosure-body { padding-bottom: 0.85rem; color: var(--gc-text-muted); font-size: var(--gc-text-sm); line-height: var(--gc-leading-normal); }
+
+.kind-mark { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--gc-text-muted); font: var(--gc-text-xs)/1.4 var(--gc-font-mono); }
+.kind-mark svg { flex: none; color: var(--gc-text); }
+
+/* The phone sheet rests at a peek, half or full height over the map. */
+.phone-sheet {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: var(--gc-layer-sheet);
+  display: flex;
+  flex-direction: column;
+  height: var(--sheet-height);
+  border-radius: var(--gc-radius-panel) var(--gc-radius-panel) 0 0;
+  background: var(--gc-surface);
+  box-shadow: var(--gc-elevation-panel);
+  transition: height var(--gc-duration-base) var(--gc-ease);
+}
+.phone-sheet[data-dragging="true"] { transition: none; }
+/* The whole head is the handle; its words are drawn over it and let the hand through. */
+.sheet-handle { position: absolute; inset: 0 0 auto; display: grid; justify-items: center; align-items: start; width: 100%; height: 80px; padding-top: 0.4rem; border-radius: inherit; cursor: grab; touch-action: none; }
+.sheet-handle::before { content: ""; width: 2.25rem; height: 0.25rem; border-radius: 999px; background: var(--gc-control-border); }
+.sheet-handle:focus-visible { outline-offset: -3px; }
+.sheet-head { position: relative; flex: none; min-height: 80px; padding: 1.05rem 3.6rem 0 1rem; pointer-events: none; }
+.sheet-close { position: absolute; top: 0.9rem; right: 0.4rem; }
+.sheet-title { padding-top: 0.6rem; font-size: var(--gc-text-sm); font-weight: var(--gc-weight-strong); }
+.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1rem 1rem; font-size: var(--gc-text-sm); line-height: var(--gc-leading-normal); }
+
+/* The search, which sits in the map's command bar. */
+.protein-search {
+  position: relative;
+  width: min(27rem, 49%);
+}
+.search-input {
+  width: 100%;
+  height: 2.65rem;
+  padding: 0 3rem 0 2.8rem;
+  border: 1px solid var(--gc-border);
+  border-radius: 0.4rem;
+  background: var(--gc-bg);
+  font-size: 0.875rem;
+}
+.search-input::placeholder { color: var(--gc-text-muted); opacity: 1; }
+.search-glyph {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  margin-top: -0.52rem;
+  width: 0.84rem;
+  height: 0.84rem;
+  border: 1.6px solid currentColor;
+  border-radius: 50%;
+}
+.search-glyph::after {
+  content: "";
+  position: absolute;
+  bottom: -0.2rem;
+  right: -0.33rem;
+  width: 0.43rem;
+  border-top: 1.6px solid;
+  transform: rotate(46deg);
+}
+.search-shortcut {
+  pointer-events: none;
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.025rem 0.42rem;
+  border: 1px solid var(--gc-border);
+  border-radius: 0.2rem;
+  color: var(--gc-text-muted);
+  font: 0.72rem/1.25rem var(--gc-font-mono);
+}
+.search-popup, .search-empty {
+  position: absolute;
+  inset: calc(100% + 0.35rem) 0 auto;
+  max-height: min(45dvh, 25rem, max(0px, calc(var(--search-visible-space, 100dvh) - 0.75rem)));
+  overflow: auto;
+  border: 1px solid var(--gc-border);
+  border-radius: 0.4rem;
+  background: var(--gc-surface);
+  box-shadow: var(--gc-elevation-panel);
+}
+/* The count stays put while the list under it scrolls. */
+.search-popup { display: flex; flex-direction: column; overflow: hidden; }
+.search-results { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.search-count {
+  flex: none;
+  /* Gives its line to the results where a phone's keyboard leaves less than two of them. */
+  max-height: max(0px, calc((var(--search-visible-space, 100dvh) - 9rem) * 100));
+  overflow: hidden;
+  padding-inline: 0.9rem;
+  /* A whole number of pixels, or the last result cannot scroll fully into view. */
+  line-height: 1.75rem;
+  border-bottom: 1px solid var(--gc-border);
+  color: var(--gc-text-muted);
+  font-size: var(--gc-text-xs);
+}
+.search-empty, .search-result { padding: 0.65rem 0.9rem; font-size: 0.875rem; }
+.search-result {
+  cursor: pointer;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+.search-result + .search-result { border-top: 1px solid var(--gc-border); }
+.search-result[aria-selected="true"] {
+  background: var(--gc-surface-selected);
+  border-inline-start: 3px solid var(--gc-accent);
+  padding-inline-start: calc(0.9rem - 3px);
+}
+.search-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.55rem;
+  font-family: var(--gc-font-mono);
+}
+.search-section { padding: 0.5rem 0.9rem 0.25rem; border-top: 1px solid var(--gc-border); color: var(--gc-text-muted); font-size: var(--gc-text-xs); font-weight: var(--gc-weight-strong); }
+.search-results > :first-child > .search-section { border-top: 0; }
+.search-place { display: flex; align-items: center; gap: 0.5rem; font-weight: var(--gc-weight-strong); }
+.search-also { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
+.search-accession, .search-enter {
+  color: var(--gc-text-muted);
+  font-size: var(--gc-text-xs);
+}
+.search-enter { visibility: hidden;
+  float: right;
+  font-family: var(--gc-font-mono);
+  padding-inline: 0.28rem;
+  border: 1px solid var(--gc-border);
+  border-radius: 0.2rem;
+}
+.search-result[aria-selected="true"] .search-enter { visibility: visible; }
+@media (hover: hover) {
+  .search-result[aria-selected="false"]:hover { background: var(--gc-bg); }
+}
+@media (hover: none) {
+  .search-enter { display: none; }
+}
+@media (max-width: 720px) {
+  .protein-search { width: 100%; }
+  .search-input { height: 2.55rem; padding-right: 0.7rem; font-size: 1rem; }
+  .search-shortcut { display: none; }
+}
+
+
+.atlas-status { margin: auto; padding: 1.2rem; }

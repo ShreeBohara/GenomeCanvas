@@ -1,0 +1,39 @@
+{
+  "description": "Points format version 1 test vectors, from the worked example in docs/formats/points-v1.md. Read by the TypeScript tests in packages/query and the Python tests in forge, so the writer and the reader agree byte for byte. A row is [x, y, category]; null in x and y means the row has no position.",
+  "valid": [
+    {
+      "why": "the worked example: row 0 at (1.5, -2.0) in category 0; row 1 not placed, in category 3",
+      "hex": "474350540100100002000000000000000000c03f0000c07f000000c00000c07f0003",
+      "rows": [[1.5, -2.0, 0], [null, null, 3]],
+      "placed": 1
+    },
+    {
+      "why": "an empty file is only a header",
+      "hex": "47435054010010000000000000000000",
+      "rows": [],
+      "placed": 0
+    }
+  ],
+  "invalid": [
+    {
+      "why": "only x is NaN: half a position",
+      "hex": "474350540100100001000000000000000000c07f000000c000",
+      "code": "half_placed"
+    },
+    {
+      "why": "only y is NaN: half a position",
+      "hex": "47435054010010000100000000000000000000400000c07f00",
+      "code": "half_placed"
+    },
+    {
+      "why": "x is positive infinity",
+      "hex": "474350540100100001000000000000000000807f0000000000",
+      "code": "non_finite"
+    },
+    {
+      "why": "version 0, which the app no longer reads",
+      "hex": "474350540000100002000000000000000000c03f0000803e000000c0000080400003",
+      "code": "unsupported_version"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# Work order · Give the phone map room to draw
+
+Read PROJECT.md and AGENTS.md. In the lead's settled 375 × 812 light-theme full titin walkthrough the whole protein cloud is roughly 40 pixels across. The fixed 48-pixel camera margin on each edge can consume most of a short canvas. Try the real sample and full walkthrough, especially the sample with its extra notice. The walkthrough must still give an unplaced protein no marker.
+
+1. Measure the canvas and cloud on direct titin links. Find and fix the cause of wasted room across short canvases. Keep every position visible on fit, existing wide-screen composition, button/keyboard actions, motion preference and the same final camera after Next as direct navigation. Give dots and controls distinct usable space. Keep reading and step navigation accessible.
+2. Record a failing regression before the fix. Cover the actual phone fit with real screen geometry and release positions. Check the fit calculation at normal desktop size and short phone size. Review both themes and profiles. Coordinate browser resources with the lead.
+3. Work in an isolated v2 clone. Own the engine and focused mobile-map regression tests. If the layout needs a small CSS adjustment, coordinate with the walkthrough builder. Omit general redesign, datasets and unrelated controls. Write docs/build/reports/phone-map-fit.md, recording portable before and after measurements and remaining limits. Do not push.

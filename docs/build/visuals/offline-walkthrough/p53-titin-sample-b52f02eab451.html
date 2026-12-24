@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>p53 and titin · GenomeCanvas</title>
+<style>:root {
+  color-scheme: light dark;
+  --paper: #fffefa;
+  --ink: #252923;
+  --muted: #565e54;
+  --line: #c7cbc1;
+  --accent: #235d54;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #191d1a;
+    --ink: #eceee6;
+    --muted: #afb7ac;
+    --line: #495149;
+    --accent: #a6d9cc;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+main {
+  margin: auto;
+  max-width: 47rem;
+  padding: clamp(1.25rem, 5vw, 3.5rem);
+  overflow-wrap: anywhere;
+}
+header, section { border-bottom: 1px solid var(--line); padding-block: 1.5rem; }
+h1, h2 { font: normal 2rem/1.12 Georgia, serif; letter-spacing: -.035em; margin: 0 0 1rem; }
+h1 { font-size: clamp(2.35rem, 6vw, 3.75rem); }
+.kicker, dt { font: 0.85rem/1.45 ui-monospace, monospace; color: var(--muted); }
+.kicker { margin: 0 0 .9rem; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; }
+a { color: var(--accent); text-underline-offset: .2em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: .2rem; }
+dl { padding-left: 1rem; border-left: 2px solid var(--line); }
+dd { margin: .15rem 0 .85rem; }
+.footnote { font-size: .91rem; }
+code { font-size: .95em; }
+footer { padding-top: 2rem; }
+li + li { margin-top: .65rem; }
+@page { margin: 16mm; }
+@media print {
+  :root { color-scheme: light; --ink: black; --paper: white; --muted: #333; --line: #999; --accent: black; }
+  main { max-width: none; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.5rem; }
+  header, section { padding-block: .7rem; }
+  section, li, dl, footer p { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
+</style></head><body><main>
+<header><p class="kicker">GenomeCanvas · Sample atlas</p>
+<h1>Why does p53 have a map position while titin has none?</h1>
+<nav aria-label="In this walkthrough"><a href="#p53">p53</a><a href="#titin">Titin</a><a href="#sources">Evidence and sources</a></nav></header>
+<section id="p53" aria-labelledby="p53-heading">
+  <h2 id="p53-heading">Why p53 has a position</h2>
+  <p>UniProt supplies a numerical summary of the p53 sequence, called a ProtT5 embedding. The atlas places p53 near proteins with similar summaries. A shared function or an exact sequence match needs separate evidence.</p>
+  <dl>
+    <dt>Curated sequence</dt><dd>Cellular tumor antigen p53 · TP53 · P04637<br><strong>393 amino acids</strong></dd>
+    <dt>Predicted position</dt><dd>x -48.676, y 47.948 (rounded).</dd>
+  </dl>
+  <p class="footnote">Protein index, zero-based row 66. The map positions file supplies coordinates at this row. <a href="#sources">Source files</a></p>
+  <p class="footnote"><a href="https://www.uniprot.org/uniprotkb/P04637/entry">Current UniProt record · P04637 (online)</a></p>
+</section>
+<section id="titin" aria-labelledby="titin-heading">
+  <h2 id="titin-heading">Why titin has no position</h2>
+  <p>Titin’s sequence exceeds the length covered by UniProt’s ProtT5 embeddings in this release. The atlas still includes its reviewed protein record.</p>
+  <dl>
+    <dt>Curated sequence</dt><dd>Titin · TTN · Q8WZ42<br><strong>34,350 amino acids</strong></dd>
+    <dt>Predicted position</dt><dd><q>Longer than 12,000 residues. UniProt computes no embedding for sequences this long, so this protein has no place on the similarity map.</q></dd>
+  </dl>
+  <p class="footnote">Protein index, zero-based row 169. The unplaced proteins list cites this row and gives the reason quoted above. <a href="#sources">Source files</a></p>
+  <p class="footnote"><a href="https://www.uniprot.org/uniprotkb/Q8WZ42/entry">Current UniProt record · Q8WZ42 (online)</a></p>
+</section>
+<footer id="sources"><h2>Evidence and sources</h2>
+<p>These excerpts come from the cited edition of the atlas. The file identifiers below refer to the complete source files.</p>
+<p>UniProt Knowledgebase (Swiss-Prot, human), including its ProtT5 embeddings, release 2026_04.</p>
+<p class="footnote">UniProtKB/Swiss-Prot release 2026_04 (4 November 2026), The UniProt Consortium, www.uniprot.org, licensed under CC BY 4.0.<br>CC-BY-4.0 · https://www.uniprot.org/help/license</p>
+<h3>Atlas files and SHA-256 digests</h3>
+<ul class="footnote"><li>Release manifest · atlas-sample<br><code>b52f02eab45187de26627f9f6903c92f405dad59da478a2cae387bc888a8e0ac</code></li>
+<li>Protein index · <code>proteins.52d0e08e5da835e2.json</code><br><code>52d0e08e5da835e2a3bf9eb1e7729876316079ee780c904ff30ebe7fdbffec90</code></li>
+<li>Map positions · <code>points.e84b73005ef0d90b.bin</code><br><code>e84b73005ef0d90b3d07d0c6d03a3f5d9104dbfec3e84c224ddded44c0be490d</code></li>
+<li>Unplaced proteins · <code>unplaced.41ea5e967018c6b3.json</code><br><code>41ea5e967018c6b3d947a61508c2c5cd284d9eb9865fc8c468dc52a507f7053f</code></li>
+</ul></footer></main></body></html>

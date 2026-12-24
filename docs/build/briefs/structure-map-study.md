@@ -1,0 +1,7 @@
+# Draw one verified backbone at its place on the map
+
+Read `PROJECT.md`, `AGENTS.md` and the backbone format. The owner asked to start on map rendering after the protein viewer. This is a bounded visual study for the next lead. Work only in an isolated v2 clone. The production map stays on its existing release path during this study.
+
+1. Use a built local edition and its actual map projection. Draw the real p53 backbone at its selected point on a high-zoom view. Reuse the checked model reader or the verified page renderer. Record which edition and model supplied the geometry and how the dot's centre was obtained. A sampled, flattened or magnified model must be identified in the report.
+2. Capture the map at two practical glyph sizes in one comparison, at desktop or phone scale. Explain what a reader can distinguish and what remains unclear. Record one measurement relevant to choosing a size or subsequent experiment. Save a small WebP in `docs/build/visuals/structures/` and leave a reproducible local procedure, preferably using existing tools.
+3. Write `docs/build/reports/structure-map-study.md`. Limit changes to the report, the study image and a small local helper if needed. Keep visual experiments out of ordinary page loads. No dependencies, new downloads, shared test runs or remote operations. For a protein with many independent pieces or no verified model, retain the ordinary map point. Do not extend this into a general map renderer.

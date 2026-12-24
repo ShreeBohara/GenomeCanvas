@@ -1,0 +1,7 @@
+# Read the curated UniProt record on a protein page
+
+Read PROJECT.md, AGENTS.md, decision 16, the protein page and release reports, and the existing UniProt tables. Implement in an isolated v2 clone. The lead integrates and pushes.
+
+1. Deliver deterministic per-protein, integrity-checked, lazy reading of function, location, disease, keywords and sequence features. Preserve exact curated wording, evidence, source version, qualifiers, partial positions and explained gaps. Respect retained editions and fail closed on corruption. Bound request sizes and avoid thousands of tiny release files.
+2. Design the reading order for a first-time visitor and a biologist. Label the kind and link to the actual source. Connect precise, compatible feature positions to the depicted structure, with fragment and historical numbering handled honestly. If time is tight this link can be cut with evidence. Keep core reading available while detail loads or fails.
+3. Add meaningful unit and browser checks of real release values, gaps, corrupt, delayed and earlier editions. Check both themes at desktop and phone. Include a reproducible before/after capture procedure. Run focused checks, commit small changes and docs/build/reports/curated-protein-records.md. No push, full rebuild, new source download, or deployment. Leave manifests, inventory snapshots and walkthrough edition approvals for lead integration. Coordinate shared manifest or assembly changes with lead.

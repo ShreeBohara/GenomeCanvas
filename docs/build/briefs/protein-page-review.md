@@ -1,0 +1,7 @@
+# Work order · Independently verify the protein pages
+
+Read PROJECT.md, AGENTS.md and the two protein-page work orders. Work in an isolated v2 clone. Own the new browser regression spec and your report. Read the actual release bytes as the expected results independently of the new app. Use the normal sample and full suites, following their existing layout. Agree names with the other workers. Do not modify application code or push.
+
+1. Exercise a real atlas selection → Open protein page → map/back and direct reload. Include an ordinary protein beyond the walkthrough pair, a protein without a dot, a missing accession, and an invalid edition or damaged source. Confirm the standalone view works without graphics. Try cross-profile links. Check titles and absence of stale evidence on failed navigation.
+2. Derive length counts, identities, positions or missing reason, and source hashes from each edition. Ensure a changed input would fail assertions. Check keyboard navigation, overflow and axe at phone and desktop sizes in light and dark. Watch for features under test which an existing catch-all route could incorrectly satisfy.
+3. Watch a focused case fail on the baseline and pass on the integrated implementation. Use a separate local port for your tests. Write docs/build/reports/protein-page-review.md with concrete results and known limits, and report local commits to the lead. The lead handles full gates, audit, publication of the authorized branch.

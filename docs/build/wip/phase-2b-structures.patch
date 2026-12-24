@@ -1,0 +1,920 @@
+diff --git a/forge/src/forge/structures/__init__.py b/forge/src/forge/structures/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/forge/src/forge/structures/archive.py b/forge/src/forge/structures/archive.py
+new file mode 100644
+index 0000000..fa86fed
+--- /dev/null
++++ b/forge/src/forge/structures/archive.py
+@@ -0,0 +1,115 @@
++"""Read AlphaFold DB's proteome archive as a stream of model files.
++
++The archive is a tar of gzip-compressed model files, one flat folder, each
++model twice: `AF-<accession>-F<n>-model_v<version>.cif.gz` and the same in
++`.pdb.gz`. It is untrusted input. It is never extracted: members are read one
++at a time from the stream, a member whose name is not of that form or that is
++not a plain file stops the read, and a member that would decompress to more
++than a fixed bound is refused rather than inflated.
++"""
++
++from __future__ import annotations
++
++import gzip
++import re
++import tarfile
++import zlib
++from collections.abc import Iterator
++from dataclasses import dataclass
++from pathlib import Path
++from typing import IO, Final
++
++MEMBER: Final = re.compile(
++    r"\AAF-(?P<accession>[A-Z0-9]{6,10})-F(?P<fragment>[1-9][0-9]{0,3})-model_v(?P<version>[1-9][0-9]?)"
++    r"\.(?P<format>cif|pdb)\.gz\Z"
++)
++# The largest models (1,400-residue fragments) are a few megabytes as text.
++MAX_COMPRESSED_BYTES: Final = 64 << 20
++MAX_TEXT_BYTES: Final = 256 << 20
++
++
++class ArchiveError(ValueError):
++    """The archive holds something other than the model files it should."""
++
++
++@dataclass(frozen=True, slots=True)
++class MemberName:
++    name: str
++    accession: str
++    fragment: int
++    version: int
++    format: str
++
++    @property
++    def entry_id(self) -> str:
++        return f"AF-{self.accession}-F{self.fragment}"
++
++
++def parse_member_name(name: str) -> MemberName:
++    match = MEMBER.match(name)
++    if match is None:
++        raise ArchiveError(f"unexpected member {name!r}: not an AlphaFold DB model file name")
++    return MemberName(
++        name=name,
++        accession=match["accession"],
++        fragment=int(match["fragment"]),
++        version=int(match["version"]),
++        format=match["format"],
++    )
++
++
++def gunzip_bounded(data: bytes, name: str) -> bytes:
++    """Decompress one gzip member, refusing more than MAX_TEXT_BYTES of output."""
++    decompressor = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
++    out = decompressor.decompress(data, MAX_TEXT_BYTES + 1)
++    if len(out) > MAX_TEXT_BYTES or decompressor.unconsumed_tail:
++        raise ArchiveError(f"{name} decompresses to more than {MAX_TEXT_BYTES} bytes")
++    out += decompressor.flush()
++    if not decompressor.eof or decompressor.unused_data:
++        raise ArchiveError(f"{name} is not exactly one complete gzip stream")
++    return out
++
++
++@dataclass(frozen=True, slots=True)
++class Member:
++    name: MemberName
++    compressed: bytes
++
++    def text(self) -> str:
++        return gunzip_bounded(self.compressed, self.name.name).decode("ascii")
++
++
++def iter_members(stream: IO[bytes], formats: frozenset[str] = frozenset({"cif"})) -> Iterator[Member]:
++    """Every member, in archive order, with the bytes of those whose format is wanted.
++
++    Raises ArchiveError at the first member that is not a plain file with a
++    model file name, and lets tarfile's own error through if the archive is
++    truncated or corrupt, so a damaged archive never ends early in silence.
++    """
++    with tarfile.open(fileobj=stream, mode="r|") as archive:
++        for info in archive:
++            if not info.isreg():
++                raise ArchiveError(f"member {info.name!r} is not a plain file")
++            name = parse_member_name(info.name)
++            if info.size > MAX_COMPRESSED_BYTES:
++                raise ArchiveError(f"member {info.name!r} is {info.size} bytes, more than allowed")
++            if name.format not in formats:
++                yield Member(name, b"")
++                continue
++            handle = archive.extractfile(info)
++            if handle is None:
++                raise ArchiveError(f"member {info.name!r} has no content")
++            data = handle.read()
++            if len(data) != info.size:
++                raise ArchiveError(f"member {info.name!r} ended after {len(data)} bytes")
++            yield Member(name, data)
++
++
++def read_archive(path: Path, formats: frozenset[str] = frozenset({"cif"})) -> Iterator[Member]:
++    with path.open("rb") as stream:
++        yield from iter_members(stream, formats)
++
++
++def gzip_text(text: str) -> bytes:
++    """Gzip with no file name and no timestamp, so the same text gives the same bytes."""
++    return gzip.compress(text.encode("ascii"), compresslevel=9, mtime=0)
+diff --git a/forge/src/forge/structures/geometry.py b/forge/src/forge/structures/geometry.py
+new file mode 100644
+index 0000000..e2e34c9
+--- /dev/null
++++ b/forge/src/forge/structures/geometry.py
+@@ -0,0 +1,389 @@
++"""Backbone geometry that gives the same bytes on every machine.
++
++Library linear algebra (LAPACK, BLAS, numpy's summing loops) can differ in the
++last bits between processors and operating systems, and after rounding to
++whole numbers that becomes different bytes (step 2D). So:
++
++- Coordinates are whole thousandths of an ångström, exactly as the files write
++  them, and every per-residue computation is integer arithmetic: sums, means,
++  rotations and rounding. numpy is used only for whole-number arrays, where
++  every operation is exact.
++- Floating point is used for two small things only, and only with IEEE 754
++  basic operations (+, -, *, / and square root), which are correctly rounded and
++  so identical everywhere, in Python floats, in a fixed order:
++  the eigenvectors of a 3x3 or 4x4 symmetric matrix (cyclic Jacobi, written
++  here), and summary ratios such as an RMSD divided by a radius.
++- A rotation leaves floating point as whole numbers in units of 2^-30 before it
++  touches a coordinate, so a coordinate is a function of integers only.
++
++No transcendental function (sin, cos, exp, log, atan) and no library
++reduction is used anywhere a byte of output depends on it.
++"""
++
++from __future__ import annotations
++
++import math
++from collections.abc import Sequence
++from dataclasses import dataclass
++from typing import Final
++
++import numpy as np
++import numpy.typing as npt
++
++IntArray = npt.NDArray[np.int64]
++
++ROTATION_BITS: Final = 30
++ROTATION_ONE: Final = 1 << ROTATION_BITS
++JACOBI_SWEEPS: Final = 64
++# Coordinates relative to a centre stay below this many thousandths of an
++# ångström (about 4 µm), so every integer product below fits in 64 bits.
++MAX_OFFSET_MILLI: Final = 1 << 22
++
++Matrix3 = tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]
++
++
++class GeometryError(ValueError):
++    """Coordinates outside the range the integer arithmetic is proven safe for."""
++
++
++def round_div(numerator: int, denominator: int) -> int:
++    """numerator / denominator rounded to the nearest whole number, halves to even."""
++    if denominator <= 0:
++        raise ValueError("the denominator must be positive")
++    quotient, remainder = divmod(numerator, denominator)
++    twice = 2 * remainder
++    if twice > denominator or (twice == denominator and quotient % 2 == 1):
++        quotient += 1
++    return quotient
++
++
++def round_div_array(numerators: IntArray, denominator: int) -> IntArray:
++    """round_div for every element of a whole-number array (exact; numpy floor division)."""
++    if denominator <= 0:
++        raise ValueError("the denominator must be positive")
++    quotient = np.floor_divide(numerators, denominator)
++    twice = 2 * (numerators - quotient * denominator)
++    up = (twice > denominator) | ((twice == denominator) & (quotient % 2 == 1))
++    return (quotient + up.astype(np.int64)).astype(np.int64)
++
++
++def as_coordinates(x: Sequence[int], y: Sequence[int], z: Sequence[int]) -> IntArray:
++    return np.array([x, y, z], dtype=np.int64).T.copy()
++
++
++def coordinate_sum(coords: IntArray) -> tuple[int, int, int]:
++    total = coords.sum(axis=0, dtype=np.int64)
++    return int(total[0]), int(total[1]), int(total[2])
++
++
++def centroid(coords: IntArray) -> tuple[int, int, int]:
++    """The mean position, rounded to whole thousandths of an ångström."""
++    n = coords.shape[0]
++    sx, sy, sz = coordinate_sum(coords)
++    return round_div(sx, n), round_div(sy, n), round_div(sz, n)
++
++
++def _check_offsets(offsets: IntArray) -> None:
++    if offsets.size and int(np.abs(offsets).max()) >= MAX_OFFSET_MILLI:
++        raise GeometryError("coordinates more than about 4 µm from their centre")
++
++
++def scatter(coords: IntArray) -> list[list[int]]:
++    """n^2 times the covariance matrix, exactly: n·Σ x_a x_b − Σx_a Σx_b."""
++    n = coords.shape[0]
++    centre = np.array(centroid(coords), dtype=np.int64)
++    d = coords - centre
++    _check_offsets(d)
++    sums = [int(v) for v in d.sum(axis=0, dtype=np.int64)]
++    out = [[0, 0, 0] for _ in range(3)]
++    for a in range(3):
++        for b in range(a, 3):
++            prod = int(np.dot(d[:, a], d[:, b]))
++            out[a][b] = out[b][a] = n * prod - sums[a] * sums[b]
++    return out
++
++
++def jacobi_eigen(matrix: Sequence[Sequence[float]]) -> tuple[list[float], list[list[float]]]:
++    """Eigenvalues and eigenvectors (as rows) of a small symmetric matrix.
++
++    Cyclic Jacobi rotations in a fixed order, with Python floats and only basic
++    operations and square roots, so the result is the same on every machine.
++    """
++    size = len(matrix)
++    a = [[float(matrix[i][j]) for j in range(size)] for i in range(size)]
++    v = [[1.0 if i == j else 0.0 for j in range(size)] for i in range(size)]
++    for _ in range(JACOBI_SWEEPS):
++        off = 0.0
++        for p in range(size):
++            for q in range(p + 1, size):
++                off += a[p][q] * a[p][q]
++        if off == 0.0:
++            break
++        for p in range(size):
++            for q in range(p + 1, size):
++                apq = a[p][q]
++                if apq == 0.0:
++                    continue
++                theta = (a[q][q] - a[p][p]) / (2.0 * apq)
++                t = 1.0 / (abs(theta) + math.sqrt(theta * theta + 1.0))
++                if theta < 0.0:
++                    t = -t
++                c = 1.0 / math.sqrt(t * t + 1.0)
++                s = t * c
++                for k in range(size):
++                    akp = a[k][p]
++                    akq = a[k][q]
++                    a[k][p] = c * akp - s * akq
++                    a[k][q] = s * akp + c * akq
++                for k in range(size):
++                    apk = a[p][k]
++                    aqk = a[q][k]
++                    a[p][k] = c * apk - s * aqk
++                    a[q][k] = s * apk + c * aqk
++                for k in range(size):
++                    vkp = v[k][p]
++                    vkq = v[k][q]
++                    v[k][p] = c * vkp - s * vkq
++                    v[k][q] = s * vkp + c * vkq
++    values = [a[i][i] for i in range(size)]
++    vectors = [[v[k][i] for k in range(size)] for i in range(size)]
++    return values, vectors
++
++
++def _dot(a: Sequence[float], b: Sequence[float]) -> float:
++    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
++
++
++def _cross(a: Sequence[float], b: Sequence[float]) -> list[float]:
++    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
++
++
++def _normalised(a: Sequence[float]) -> list[float]:
++    length = math.sqrt(_dot(a, a))
++    return [a[0] / length, a[1] / length, a[2] / length] if length > 0.0 else [*a]
++
++
++def quantise_rotation(rows: Sequence[Sequence[float]]) -> Matrix3:
++    """A rotation as whole numbers in units of 2^-30 (multiplying by 2^30 is exact)."""
++
++    def row(r: Sequence[float]) -> tuple[int, int, int]:
++        return (
++            round(r[0] * ROTATION_ONE),
++            round(r[1] * ROTATION_ONE),
++            round(r[2] * ROTATION_ONE),
++        )
++
++    return row(rows[0]), row(rows[1]), row(rows[2])
++
++
++def apply_rotation(
++    rotation: Matrix3,
++    coords: IntArray,
++    about: Sequence[int],
++    to: Sequence[int],
++) -> IntArray:
++    """to + rotation · (coords − about), in whole thousandths, rounded halves to even."""
++    d = coords - np.array(about, dtype=np.int64)
++    _check_offsets(d)
++    out = np.empty_like(coords)
++    for i in range(3):
++        r0, r1, r2 = rotation[i]
++        total = r0 * d[:, 0] + r1 * d[:, 1] + r2 * d[:, 2]
++        out[:, i] = round_div_array(total, ROTATION_ONE) + int(to[i])
++    return out
++
++
++@dataclass(frozen=True, slots=True)
++class Frame:
++    """Where a trace is put so glyphs can be instanced: centred, then rotated."""
++
++    centre: tuple[int, int, int]
++    rotation: Matrix3
++    # Variance along each new axis, largest first (thousandths of an ångström squared).
++    spread: tuple[float, float, float]
++    # How each axis's direction was settled: "halves", "first residue" or "unsettled".
++    signs: tuple[str, str]
++
++
++def principal_frame(coords: IntArray) -> Frame:
++    """Centre on the mean; axes along the directions of largest spread.
++
++    x is the direction of largest spread, y the next, z = x × y so the frame is
++    right-handed and a protein is never mirrored. An axis's sign points from the
++    N-terminal half's centre towards the C-terminal half's; if that is exactly
++    perpendicular, towards the first residue from the centre; if that is too,
++    the axis stays as the eigenvector came out, which is still the same on every
++    machine. Equal spreads keep the order the eigenvectors came out in.
++    """
++    n = coords.shape[0]
++    centre = centroid(coords)
++    if n < 2:
++        identity = ((ROTATION_ONE, 0, 0), (0, ROTATION_ONE, 0), (0, 0, ROTATION_ONE))
++        return Frame(centre, identity, (0.0, 0.0, 0.0), ("unsettled", "unsettled"))
++    s = scatter(coords)
++    nn = float(n) * float(n)
++    values, vectors = jacobi_eigen([[s[a][b] / nn for b in range(3)] for a in range(3)])
++    order = sorted(range(3), key=lambda i: (-values[i], i))
++    axes = [_normalised(vectors[i]) for i in order[:2]]
++    half = n // 2
++    first = np.array(coordinate_sum(coords[:half]), dtype=object)
++    second = np.array(coordinate_sum(coords[half:]), dtype=object)
++    towards_c = [float(v) for v in (half * second - (n - half) * first)]
++    total = coordinate_sum(coords)
++    towards_first = [float(n * int(coords[0, k]) - total[k]) for k in range(3)]
++    signs: list[str] = []
++    for k in range(2):
++        how = "unsettled"
++        for name, reference in (("halves", towards_c), ("first residue", towards_first)):
++            d = _dot(axes[k], reference)
++            if d != 0.0:
++                if d < 0.0:
++                    axes[k] = [-axes[k][0], -axes[k][1], -axes[k][2]]
++                how = name
++                break
++        signs.append(how)
++    third = _cross(axes[0], axes[1])
++    spread = (values[order[0]], values[order[1]], values[order[2]])
++    return Frame(centre, quantise_rotation([axes[0], axes[1], third]), spread, (signs[0], signs[1]))
++
++
++def to_frame(coords: IntArray, frame: Frame) -> IntArray:
++    return apply_rotation(frame.rotation, coords, frame.centre, (0, 0, 0))
++
++
++@dataclass(frozen=True, slots=True)
++class Superposition:
++    rotation: Matrix3
++    moving_centre: tuple[int, int, int]
++    target_centre: tuple[int, int, int]
++
++
++def superpose(moving: IntArray, target: IntArray) -> Superposition:
++    """The rigid motion that best lays `moving` onto `target` (least squares; Horn 1987).
++
++    The 3x3 correlation is exact integer arithmetic; the rotation is the
++    eigenvector of the largest eigenvalue of Horn's 4x4 matrix, from Jacobi.
++    """
++    if moving.shape != target.shape or moving.shape[0] < 1:
++        raise ValueError("superposition needs two equal, non-empty sets of points")
++    m = moving.shape[0]
++    cm = centroid(moving)
++    ct = centroid(target)
++    p = moving - np.array(cm, dtype=np.int64)
++    q = target - np.array(ct, dtype=np.int64)
++    _check_offsets(p)
++    _check_offsets(q)
++    ps = [int(v) for v in p.sum(axis=0, dtype=np.int64)]
++    qs = [int(v) for v in q.sum(axis=0, dtype=np.int64)]
++    s = [[m * int(np.dot(p[:, a], q[:, b])) - ps[a] * qs[b] for b in range(3)] for a in range(3)]
++    sxx, sxy, sxz = s[0]
++    syx, syy, syz = s[1]
++    szx, szy, szz = s[2]
++    horn = [
++        [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
++        [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
++        [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
++        [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz],
++    ]
++    scale = float(m) * float(m)
++    values, vectors = jacobi_eigen([[float(v) / scale for v in row] for row in horn])
++    best = max(range(4), key=lambda i: (values[i], -i))
++    q0, q1, q2, q3 = vectors[best]
++    norm = math.sqrt(q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3)
++    q0, q1, q2, q3 = q0 / norm, q1 / norm, q2 / norm, q3 / norm
++    rows = [
++        [q0 * q0 + q1 * q1 - q2 * q2 - q3 * q3, 2.0 * (q1 * q2 - q0 * q3), 2.0 * (q1 * q3 + q0 * q2)],
++        [2.0 * (q1 * q2 + q0 * q3), q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3, 2.0 * (q2 * q3 - q0 * q1)],
++        [2.0 * (q1 * q3 - q0 * q2), 2.0 * (q2 * q3 + q0 * q1), q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3],
++    ]
++    return Superposition(quantise_rotation(rows), cm, ct)
++
++
++def apply_superposition(sup: Superposition, coords: IntArray) -> IntArray:
++    return apply_rotation(sup.rotation, coords, sup.moving_centre, sup.target_centre)
++
++
++def sum_squared_distances(a: IntArray, b: IntArray) -> int:
++    """Σ |a_i − b_i|², exactly."""
++    d = a - b
++    _check_offsets(d)
++    return int(np.einsum("ij,ij->", d, d, dtype=np.int64))
++
++
++def rms_angstrom(sum_squares_milli: int, count: int) -> float:
++    """Root mean square in ångströms from a sum of squared thousandths."""
++    return math.sqrt(sum_squares_milli / count) / 1000.0 if count else 0.0
++
++
++def radius_of_gyration_milli(coords: IntArray) -> float:
++    """√(Σ|x − mean|² / n) in thousandths of an ångström, from exact integer sums."""
++    n = coords.shape[0]
++    s = scatter(coords)
++    trace = s[0][0] + s[1][1] + s[2][2]
++    return math.sqrt(trace / (n * n * n)) if n else 0.0
++
++
++def segment_bounds(n: int, k: int) -> list[tuple[int, int]]:
++    """k contiguous runs of residues covering 0..n-1, as equal as whole numbers allow.
++
++    Run j is [⌊jn/k⌋, ⌊(j+1)n/k⌋). With fewer residues than runs (n < k) a run
++    is a single residue, ⌊jn/k⌋, so a short protein repeats real positions
++    instead of inventing any.
++    """
++    bounds: list[tuple[int, int]] = []
++    for j in range(k):
++        start = j * n // k
++        end = max((j + 1) * n // k, start + 1)
++        bounds.append((start, end))
++    return bounds
++
++
++def reduce_trace(coords: IntArray, plddt_centi: Sequence[int], k: int) -> tuple[IntArray, list[int]]:
++    """k points, each the mean position of a run of residues, with the run's mean confidence.
++
++    Means are rounded to whole thousandths of an ångström and to whole hundredths.
++    """
++    n = coords.shape[0]
++    points = np.empty((k, 3), dtype=np.int64)
++    confidence: list[int] = []
++    prefix = np.zeros((n + 1, 3), dtype=np.int64)
++    np.cumsum(coords, axis=0, out=prefix[1:])
++    plddt_prefix = [0]
++    for value in plddt_centi:
++        plddt_prefix.append(plddt_prefix[-1] + value)
++    for j, (start, end) in enumerate(segment_bounds(n, k)):
++        count = end - start
++        for axis in range(3):
++            points[j, axis] = round_div(int(prefix[end, axis] - prefix[start, axis]), count)
++        confidence.append(round_div(plddt_prefix[end] - plddt_prefix[start], count))
++    return points, confidence
++
++
++def reduction_deviation(coords: IntArray, points_milli: IntArray, k: int) -> int:
++    """Σ over residues of the squared distance to its place on the reduced trace.
++
++    Each reduced point stands at the middle of its run of residues; a residue
++    between two such middles is compared with the point that far along the
++    straight line between them (rounded to whole thousandths of an ångström),
++    before the first middle with the first point and after the last with the
++    last. Whole-number arithmetic throughout.
++    """
++    n = coords.shape[0]
++    bounds = segment_bounds(n, k)
++    # Twice each run's middle residue index (start + end - 1), to stay in whole numbers.
++    mid2 = np.array([start + end - 1 for start, end in bounds], dtype=np.int64)
++    index2 = 2 * np.arange(n, dtype=np.int64)
++    upper = np.searchsorted(mid2, index2, side="right")
++    places = np.empty_like(coords)
++    for j in range(k + 1):
++        mask = upper == j
++        if not mask.any():
++            continue
++        if j == 0 or j == k:
++            places[mask] = points_milli[0 if j == 0 else k - 1]
++            continue
++        lo, hi = int(mid2[j - 1]), int(mid2[j])
++        span = hi - lo
++        t = (index2[mask] - lo)[:, None]
++        places[mask] = round_div_array((span - t) * points_milli[j - 1] + t * points_milli[j], span)
++    return sum_squared_distances(coords, places)
+diff --git a/forge/src/forge/structures/mmcif.py b/forge/src/forge/structures/mmcif.py
+new file mode 100644
+index 0000000..afe97f0
+--- /dev/null
++++ b/forge/src/forge/structures/mmcif.py
+@@ -0,0 +1,395 @@
++"""Read an AlphaFold DB model in mmCIF (ModelCIF) format into plain values.
++
++Only what the Forge uses is read, and every value is read exactly: coordinates
++as whole thousandths of an ångström and confidences as whole hundredths, from
++their decimal text, never through a float. Which record each value comes from:
++
++    alpha-carbon position    _atom_site, rows whose label_atom_id is CA
++    confidence (pLDDT)       _ma_qa_metric_local.metric_value, one per residue
++                             (each CA's B_iso_or_equiv must carry the same value)
++    mean confidence          _ma_qa_metric_global.metric_value
++    secondary structure      _struct_conf ranges, written by DSSP
++    sequence                 _entity_poly.pdbx_seq_one_letter_code_can
++    which protein, where     _ma_target_ref_db_details: accession, the first and
++                             last UniProt residue modelled, the sequence's CRC64
++                             and UniProt's date for that sequence version
++
++The reader is strict: a file it does not understand raises `ModelFormatError`
++naming what is wrong, so a misread file stops the build instead of passing on
++plausible numbers.
++"""
++
++from __future__ import annotations
++
++import re
++from collections.abc import Iterator, Sequence
++from dataclasses import dataclass
++from typing import Final
++
++import numpy as np
++import numpy.typing as npt
++
++ONE_LETTER: Final = {
++    "ALA": "A",
++    "ARG": "R",
++    "ASN": "N",
++    "ASP": "D",
++    "CYS": "C",
++    "GLN": "Q",
++    "GLU": "E",
++    "GLY": "G",
++    "HIS": "H",
++    "ILE": "I",
++    "LEU": "L",
++    "LYS": "K",
++    "MET": "M",
++    "PHE": "F",
++    "PRO": "P",
++    "SER": "S",
++    "THR": "T",
++    "TRP": "W",
++    "TYR": "Y",
++    "VAL": "V",
++    "SEC": "U",
++}
++
++# DSSP's states as AlphaFold DB writes them in _struct_conf.conf_type_id,
++# reduced to three: helix, strand, other. The reduction is the conventional
++# one (DSSP H, G and I are helices; E is a strand); polyproline II, turns and
++# bends are "other". Residues outside every range are "other" too.
++SECONDARY_STATES: Final = {
++    "HELX_RH_AL_P": "H",  # alpha helix (DSSP H)
++    "HELX_RH_3T_P": "H",  # 3-10 helix (DSSP G)
++    "HELX_RH_PI_P": "H",  # pi helix (DSSP I)
++    "STRN": "E",  # strand in a beta ladder (DSSP E)
++    "HELX_LH_PP_P": "C",  # polyproline II helix (DSSP P)
++    "TURN_TY1_P": "C",  # hydrogen-bonded turn (DSSP T)
++    "BEND": "C",  # bend (DSSP S)
++}
++OTHER_STATE: Final = "C"
++
++_TOKEN: Final = re.compile(r"""'(.*?)'(?=\s|$)|"(.*?)"(?=\s|$)|(\S+)""")
++
++
++class ModelFormatError(ValueError):
++    """The file is not an AlphaFold DB model this reader understands."""
++
++
++@dataclass(frozen=True, slots=True)
++class ParsedModel:
++    entry_id: str
++    db_name: str
++    db_accession: str
++    align_begin: int
++    align_end: int
++    sequence: str
++    sequence_crc64: str
++    sequence_version_date: str
++    global_plddt_centi: int
++    # Per residue, in label_seq_id order 1..n: alpha-carbon x, y, z in whole
++    # thousandths of an ångström (n by 3), and confidence in whole hundredths.
++    ca_milli: npt.NDArray[np.int32]
++    plddt_centi: npt.NDArray[np.int32]
++    ca_b_centi: npt.NDArray[np.int32]
++    secondary: str
++    atom_rows: int
++    conf_types: tuple[str, ...]
++
++    @property
++    def length(self) -> int:
++        return len(self.sequence)
++
++
++def fixed_point(text: str, places: int) -> int:
++    """A decimal number written in text as an exact whole number of 10^-places units."""
++    sign = 1
++    body = text
++    if body[:1] in "+-":
++        sign = -1 if body[0] == "-" else 1
++        body = body[1:]
++    whole, dot, fraction = body.partition(".")
++    if (
++        not body
++        or (dot and not fraction and not whole)
++        or len(fraction) > places
++        or not (whole or fraction)
++        or not whole.isdigit() and whole
++        or not fraction.isdigit() and fraction
++    ):
++        raise ModelFormatError(f"{text!r} is not a decimal number with at most {places} places")
++    return sign * (int(whole or "0") * 10**places + int((fraction + "0" * places)[:places]))
++
++
++def _milli(text: str) -> int:
++    # AlphaFold DB always writes three decimals; the general path catches anything else.
++    if len(text) > 4 and text[-4] == ".":
++        return int(text[:-4] + text[-3:])
++    return fixed_point(text, 3)
++
++
++def _centi(text: str) -> int:
++    if len(text) > 3 and text[-3] == ".":
++        return int(text[:-3] + text[-2:])
++    return fixed_point(text, 2)
++
++
++def _tokens(line: str) -> list[str]:
++    return [str(m.group(m.lastindex or 0)) for m in _TOKEN.finditer(line)]
++
++
++@dataclass
++class _Loop:
++    columns: list[str]
++    rows: list[list[str]]
++
++
++def _lines(text: str) -> Iterator[str]:
++    yield from text.split("\n")
++
++
++def _read_blocks(text: str) -> tuple[dict[str, str], dict[str, _Loop], list[str], int]:
++    """Items, loops (except atom_site), CA rows of atom_site and the count of all its rows.
++
++    atom_site is by far the largest table, so its rows are filtered by a substring
++    test before they are split; a CA row always contains the token CA between
++    spaces. The CA count is checked against the sequence afterwards, so a row
++    missed here cannot pass unnoticed.
++    """
++    items: dict[str, str] = {}
++    loops: dict[str, _Loop] = {}
++    ca_rows: list[str] = []
++    atom_rows = 0
++    lines = text.split("\n")
++    i = 0
++    n = len(lines)
++    if not lines or not lines[0].startswith("data_"):
++        raise ModelFormatError("the file does not start with a data_ block")
++
++    def text_field(start: int) -> tuple[str, int]:
++        # A value in a semicolon-delimited text field: from ';' at line start to the next.
++        parts = [lines[start][1:]]
++        j = start + 1
++        while j < n and not lines[j].startswith(";"):
++            parts.append(lines[j])
++            j += 1
++        if j >= n:
++            raise ModelFormatError("an unterminated text field")
++        return "\n".join(parts), j + 1
++
++    i = 1
++    while i < n:
++        line = lines[i]
++        stripped = line.strip()
++        if not stripped or stripped == "#" or stripped.startswith("#"):
++            i += 1
++            continue
++        if stripped == "loop_":
++            columns: list[str] = []
++            i += 1
++            while i < n and lines[i].startswith("_"):
++                columns.append(lines[i].strip())
++                i += 1
++            category = columns[0].split(".")[0] if columns else ""
++            if category == "_atom_site":
++                names = [c.split(".", 1)[1] for c in columns]
++                while i < n:
++                    row = lines[i]
++                    if not row or row[0] == "#" or row.startswith(("loop_", "_", "data_")):
++                        break
++                    atom_rows += 1
++                    if " CA " in row:
++                        ca_rows.append(row)
++                    i += 1
++                loops["_atom_site"] = _Loop(names, [])
++                continue
++            values: list[str] = []
++            while i < n:
++                row = lines[i]
++                if not row or row[0] == "#" or row.startswith(("loop_", "_", "data_")):
++                    break
++                if row.startswith(";"):
++                    value, i = text_field(i)
++                    values.append(value)
++                    continue
++                values.extend(_tokens(row))
++                i += 1
++            width = len(columns)
++            if width == 0 or len(values) % width:
++                raise ModelFormatError(f"loop {category} has {len(values)} values for {width} columns")
++            loops[category] = _Loop(
++                [c.split(".", 1)[1] for c in columns],
++                [values[k : k + width] for k in range(0, len(values), width)],
++            )
++            continue
++        if stripped.startswith("_"):
++            parts = _tokens(stripped)
++            name = parts[0]
++            if len(parts) >= 2:
++                items[name] = parts[1]
++                i += 1
++            elif i + 1 < n and lines[i + 1].startswith(";"):
++                items[name], i = text_field(i + 1)
++            elif i + 1 < n:
++                following = _tokens(lines[i + 1])
++                if len(following) != 1:
++                    raise ModelFormatError(f"{name} has no single value")
++                items[name] = following[0]
++                i += 2
++            else:
++                raise ModelFormatError(f"{name} has no value")
++            continue
++        if stripped.startswith("data_"):
++            raise ModelFormatError("a second data block; one model per file is expected")
++        raise ModelFormatError(f"unexpected line {i + 1}: {stripped[:40]!r}")
++    return items, loops, ca_rows, atom_rows
++
++
++def _item(items: dict[str, str], name: str) -> str:
++    if name not in items:
++        raise ModelFormatError(f"{name} is missing")
++    return items[name]
++
++
++def _int(text: str, what: str) -> int:
++    if not text.lstrip("-").isdigit():
++        raise ModelFormatError(f"{what} is {text!r}, not a whole number")
++    return int(text)
++
++
++def _column(loop: _Loop, name: str, category: str) -> int:
++    try:
++        return loop.columns.index(name)
++    except ValueError:
++        raise ModelFormatError(f"{category} has no column {name}") from None
++
++
++def parse_model(text: str) -> ParsedModel:
++    items, loops, ca_rows, atom_rows = _read_blocks(text)
++    entry_id = _item(items, "_entry.id")
++    sequence = "".join(_item(items, "_entity_poly.pdbx_seq_one_letter_code_can").split())
++    if not sequence.isalpha() or not sequence.isupper():
++        raise ModelFormatError(f"{entry_id}: the sequence holds letters other than A to Z")
++    prefix = "_ma_target_ref_db_details."
++    db_name = _item(items, prefix + "db_name")
++    accession = _item(items, prefix + "db_accession")
++    begin = _int(_item(items, prefix + "seq_db_align_begin"), "seq_db_align_begin")
++    end = _int(_item(items, prefix + "seq_db_align_end"), "seq_db_align_end")
++    crc = _item(items, prefix + "seq_db_sequence_checksum")
++    version_date = _item(items, prefix + "seq_db_sequence_version_date")
++    global_plddt = _centi(_item(items, "_ma_qa_metric_global.metric_value"))
++    n = len(sequence)
++
++    if "_atom_site" not in loops:
++        raise ModelFormatError(f"{entry_id}: no _atom_site table")
++    site = loops["_atom_site"]
++    col = {
++        name: _column(site, name, "_atom_site")
++        for name in (
++            "group_PDB",
++            "label_atom_id",
++            "label_alt_id",
++            "label_comp_id",
++            "label_seq_id",
++            "Cartn_x",
++            "Cartn_y",
++            "Cartn_z",
++            "B_iso_or_equiv",
++            "pdbx_PDB_model_num",
++        )
++    }
++    width = len(site.columns)
++    xs = [0] * n
++    ys = [0] * n
++    zs = [0] * n
++    bs = [0] * n
++    seen = [False] * n
++    for row in ca_rows:
++        values = row.split() if "'" not in row and '"' not in row else _tokens(row)
++        if len(values) != width:
++            raise ModelFormatError(f"{entry_id}: an atom_site row has {len(values)} values")
++        if values[col["label_atom_id"]] != "CA":
++            continue
++        if values[col["group_PDB"]] != "ATOM" or values[col["pdbx_PDB_model_num"]] != "1":
++            raise ModelFormatError(f"{entry_id}: a CA atom outside model 1 or not ATOM")
++        if values[col["label_alt_id"]] not in (".", "?"):
++            raise ModelFormatError(f"{entry_id}: a CA atom with an alternative location")
++        seq_id = _int(values[col["label_seq_id"]], "label_seq_id")
++        if not 1 <= seq_id <= n:
++            raise ModelFormatError(f"{entry_id}: CA at residue {seq_id} outside 1..{n}")
++        index = seq_id - 1
++        if seen[index]:
++            raise ModelFormatError(f"{entry_id}: two CA atoms for residue {seq_id}")
++        comp = values[col["label_comp_id"]]
++        if ONE_LETTER.get(comp) != sequence[index]:
++            raise ModelFormatError(
++                f"{entry_id}: residue {seq_id} is {comp} in atom_site but "
++                f"{sequence[index]} in the sequence"
++            )
++        seen[index] = True
++        xs[index] = _milli(values[col["Cartn_x"]])
++        ys[index] = _milli(values[col["Cartn_y"]])
++        zs[index] = _milli(values[col["Cartn_z"]])
++        bs[index] = _centi(values[col["B_iso_or_equiv"]])
++    missing = [k + 1 for k, ok in enumerate(seen) if not ok]
++    if missing:
++        raise ModelFormatError(
++            f"{entry_id}: {len(missing)} residue(s) without a CA atom, first {missing[:3]}"
++        )
++
++    local = loops.get("_ma_qa_metric_local")
++    if local is None:
++        raise ModelFormatError(f"{entry_id}: no _ma_qa_metric_local table")
++    seq_col = _column(local, "label_seq_id", "_ma_qa_metric_local")
++    value_col = _column(local, "metric_value", "_ma_qa_metric_local")
++    plddt: list[int | None] = [None] * n
++    for row in local.rows:
++        seq_id = _int(row[seq_col], "_ma_qa_metric_local.label_seq_id")
++        if not 1 <= seq_id <= n or plddt[seq_id - 1] is not None:
++            raise ModelFormatError(f"{entry_id}: confidence for residue {seq_id} twice or outside")
++        plddt[seq_id - 1] = _centi(row[value_col])
++    if any(p is None for p in plddt):
++        raise ModelFormatError(f"{entry_id}: residues without a confidence value")
++
++    secondary = [OTHER_STATE] * n
++    conf_types: set[str] = set()
++    conf = loops.get("_struct_conf")
++    if conf is not None:
++        type_col = _column(conf, "conf_type_id", "_struct_conf")
++        beg_col = _column(conf, "beg_label_seq_id", "_struct_conf")
++        end_col = _column(conf, "end_label_seq_id", "_struct_conf")
++        for row in conf.rows:
++            kind = row[type_col]
++            conf_types.add(kind)
++            if kind not in SECONDARY_STATES:
++                raise ModelFormatError(f"{entry_id}: unknown secondary structure type {kind}")
++            first = _int(row[beg_col], "beg_label_seq_id")
++            last = _int(row[end_col], "end_label_seq_id")
++            if not 1 <= first <= last <= n:
++                raise ModelFormatError(f"{entry_id}: secondary structure range {first}-{last}")
++            state = SECONDARY_STATES[kind]
++            for k in range(first - 1, last):
++                if secondary[k] != OTHER_STATE and secondary[k] != state:
++                    raise ModelFormatError(f"{entry_id}: overlapping secondary structure at {k + 1}")
++                secondary[k] = state
++
++    return ParsedModel(
++        entry_id=entry_id,
++        db_name=db_name,
++        db_accession=accession,
++        align_begin=begin,
++        align_end=end,
++        sequence=sequence,
++        sequence_crc64=crc,
++        sequence_version_date=version_date,
++        global_plddt_centi=global_plddt,
++        ca_milli=np.array([xs, ys, zs], dtype=np.int32).T.copy(),
++        plddt_centi=np.array(plddt, dtype=np.int32),
++        ca_b_centi=np.array(bs, dtype=np.int32),
++        secondary="".join(secondary),
++        atom_rows=atom_rows,
++        conf_types=tuple(sorted(conf_types)),
++    )
++
++
++def one_letter(residues: Sequence[str]) -> str:
++    return "".join(ONE_LETTER.get(r, "X") for r in residues)

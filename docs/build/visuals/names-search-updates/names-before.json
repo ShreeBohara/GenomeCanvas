@@ -1,0 +1,50 @@
+{
+  "desktop-light": [
+    ["DNA-binding transcription factor activity", 346.859375, 342.875],
+    ["S-adenosyl-L-methionine", 675.78125, 470.875],
+    ["Krueppel C2H2-type zinc-finger protein family", 235.8984375, 500.875],
+    ["EGF-like domain", 555.828125, 661.875],
+    ["Olfaction", 622.328125, 783.875],
+    ["TPR repeat", 621.9765625, 364.875],
+    ["Endoplasmic reticulum membrane", 714.390625, 564.875],
+    ["RNA-binding", 477.0625, 268.875],
+    ["Ribonucleoprotein", 704.46875, 261.875],
+    ["T cell receptor", 412.640625, 730.875],
+    ["Keratin", 278.953125, 407.875],
+    ["ANK repeat", 510.7890625, 509.875],
+    ["TRIM/RBCC family", 512.1875, 575.875],
+    ["Actin family", 745.890625, 383.875],
+    ["Tetraspanin family", 711.1171875, 643.875]
+  ],
+  "desktop-dark": [
+    ["DNA-binding transcription factor activity", 354.1015625, 342.875],
+    ["S-adenosyl-L-methionine", 680.671875, 470.875],
+    ["Krueppel C2H2-type zinc-finger protein family", 245.484375, 500.875],
+    ["EGF-like domain", 558.71875, 661.875],
+    ["Olfaction", 624, 783.875],
+    ["TPR repeat", 623.9765625, 364.875],
+    ["Endoplasmic reticulum membrane", 720.5546875, 564.875],
+    ["RNA-binding", 479.1171875, 268.875],
+    ["Ribonucleoprotein", 707.375, 261.875],
+    ["T cell receptor", 415, 730.875],
+    ["Keratin", 280.3828125, 407.875],
+    ["ANK repeat", 512.953125, 509.875],
+    ["TRIM/RBCC family", 516.109375, 575.875],
+    ["Actin family", 748.2109375, 383.875],
+    ["Tetraspanin family", 714.9453125, 643.875]
+  ],
+  "phone-light": [
+    ["S-adenosyl-L-methionine", 233.78125, 428.90625],
+    ["EGF-like domain", 182.828125, 515.90625],
+    ["Olfaction", 215.328125, 570.90625],
+    ["Nucleolus", 188.515625, 362.90625],
+    ["Keratin", 59.953125, 399.90625]
+  ],
+  "phone-dark": [
+    ["S-adenosyl-L-methionine", 238.671875, 428.90625],
+    ["EGF-like domain", 185.71875, 515.90625],
+    ["Olfaction", 217, 570.90625],
+    ["Nucleolus", 190.0625, 362.90625],
+    ["Keratin", 61.3828125, 399.90625]
+  ]
+}

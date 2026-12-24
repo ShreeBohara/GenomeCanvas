@@ -1,0 +1,3 @@
+# Work order · Search with a short viewport or an input method
+
+Complete the independent search report first. In the same isolated v2 clone apply the bounded fixes it identified. With a result taller than the available list, scrolling should show the active protein’s symbol and accession. Enter while an input method is composing text must keep editing, leaving the open record unchanged; a subsequent normal Enter must still choose the right result. Add focused browser regressions reproducing each issue. Verify the earlier pointer, touch, keyboard and ordinary viewport behaviour. Report actual red and green observations in docs/build/reports/reader-search-edge-cases.md. Work locally on v2, no push or full suite.

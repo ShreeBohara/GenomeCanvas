@@ -1,0 +1,109 @@
+<!doctype html><meta charset="utf-8"><title>Protein map shape study</title>
+<style>*{margin:0}canvas{display:block}</style><canvas width="1440" height="900"></canvas>
+<script type="module">
+const canvas = document.querySelector("canvas");
+const gl = canvas.getContext("webgl2", {antialias:true, depth:false, alpha:false, preserveDrawingBuffer:true});
+if (!gl) throw Error("WebGL 2 unavailable");
+const debug = gl.getExtension("WEBGL_debug_renderer_info");
+const timing = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+const buffer = async name => (await fetch(name)).arrayBuffer();
+const metadata = await (await fetch("summary.json")).json();
+const pointBytes = await buffer("points.bin");
+const count = new DataView(pointBytes).getUint32(8, true);
+const x = new Float32Array(pointBytes,16,count), y = new Float32Array(pointBytes,16+4*count,count);
+const eligible = new Uint16Array(await buffer("rows.bin"));
+const ordinal = new Map(Array.from(eligible, (row,i) => [row,i]));
+const placed = Array.from(x.keys()).filter(i=>Number.isFinite(x[i]));
+const focus = metadata.study_rows.TP53;
+const near = placed.filter(i => Math.abs(x[i]-x[focus])*360 < 760 && Math.abs(y[i]-y[focus])*360 < 480);
+const spaced = near.filter(i => ordinal.has(i) && placed.every(j =>
+  i === j || Math.max(Math.abs(x[i]-x[j]), Math.abs(y[i]-y[j]))*360 >= 36));
+
+function program(vertex,fragment) {
+  const p = gl.createProgram();
+  for (const [kind,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s,"#version 300 es\nprecision highp float;\n"+src);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p,s);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  return p;
+}
+const shared = `layout(location=0) in vec3 a; uniform vec3 camera;
+vec4 mapVertex(vec2 offset) { return vec4(((a.xy-camera.xy)*camera.z+offset)/vec2(720.,450.),0.,1.); }`;
+const dots = program(shared+`void main(){gl_Position=mapVertex(vec2(0));gl_PointSize=4.;}`,
+  `out vec4 color;void main(){if(length(gl_PointCoord-0.5)>0.5)discard;color=vec4(.20,.36,.46,1.);}`);
+const lines = program(shared+`uniform highp sampler2D positions; uniform int count;
+void main(){int i=int(a.z)*count+gl_VertexID;
+vec3 pos=texelFetch(positions,ivec2(i%1024,i/1024),0).xyz;
+gl_Position=mapVertex(pos.xy*16.);}`, `out vec4 color;void main(){color=vec4(.08,.24,.34,1.);}`);
+
+function attribute(rows, instanced) {
+  const data = new Float32Array(rows.length*(instanced?3:2));
+  rows.forEach((i,k) => {const off=k*(instanced?3:2);data[off]=x[i];data[off+1]=y[i];
+    if(instanced)data[off+2]=ordinal.get(i);});
+  const va=gl.createVertexArray(), b=gl.createBuffer();
+  gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,instanced?3:2,gl.FLOAT,false,0,0);
+  gl.vertexAttribDivisor(0,instanced?1:0);
+  return {va,b,bytes:data.byteLength, count:rows.length};
+}
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const quantile=(xs,q)=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*q)-1];
+const distribution=xs=>xs.length ? {p50:quantile(xs,.5),p95:quantile(xs,.95),p99:quantile(xs,.99),max:Math.max(...xs)} : null;
+window.study = async (k,view) => {
+  const local=view==="near";
+  const shapes=k ? (local?spaced:Array.from(eligible)) : [];
+  const active = new Set(shapes);
+  const points=(local?near:placed).filter(i=>!active.has(i));
+  const pointData=attribute(points,false), instances=attribute(shapes,true);
+  let tex, textureBytes=0;
+  if(k){
+    const all=new Int8Array(await buffer("xyz"+k+".bin"));
+    const height=Math.ceil((all.length/3)/1024);
+    const texels=new Int8Array(height*1024*3);texels.set(all);textureBytes=texels.length;
+    tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8_SNORM,1024,height,0,gl.RGB,gl.BYTE,texels);
+  }
+  const frames=[], queries=[];
+  let prior;
+  for(let f=-24;f<120;f++){
+    const stamp=await nextFrame();
+    if(f>=0)frames.push(stamp-prior); prior=stamp;
+    const theta=Math.PI*2*f/120;
+    const cx=local?x[focus]+.025*Math.sin(theta):2*Math.sin(theta);
+    const cy=local?y[focus]+.015*Math.cos(theta):-6+2*Math.cos(theta);
+    const zoom=local?370-10*Math.cos(theta):4+.1*Math.sin(theta);
+    let query;
+    if(timing && f>=0){query=gl.createQuery();gl.beginQuery(timing.TIME_ELAPSED_EXT,query);}
+    gl.clearColor(.97,.97,.95,1); gl.clear(gl.COLOR_BUFFER_BIT);
+    for(const [p,attr] of [[dots,pointData],[lines,instances]]){
+      if(!attr.count)continue;
+      gl.useProgram(p);gl.bindVertexArray(attr.va);
+      gl.uniform3f(gl.getUniformLocation(p,"camera"),cx,cy,zoom);
+      if(p===dots)gl.drawArrays(gl.POINTS,0,attr.count);
+      else{gl.uniform1i(gl.getUniformLocation(p,"count"),k);gl.drawArraysInstanced(gl.LINE_STRIP,0,k,attr.count);}
+    }
+    if(query){gl.endQuery(timing.TIME_ELAPSED_EXT);queries.push(query);}
+  }
+  gl.finish();
+  for(let i=0;i<30 && queries.some(q=>!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE));i++)await nextFrame();
+  const disjoint=timing && gl.getParameter(timing.GPU_DISJOINT_EXT);
+  const gpu=disjoint?[]:queries.filter(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)).map(q=>gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);
+  const error=gl.getError();if(error)throw Error("WebGL error "+error);
+  for(const q of queries)gl.deleteQuery(q);
+  for(const o of [pointData,instances]){gl.deleteBuffer(o.b);gl.deleteVertexArray(o.va);}
+  if(tex)gl.deleteTexture(tex);
+  return {k,view,points:points.length,shapes:shapes.length,draws:Number(!!points.length)+Number(!!shapes.length),
+    gpuInputBytes:textureBytes+pointData.bytes+instances.bytes,
+    gpuSamples:gpu.length,gpuMs:distribution(gpu), frameMs:distribution(frames),over25ms:frames.filter(x=>x>25).length,
+    selected:local?Object.entries(metadata.study_rows).filter(([,i])=>active.has(i)).map(([s])=>s):undefined};
+};
+window.backend={renderer:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):null,
+  vendor:debug?gl.getParameter(debug.UNMASKED_VENDOR_WEBGL):null,version:gl.getParameter(gl.VERSION),timer:!!timing};
+</script>

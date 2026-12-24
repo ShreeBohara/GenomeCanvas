@@ -1,0 +1,3 @@
+# Work order · Independent search review
+
+Read PROJECT.md, AGENTS.md and the reader-search order. Review the proposed search fix from a separate v2 checkout. Check the pinned synonym and competing full-release records, ordering of exact primary and alias results, empty or absent identities, keyboard and pointer consistency, active option visibility and viewport changes. Try normal use and failures that could change the selected protein. Review the full and sample browser assertions, including whether they actually press Enter. Report concrete findings or checks, with evidence, in docs/build/reports/reader-search-review.md. No product edits unless assigned after reporting, no heavy build and no push. The lead owns the combined browser and release checks.
