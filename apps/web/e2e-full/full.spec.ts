@@ -60,7 +60,7 @@ test("fits the full map on a phone when the titin step has no position", async (
 
 test("finds TP53 and focuses it through the address", async ({ page }) => {
   await openAtlas(page);
-  await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
   await page.getByLabel("Find a protein").fill("TP53");
   await expect(page.getByRole("option").first()).toContainText("TP53");
   await page.keyboard.press("Enter");
@@ -73,7 +73,7 @@ test("finds TP53 and focuses it through the address", async ({ page }) => {
 test("finds proteins by their everyday names", async ({ page }) => {
   await openAtlas(page);
   const search = page.getByRole("combobox", { name: "Find a protein" });
-  await expect(search).toBeEnabled({ timeout: 30_000 });
+  await expect(search).toBeEnabled();
   const first = page.getByRole("option").first();
   for (const [query, symbol, called] of [
     ["HER2", "ERBB2", "HER2"],
@@ -110,7 +110,7 @@ test("opens p53 from the keyboard even when an inducible protein also matches", 
 }) => {
   await openAtlas(page);
   const search = page.getByRole("combobox", { name: "Find a protein" });
-  await expect(search).toBeEnabled({ timeout: 30_000 });
+  await expect(search).toBeEnabled();
 
   await search.fill("p53");
   const results = page.getByRole("listbox", { name: "Search results" });
@@ -136,7 +136,7 @@ test("opens p53 from the keyboard even when an inducible protein also matches", 
 test("says titin is not on the map, with the release's reason", async ({ page }) => {
   const canvas = await openAtlas(page, "/?focus=Q8WZ42");
   const reason = full().unplaced.find((u) => u.accession === "Q8WZ42")?.reason ?? "";
-  await expect(page.getByTestId("not-on-map")).toContainText(reason, { timeout: 30_000 });
+  await expect(page.getByTestId("not-on-map")).toContainText(reason);
   await expect(page.getByTestId("focus-pin")).toBeHidden();
   // With no place to go to, the map keeps showing every protein that has one.
   const { region } = await settled(canvas);
@@ -156,7 +156,7 @@ test("offers the same gene's placed protein as a way to go to it", async ({ page
   const canvas = await openAtlas(page, `/?focus=${entry.accession}`);
   const other = entry.same_gene_placed[0] as string;
   const link = page.getByTestId("not-on-map").getByRole("button", { name: new RegExp(other) });
-  await expect(link).toBeVisible({ timeout: 30_000 });
+  await expect(link).toBeVisible();
   const before = await cameraOf(canvas);
   await link.click();
   await expect(page).toHaveURL(new RegExp(`focus=${other}`));
@@ -166,7 +166,7 @@ test("offers the same gene's placed protein as a way to go to it", async ({ page
 test("shows a q-value stored as 0 as below 1e-300, never as 0", async ({ page }) => {
   expect(full().groups.some((g) => g.terms.some((t) => t.q_value === 0))).toBe(true);
   await openAtlas(page);
-  await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
   await openAbout(page);
   await page.getByText(/^([\d,]+) protein groups$/).click();
   const table = page.getByTestId("groups");
@@ -178,7 +178,7 @@ test("measures the first paint of the map, the arrival of the names and the page
   page,
 }) => {
   await openAtlas(page);
-  await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByLabel("Find a protein")).toBeEnabled();
   const measured = await page.evaluate(() => {
     const mark = (name: string) => performance.getEntriesByName(name)[0]?.startTime ?? Number.NaN;
     return {
@@ -207,16 +207,13 @@ for (const [name, conditions] of [
   test(`measures what the first paint downloads and how long it takes, ${name}`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
     const session = await page.context().newCDPSession(page);
     await session.send("Network.enable");
     await session.send("Network.setCacheDisabled", { cacheDisabled: true });
     if (conditions !== null) await session.send("Network.emulateNetworkConditions", conditions);
     await page.goto("/");
-    await expect
-      .poll(() => instancesDrawn(page.locator("canvas")), { timeout: 90_000 })
-      .toBe(full().placedCount);
-    await expect(page.getByLabel("Find a protein")).toBeEnabled({ timeout: 90_000 });
+    await expect.poll(() => instancesDrawn(page.locator("canvas"))).toBe(full().placedCount);
+    await expect(page.getByLabel("Find a protein")).toBeEnabled();
     const measured = await page.evaluate(() => {
       const mark = (n: string) => performance.getEntriesByName(n)[0]?.startTime ?? Number.NaN;
       const painted = mark("gc:map-painted");

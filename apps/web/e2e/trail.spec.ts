@@ -1,12 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import {
-  axeViolations,
-  cameraOf,
-  openAtlas,
-  recordedCameras,
-  startRecordingCameras,
-} from "./helpers.js";
+import { axeViolations, cameraOf, openAtlas } from "./helpers.js";
+import { cameraMoment, momentsDuring } from "./move-frames.js";
 import { expectPhoneMapFit } from "./phone-map-fit.js";
 import { readBuiltFile, readBuiltRelease } from "./release.js";
 
@@ -381,19 +376,25 @@ test.describe("phone with dark theme and reduced motion", () => {
   });
 
   test("reads and navigates steps by keyboard with an immediate map focus", async ({ page }) => {
+    await page.clock.install();
     const canvas = await openAtlas(page);
     const start = page.getByRole("link", { name: entry });
     await expect(start).toBeInViewport();
     expect((await canvas.boundingBox())?.height).toBeGreaterThan(812 / 2);
-    await startRecordingCameras(page);
-    await start.focus();
-    await page.keyboard.press("Enter");
+    const pin = page.getByTestId("focus-pin");
+    const cameras = await momentsDuring(
+      page,
+      cameraMoment(canvas),
+      async () => {
+        await start.focus();
+        await page.keyboard.press("Enter");
+      },
+      async () => (await pin.count()) > 0 && (await pin.textContent()) === p53.gene_symbol,
+    );
     await expectStep(page, "p53");
     // The map may first make room for the sheet, at the same zoom. A flight to
     // p53 would draw the zooms in between.
-    const zooms = (await recordedCameras(page)).map((camera) => camera.split(",")[2]);
-    expect(new Set(zooms).size).toBe(2);
-    const pin = page.getByTestId("focus-pin");
+    expect(new Set(cameras.map((camera) => camera[2])).size).toBe(2);
     await expect(pin).toHaveText(p53.gene_symbol);
     await expect(pin).toBeInViewport({ ratio: 0.9 });
     const trail = trailOf(page);
