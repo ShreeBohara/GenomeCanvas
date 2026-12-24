@@ -748,8 +748,9 @@ test.describe("the engine on its own", () => {
           region,
         ),
     );
-    // 1200 ms is 75 frames: a move that ignored how long it was asked to take would show fewer.
-    expectSteady(animated, 70);
+    // 1200 ms is 75 frames: a move that ignored how long it was asked to take would show
+    // fewer, or more.
+    expectSteady(animated, 70, 1200);
     const jumped = await page.evaluate((asked) => {
       const { atlas } = window as EngineWindow;
       atlas.fit();

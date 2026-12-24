@@ -8,6 +8,8 @@ import { startedState } from "./map-state.js";
 const FRAME_MS = 16;
 /** Time for whatever follows a move, such as the address being written, to show itself. */
 const AFTER_MS = 1_000;
+/** A move ends within this long unless the test asked for longer (plan section 3.6, rule 6). */
+const MOVE_LIMIT_MS = 400;
 
 /** What a test watches during a move: numbers, and whether anything is still changing. */
 export interface Moment {
@@ -66,11 +68,20 @@ export async function momentsDuring(
 /**
  * Expects a move to go steadily from where it was to where it came to rest, through
  * at least `states` of them: each value nearer its end than in the state before,
- * never back and never past. A jump and a move that sets off the wrong way fail here;
- * where it comes to rest is for the caller to check.
+ * never back and never past. A jump and a move that sets off the wrong way fail here,
+ * as does one that lasts longer than `withinMs` of the page's clock; where it comes
+ * to rest is for the caller to check.
  */
-export function expectSteady(seen: readonly (readonly number[])[], states = 10): void {
+export function expectSteady(
+  seen: readonly (readonly number[])[],
+  states = 10,
+  withinMs = MOVE_LIMIT_MS,
+): void {
   expect(seen.length, "states seen").toBeGreaterThanOrEqual(states);
+  // Each frame of a move changes something, so the changes count the frames it took.
+  expect(seen.length - 1, "frames the move took").toBeLessThanOrEqual(
+    Math.ceil(withinMs / FRAME_MS),
+  );
   const last = seen.at(-1) ?? [];
   for (const [i, start] of (seen[0] ?? []).entries()) {
     const way = (last[i] ?? Number.NaN) - start;
