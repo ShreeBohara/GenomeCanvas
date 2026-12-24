@@ -192,7 +192,7 @@ Kinds used below: *measured*, *curated*, *predicted*. Nothing here is *generated
 **Step 2. Some may not be proteins at all**
 `/?focus=Q8NBB2&region=-69.000,-35.000,24.000,20.000,ba890357`
 
-> UniProt is not sure that ST20-AS1 exists as a protein. It warns: “Product of a dubious CDS prediction. May be a non-coding RNA. No experimental confirmation available.” (UniProt, Q8NBB2) UniProt gives 242 human proteins here a warning like that, and 199 of them are in this group.
+> UniProt is not sure that ST20-AS1 exists as a protein. It warns: “Product of a dubious CDS prediction. May be a non-coding RNA. No experimental confirmation available.” (UniProt, Q8NBB2) UniProt gives 240 human proteins here a warning like that, and 199 of them are in this group.
 
 - The warning. *Curated*: `comments`, caution. Existence is "uncertain" for 240 of the 528: `proteins`, protein_existence.
 
@@ -354,13 +354,13 @@ The script is [`check_stories.py`](../visuals/walkthrough-stories/check_stories.
 
 1. **The first page lets the owner choose: met.** Five stories, each with its question, a two-sentence answer and a picture, then my three and why.
 
-2. **Every number is printed by the script: met.** It recomputes each number from the full edition's tables and compares it with the value I wrote by hand. It then checks the report: 58 numbers in the stories and the failed candidates are among those printed, or among the six listed at the top of the script as a paper's. Its limit: it checks that a number was printed, not that it stands in the right sentence. Numbers in this evidence section are outside it. Last lines:
+2. **Every number is printed by the script: met.** It recomputes each number from the full edition's tables and compares it with the value I wrote by hand. It then checks the report: 57 numbers in the stories and the failed candidates are among those printed, or among the six listed at the top of the script as a paper's. Its limit: it checks that a number was printed, not that it stands in the right sentence. Numbers in this evidence section are outside it. Last lines:
 
    ```
    ok   14 UniProt sentences stand word for word in their record
-   ok   22 accessions exist in the release
+   ok   24 accessions exist in the release
    ok   24 addresses name proteins, roles and parts of this release
-   ok   58 numbers in the stories come from above or from a named paper
+   ok   57 numbers in the stories come from above or from a named paper
 
    All checks passed.
    ```
@@ -399,6 +399,8 @@ The script is [`check_stories.py`](../visuals/walkthrough-stories/check_stories.
 
 ## Decisions and departures
 
+- **One number was wrong, and the lead found it.** Story 3, step 2 said that UniProt warns about 242 proteins; the right number is 240. The script had counted every caution with the word "dubious" in it. In two of them the word is about something else: for CASZ1 (Q86V15) another protein from the same gene, and for DNAJB11 (Q9UBS4) two reported interactions, because the experiment probably put the protein in the wrong place in the cell. The script now looks for "product of a dubious prediction" (UniProt once writes "production"). The 199 in the group stands. This 240 is not the 240 of the group whose existence is uncertain: the two sets share 198 proteins but are not the same, so the number check alone could not tell them apart. With 242 written back into the report, the number check failed on `242`; with 242 in the script, it failed with "240 (written: 242)". Both were put right.
+- **I read the other counts that rest on words in free text, and none changes.** "Fusogenic": the script looks only at the 16 placed envelope proteins and only for "has lost its (original) fusogenic" or "retained its original fusogenic", and all 11 texts say it of the protein itself. "Unknown" and "Not known": all 13 texts say it of the protein itself, but each then adds something, such as "Binds calcium" for RCN2. So 13 counts how texts begin, not proteins of which nothing is known. It also misses texts that say the same further in, such as those of ALLC and LGALS2. The family counts match UniProt's line "Belongs to the … family", with no false hit.
 - **The lead's numbers hold** wherever I checked them: p53's ten, 3,068, and 432 of 528. One thing to add: the p53 likeness has been in print since 2008.
 - **Two of my own sentences were wrong, and checking caught them.** I had written that p53 and GRHL1 hold DNA in different ways; the paper says similar ways, with different preferred sequences. I had also taken envP(b) and ERVPABLB-1 for the same gene, which would have set UniProt against the papers for no reason.
 - **The full edition was served on port 5187 by the repository's own commands,** not through the preview tool, whose settings know only port 5173. The server is stopped. No browser suite was run: a throwaway Playwright script, not committed, opened the addresses and took the pictures.

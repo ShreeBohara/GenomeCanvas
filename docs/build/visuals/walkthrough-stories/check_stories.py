@@ -43,6 +43,7 @@ FAMILY_GLOBIN = "Belongs to the globin family"
 FAMILY_CLASS_B = "Belongs to the G protein-coupled receptor 2 family"
 FAMILY_GLUCAGON = "Belongs to the glucagon family"
 FAMILY_ENVELOPE = "retroviral envelope protein family"
+DUBIOUS_PROTEIN = re.compile(r"\bProduct(ion)? of a dubious (CDS|gene) prediction")
 
 # Numbers the stories take from a paper, not from the tables.
 FROM_PAPERS = {
@@ -417,8 +418,9 @@ def unwritten(t: Tables, out: Ledger) -> None:
     out.claim("all ten closest have one", helpers[10], 344)
     vague = [a for a in t.proteins if re.match(r"(Unknown|Not known)", t.text(a, "function"))]
     out.claim("function texts that begin Unknown or Not known", len(vague), 13)
-    dubious = {a for a in t.proteins if "dubious" in t.text(a, "caution")}
-    out.claim("UniProt's caution speaks of a dubious prediction, whole atlas", len(dubious), 242)
+    # Not the bare word: UniProt also calls another protein or a reported interaction dubious.
+    dubious = {a for a in t.proteins if DUBIOUS_PROTEIN.search(t.text(a, "caution"))}
+    out.claim("UniProt says: product of a dubious prediction, whole atlas", len(dubious), 240)
     out.claim("the same, in the unnamed group", sum(a in dubious for a in cloud), 199)
     out.claim("ST20-AS1: length", t.proteins["Q8NBB2"]["length"], 130)
     out.claim("ST20-AS1: existence", t.proteins["Q8NBB2"]["protein_existence"], "uncertain")

@@ -88,7 +88,7 @@ ok   placed proteins without a function text: 3047
 ok   all ten closest lack one too: 288
 ok   all ten closest have one: 344
 ok   function texts that begin Unknown or Not known: 13
-ok   UniProt's caution speaks of a dubious prediction, whole atlas: 242
+ok   UniProt says: product of a dubious prediction, whole atlas: 240
 ok   the same, in the unnamed group: 199
 ok   ST20-AS1: length: 130
 ok   ST20-AS1: existence: uncertain
@@ -146,8 +146,8 @@ ok   red opsin's closest: ['OPN1MW', 'OPN1MW2', 'OPN1MW3', 'OPN1SW', 'RHO']
 
 # The report
 ok   14 UniProt sentences stand word for word in their record
-ok   22 accessions exist in the release
+ok   24 accessions exist in the release
 ok   24 addresses name proteins, roles and parts of this release
-ok   58 numbers in the stories come from above or from a named paper
+ok   57 numbers in the stories come from above or from a named paper
 
 All checks passed.
