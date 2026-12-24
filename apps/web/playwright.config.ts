@@ -17,6 +17,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // A broken app fails test after test, each only once a wait has run out. On CI
+  // the run stops after a handful, so that the job ends, and says what failed,
+  // well inside its own time limit.
+  maxFailures: process.env.CI ? 5 : 0,
   // Room for several such waits in one test.
   timeout: 4 * WAIT_MS,
   expect: { timeout: WAIT_MS },
