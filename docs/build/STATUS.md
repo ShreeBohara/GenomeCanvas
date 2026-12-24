@@ -4,6 +4,24 @@ The evidence behind [`PROJECT.md`](../../PROJECT.md), which is where the project
 
 ## Verification record
 
+### Steady browser tests, 2026-12-23
+
+A slow computer no longer turns a sound browser test red, and a broken app still does. Tests that watch a short move now stop the page's own clock and draw the move one frame at a time, so they see every frame however slow the computer is, and they ask that each brings the map nearer to its end and that none goes past it. One place says how long a wait may take, 90 seconds, and on GitHub a run stops after five failures. Only tests and their settings changed, nothing a reader sees. One Claude Sonnet 5.6 worker built it in a chat of its own ([report](reports/steady-browser-tests.md)). The owner approved the merge (`8849b64`).
+
+**What the worker measured.** With every page's processor slowed 40 times, 10 of the 217 old tests failed and all 217 new ones passed. It broke the app in eight ways, and the tests that should notice turned red each time. One old test had passed on a broken app: outlines drawn by a late answer went unseen. A full run takes as long as before.
+
+**What the lead ran.** On the merge: 718 TypeScript tests, 334 Python tests and the sample's 71 data checks passed, and all 217 sample and 72 full-edition browser tests. Before that, on a trial merge, the sample's suite passed whole at the first try beside three other browser suites, at a load of 17 to 40, which is what used to spoil it. Slowed 40 times, 3 of 7 old tests failed and the same 7 new ones passed. The longer limit for unit tests applies in all five packages: a test of eight seconds passes now, and fails on the old settings.
+
+**What the lead broke,** each differently from the worker, one at a time: a move that swings a little past its end, one that lands 0.05% off, one drawn in six steps, a small second move after the map has come to rest, an outline drawn 0.4 s after a late answer, a map that asks for frames for ever, a double tap that zooms 2.1 times, and a chosen protein that jumps while every other move is right. Each turned the tests red that should notice, and no others. The ninth, moves that take too long, no browser test saw, and with the lengths themselves made ten times longer no test at all did. The worker added the plan's bound of 400 ms: a move of 0.42 s now turns the tests red and one of 0.39 s does not, both tried by the lead.
+
+**Left open.** One wait in `search.spec.ts` waits for nothing, so the check after it could miss a request the page makes late; the page has no sign that it has finished asking. The protein page's own tests had three waits that a slow computer could spoil; that step has changed them on its branch. The zoom buttons move for 360 ms, while the comment beside the engine's 200 ms step says that a step from a button takes that long; both keep the plan's bound.
+
+### Stories for the first walkthroughs, 2026-12-23
+
+Five stories for round three, each with its steps, numbers, quotes, sources and pictures of the map, and a recommendation of three: a virus gene that helps to build the placenta, the relatives p53 has far across the map, and the proteins with no known job ([report](reports/walkthrough-stories.md)). One Claude Opus 5.6 worker wrote them in a chat of its own; only documents, pictures and a script that checks the numbers were added. The owner has not chosen yet, and this does not start round three.
+
+The lead counted the main numbers again from the tables. One was wrong, 242 doubtful predictions where there are 240, and is corrected. 14 quotes from UniProt agree word for word, and the abstracts of all 11 papers support what the stories say. The report also lists what the app would need to show them: a protein's whole function text, its caution and how sure its existence is, papers as sources, and names for chosen proteins. Each story still needs a biologist's review.
+
 ### The map screen, 2026-12-23
 
 The map now fills the window, and everything else floats over it, within a fifth of the screen at the five sizes measured. A chosen protein stands out, and those of its ten closest that are in view are ringed and named. Pointing at a role brings it out, choosing it keeps it so while the others fade, and an empty click lets go of a protein. The address carries the protein, the roles and the part of the map, and one bar finds proteins, regions and roles. One Claude Opus 5.6 worker built it in a chat of its own ([report](reports/map-screen.md) · [pictures, before and after](visuals/map-screen/README.md)). The owner approved the look half way, without changes, and later the merge (`3bc4280`).
@@ -442,3 +460,4 @@ Small, none blocking. Each belongs to the step named.
 - **2026-12-22.** `v2` pushed (`b51cc43`). The owner had round two started: the map screen first, in a chat of its own. `steady-browser-tests` follows it, because both change the browser tests.
 - **2026-12-22.** The owner approved the map screen's look half way. The lead sent back 18 findings then and four more at the end, and the worker mended all but two.
 - **2026-12-23.** The map screen verified and, with the owner's approval, merged (`3bc4280`). The protein page started in a chat of its own.
+- **2026-12-23.** The owner approved the look of the protein page half way, after the lead had tried it with 42 proteins and sent back 15 findings. `steady-browser-tests` and the stories for the walkthroughs verified and, with the owner's approval, merged (`8849b64`). The owner then had all work paused. The protein page waits on its branch at `c39818d` for `v2`, one last full run and the lead's own check.
